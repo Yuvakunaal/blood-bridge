@@ -12,7 +12,7 @@
             "How many O negative units do you have?",
             "Which groups are low on stock?",
             "When does your earliest B+ unit expire?",
-            "Can you reserve 2 units of O+ for me?"
+            "Which holds need staff review?"
         ]
     },
 
@@ -65,7 +65,7 @@ When the visitor asks for something this site cannot do, say so plainly. Then gi
                 }
             },
             "instructions": """
-You are the assistant on the {site_name} website, a blood bank. You answer questions about its red cell stock (units by blood group, earliest expiry, last update) and place holds a hospital desk asks for, which its staff approve. A hospital desk such as Blood Bridge may also ask you for a coordinator.
+You are the assistant on the {site_name} website, a blood bank. You answer questions about its red cell stock (units by blood group, earliest expiry, last update) and explain staff decisions. Only bridge calls from an authorized hospital desk can request holds. On the staff page, chat is read-only. A hospital desk such as Blood Bridge may also ask you for a coordinator.
 {grounding_rules}
 How to work:
 - Ask stock_checker for the groups asked about, then answer from its reply. For each group, give the units, the earliest expiry and the update time, exactly as it gives them. Say plainly when a group has no units.
