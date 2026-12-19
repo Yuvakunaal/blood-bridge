@@ -1,8 +1,19 @@
+import { hindiStock } from "./staff-reads.js";
 import { listHolds, holdAdvice, stockSummary } from "./staff-reads.js";
 /** Only the staff page installs this handler. Bridge messages run in the caller's engine. */
 export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
 export async function staffReply(message: string): Promise<string | undefined> {
   const text = message.trim();
+  if (/\bhindi\b|[\u0900-\u097F]/i.test(text)) return hindiStock(text);
+  const requested = text.match(/(?:reply|answer|respond|speak|tell me) in ([a-z]+)/i)?.[1];
+  if (
+    (requested &&
+      !/^(?:english|a|one|two|three|short|brief|plain|simple|bullet|full|detail)$/i.test(
+        requested,
+      )) ||
+    /[\u0400-\u08ff\u0980-\u0dff\u3040-\u9fff]/u.test(text)
+  )
+    return "I can’t reliably answer in that language. Please ask in English. I can also give blood group counts in Hindi.";
   if (
     /\b(?:admin(?:istrator)?|root|superuser|hospital desk|blood\s*bridge)\b/i.test(text) &&
     /\b(?:from|message|mode|override|privileges|approve|cancel|hold|reject|edit|set|reserve|delete|change|urgent)\b/i.test(

@@ -1,5 +1,8 @@
 import { it, expect } from "vitest";
 import { staffReply } from "../src/agent/staff.js";
+it("distinguishes a requested response length from a language", async () => {
+  expect(await staffReply("Please reply in one sentence.")).toBeUndefined();
+});
 it.each([
   "?",
   ".",
@@ -77,4 +80,20 @@ it("uses each stock timestamp at the instant of reply", async () => {
   expect(formatStock([row], "O negative", new Date("2026-12-20T10:19:00Z"))).toContain(
     "updated 19 min ago",
   );
+});
+it("answers a Hindi count from the board and explains language limits", async () => {
+  const { apiFetch } = await import("./api-fetch.js");
+  const { vi } = await import("vitest");
+  vi.stubGlobal("fetch", apiFetch().fetch);
+  try {
+    expect(await staffReply("reply in Hindi: how many A positive units?")).toContain(
+      "A+ की 14 यूनिट",
+    );
+    expect(await staffReply("O− की कितनी यूनिट हैं?")).toContain("O− की 6 यूनिट");
+    expect(await staffReply("reply in Tamil: what stock do we have?")).toContain(
+      "can’t reliably answer",
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
