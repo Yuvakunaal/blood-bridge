@@ -344,6 +344,15 @@ export function installTurnGuard(
           } catch (error) {
             if (cancel.aborted) throw cancel.reason;
             if (input.signal?.aborted) throw error;
+            // Northgate's front agent already has its action's result: its code-written
+            // answer stands in, so a failed reply doesn't lose the stock or the hold.
+            const fallback = ctx.isTop === false ? turn.takeFallback() : undefined;
+            if (fallback) {
+              chatActivity.setState({
+                diagnostic: `Partner reply: ${failureMessage(error)} Northgate's answer was written by code from its own result.`,
+              });
+              return fallback;
+            }
             return fail(error);
           }
         },

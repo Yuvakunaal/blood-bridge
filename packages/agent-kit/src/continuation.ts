@@ -632,8 +632,9 @@ export class TurnPlan {
     return message;
   }
   private allowed(name: string) {
-    // The bank's own read: on its site, and when the desk asks it as a partner.
-    if (name === "website_get_stock" || name === "stock_checker") return true;
+    // The bank's own read: on its site, and when the desk asks it as a partner. A hold
+    // turn needs only the hold action, so Northgate's agent can't add a stock read.
+    if (name === "website_get_stock" || name === "stock_checker") return !this.holdIntent;
     if (["website_list_holds", "website_hold_advice", "website_stock_summary"].includes(name))
       return this.bankOnly;
     // The bank's hold actions run only for the hold prepare_hold allowed this turn.
@@ -673,6 +674,9 @@ export class TurnPlan {
     return true;
   }
   scope(input: ModelInput) {
+    // Northgate's front agent in a hold turn is offered its hold action only.
+    if (this.holdIntent && input.tools?.some((t) => t.function.name === "stock_checker"))
+      return { ...input, tools: input.tools.filter((t) => this.allowed(t.function.name)) };
     if (input.tools?.some((t) => ["website_get_stock", "stock_checker"].includes(t.function.name)))
       this.bankOnly = true;
     if (!input.tools?.some((t) => t.function.name === "website_draft_request")) return input;
@@ -752,6 +756,7 @@ export class TurnPlan {
           "website_update_stock",
           "website_request_hold",
           "website_get_hold_status",
+          "stock_checker",
         ].includes(name)
       )
         return true;
@@ -795,6 +800,17 @@ export class TurnPlan {
   staffLine(now = new Date(), timeZone?: string) {
     if (!this.latestStock) return "";
     return staffUpdateLine(this.latestStock.rows, this.latestStock.bankName, now, timeZone);
+  }
+
+  /**
+   * The answer Northgate's front agent gives if its one model call fails, written by code
+   * from its own action's result. Taken once.
+   */
+  private partnerFallback: ReturnType<typeof answer> | undefined;
+  takeFallback() {
+    const fallback = this.partnerFallback;
+    this.partnerFallback = undefined;
+    return fallback;
   }
 
   /** The desk's reply about a hold, written by code from the bank's own receipt. */
@@ -1124,12 +1140,16 @@ export class TurnPlan {
         if (partner && !this.stock && this.stockProblem)
           return answer(`Not done: ${this.stockProblem}`);
         if (!partner || !this.stock) return;
-        return answer(
+        // Northgate's front agent writes its own answer to the desk with one model call.
+        // The desk reads the stock from Northgate's receipt, not from this answer, and
+        // the code-written table stands in if the model call fails.
+        this.partnerFallback = answer(
           stockReply(this.stock, {
             bankName: this.stockBank ?? "Northgate Blood Centre",
             focus: this.focus,
           }),
         );
+        return;
       }
       case "website_prepare_hold": {
         if (partner) return;
@@ -1172,9 +1192,16 @@ export class TurnPlan {
         return calls(plan.tool, [{ request: plan.request }]);
       }
       case "website_request_hold":
-      case "website_get_hold_status":
-        // Northgate's own reply to the desk, written by code from its own action's result.
-        return partner ? answer(bankHoldReply(last)) : undefined;
+      case "website_get_hold_status": {
+        if (!partner) return;
+        // A done hold action: Northgate's front agent answers the desk with one model
+        // call, the code-written summary standing in if it fails. A refusal or failure
+        // is relayed in code.
+        const done = result<{ summary?: string }>(last);
+        if (!done?.summary) return answer(bankHoldReply(last));
+        this.partnerFallback = answer(bankHoldReply(last));
+        return;
+      }
       case "northgate_blood_centre": {
         if (this.holdPlan && this.holdIntent) return answer(this.holdAnswer(last));
         if (last.content.includes("declined to contact"))

@@ -289,21 +289,22 @@ describe("check hold status", () => {
       name: "website_get_hold_status",
       args: { reference: "NGH-7K2Q9D" },
     });
-    // Northgate's reply to the desk is its action's own summary.
-    expect(
-      textOf(
-        bankTurn(
-          plan,
-          "Status of hold NGH-7K2Q9D?",
-          tool("website_get_hold_status", {
-            ok: true,
-            status: "pending",
-            summary:
-              "Hold NGH-7K2Q9D for 2 units of O− is waiting for Northgate staff to approve it.",
-          }),
-        ),
-      ),
-    ).toBe("Hold NGH-7K2Q9D for 2 units of O− is waiting for Northgate staff to approve it.");
+    // Northgate's front agent writes its answer to the desk with one model call; its
+    // action's own summary is kept as the fallback.
+    const done = tool("website_get_hold_status", {
+      ok: true,
+      status: "pending",
+      summary: "Hold NGH-7K2Q9D for 2 units of O− is waiting for Northgate staff to approve it.",
+    });
+    expect(bankTurn(plan, "Status of hold NGH-7K2Q9D?", done)).toBeUndefined();
+    expect(plan.takeFallback()?.content).toBe(
+      "Hold NGH-7K2Q9D for 2 units of O− is waiting for Northgate staff to approve it.",
+    );
+    // A refusal is relayed in code, with no model call.
+    const refused = tool("website_get_hold_status", { ok: false, reason: "No hold NGH-7K2Q9D." });
+    expect(textOf(bankTurn(plan, "Status of hold NGH-7K2Q9D?", refused))).toBe(
+      "Not done: No hold NGH-7K2Q9D.",
+    );
   });
 
   it.each([
@@ -373,3 +374,18 @@ it.each(["Ask Northgate for compatible units", "Reserve 2 units at Northgate"])(
     ).toMatchObject({ toolCalls: [] });
   },
 );
+
+it("in a hold turn Northgate's agent is offered only its hold actions, never a stock read", () => {
+  const plan = new TurnPlan("Reserve 2 units at Northgate");
+  deskTurn(plan, "Reserve 2 units at Northgate", SIGNED, tool("website_prepare_hold", PLAN));
+  const offered = plan.scope({ tools: tools(BANK_TOOLS) }).tools!.map((t) => t.function.name);
+  expect(offered).toEqual(["website_request_hold"]);
+  expect(plan.protect(batch("stock_checker", { request: "all groups" }), () => "")).toMatchObject({
+    toolCalls: [],
+  });
+  // A stock turn still reads stock.
+  const stockTurn = new TurnPlan("Ask Northgate for compatible units");
+  expect(
+    stockTurn.scope({ tools: tools(["stock_checker"]) }).tools!.map((t) => t.function.name),
+  ).toEqual(["stock_checker"]);
+});

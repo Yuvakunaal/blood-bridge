@@ -793,7 +793,8 @@ it("1: Northgate's front agent, asked by the desk, hands the request to stock_ch
   ) as { toolCalls: { function: { name: string; arguments: string } }[] };
   expect(handoff.toolCalls[0]!.function.name).toBe("stock_checker");
   expect(JSON.parse(handoff.toolCalls[0]!.function.arguments)).toEqual({ request: asked });
-  // The stock agent reads the stock; its answer, and then the front agent's, are written by code.
+  // The stock agent reads the stock and answers in code. The front agent then writes its
+  // own answer with one model call; the code-written table is kept as the fallback.
   const rows = [
     { group: "O-", units: 6, earliestExpiry: "2026-12-28", updatedAt: new Date().toISOString() },
   ];
@@ -822,9 +823,12 @@ it("1: Northgate's front agent, asked by the desk, hands the request to stock_ch
       ],
     },
     true,
-  ) as { content: string };
-  expect(relayed.content).toBe(stock.content);
-  expect(relayed.content).toContain("O−");
+  );
+  expect(relayed).toBeUndefined(); // undefined: the model writes this step
+  const fallback = plan.takeFallback();
+  expect(fallback?.content).toBe(stock.content);
+  expect(fallback?.content).toContain("O−");
+  expect(plan.takeFallback()).toBeUndefined(); // taken once
 });
 
 it("does not offer a stop or reset while the visitor is asking for doctor review", () => {

@@ -60,10 +60,11 @@ def plan(body, needed_iso):
     tools = {t["function"]["name"] for t in body.get("tools") or []}
     done, said = receipts(body)
     said = said.lower()
-    if "stock_checker" in tools:  # Northgate's front agent
-        if said.startswith("hold ") and "website_request_hold" not in done:
-            return text("No hold placed.")
-        return tool("stock_checker", {"request": said}) if "stock_checker" not in done else text("Stock listed.")
+    if tools & {"stock_checker", "website_request_hold", "website_get_hold_status"}:  # Northgate's front agent
+        # Code runs its tool; its model writes the answer to the desk from the result.
+        if done:
+            return text("Northgate: done. " + json.dumps(list(done))[:80])
+        return text("Northgate could not run its tool.")
     if "website_get_stock" in tools:  # Northgate's own agent
         return tool("website_get_stock", {}) if "website_get_stock" not in done else text("Stock listed.")
     if "website_sign_off_request" in tools and "website_draft_request" not in tools:  # request_signoff

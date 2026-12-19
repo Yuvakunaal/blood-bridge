@@ -177,3 +177,56 @@ it("Cancel stops a waiting model call and says nothing was changed", async () =>
   await expect(turn).resolves.toEqual({ text: "Cancelled. Nothing was changed." });
   expect(cancelTurn()).toBe(false); // nothing runs any more
 });
+
+it("Northgate's front agent makes one model call, and its code-written answer stands in if it fails", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const enquiry = "Red cells O-: units, earliest expiry, last update?";
+  const rows = [
+    { group: "O-", units: 6, earliestExpiry: "2026-12-28", updatedAt: new Date().toISOString() },
+  ];
+  const chat = vi.fn().mockRejectedValue({ status: 401, message: "API key not valid" });
+  const execute = vi.fn(async () => [
+    {
+      action: "http://localhost:8081/northgate_blood_centre#get_stock",
+      status: "succeeded",
+      result: { ok: true, rows, bank: { id: "northgate", name: "Northgate Blood Centre" } },
+    },
+  ]);
+  let answer: unknown;
+  const engine = {
+    _makeCtx: () => ({ isTop: false, llm: { chat }, actions: { execute } }),
+    runTurn: vi.fn(async (_message: string) => {
+      const ctx = engine._makeCtx() as unknown as {
+        llm: { chat: (input: unknown) => Promise<{ content: string; toolCalls: unknown[] }> };
+        actions: { execute: () => Promise<unknown> };
+      };
+      // stock_checker: code reads the stock through Northgate's bridge, no model call.
+      const read = await ctx.llm.chat({
+        tools: [{ function: { name: "website_get_stock" } }],
+        messages: [{ role: "user", content: enquiry }],
+      });
+      expect(read.toolCalls).toHaveLength(1);
+      await ctx.actions.execute();
+      const stockResult = {
+        role: "tool",
+        name: "website_get_stock",
+        content: JSON.stringify({ status: "succeeded", result: (await execute())[0]!.result }),
+      };
+      await ctx.llm.chat({ messages: [{ role: "user", content: enquiry }, stockResult] });
+      expect(chat).not.toHaveBeenCalled();
+      // bank_desk: its answer to the desk is a real model call, which fails here.
+      answer = await ctx.llm.chat({
+        tools: [{ function: { name: "stock_checker" } }],
+        messages: [
+          { role: "user", content: enquiry },
+          { role: "tool", name: "stock_checker", content: "{}" },
+        ],
+      });
+      return { text: "Northgate Blood Centre ranks first." };
+    }),
+  };
+  installTurnGuard(engine as unknown as RuntimeEngine);
+  await engine.runTurn("Ask Northgate for compatible units");
+  expect(chat).toHaveBeenCalledTimes(1);
+  expect((answer as { content: string }).content).toContain("O−");
+});
