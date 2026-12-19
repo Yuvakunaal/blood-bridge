@@ -169,7 +169,7 @@ it("fills untouched fields from agent drafts while preserving edits", async () =
   expect(screen.getByLabelText("Patient name")).toHaveValue("Sample");
 });
 
-it("explains a single compatible offer", () => {
+it("shows the reserved quantity and badge only after bank approval", () => {
   desk.newRequest();
   desk.draftRequest({
     group: "A+",
@@ -197,4 +197,38 @@ it("explains a single compatible offer", () => {
   expect(screen.getByRole("table")).toHaveTextContent(
     "Exact group, can supply all units, fresh stock.",
   );
+  const { reference: requestRef, request } = desk.getSnapshot();
+  const reference = "NGH-7K2Q9D";
+  act(() => {
+    desk.prepareHold({ purpose: "reserve" });
+    expect(
+      desk.recordHold("northgate", {
+        ok: true,
+        reference,
+        requestRef,
+        status: "pending",
+        group: "A+",
+        units: 2,
+        neededBy: request!.neededBy,
+      }).ok,
+    ).toBe(true);
+  });
+  expect(screen.queryByText("Reserved")).toBeNull();
+  expect(screen.getByRole("table")).not.toHaveTextContent("2 reserved");
+  act(() => {
+    desk.updateHold("northgate", {
+      ok: true,
+      reference,
+      requestRef,
+      status: "approved",
+      decidedAt: new Date().toISOString(),
+    });
+  });
+  expect(screen.getByText("Reserved")).toBeInTheDocument();
+  expect(screen.getByRole("table")).toHaveTextContent("4 at offer");
+  expect(screen.getByRole("table")).toHaveTextContent("2 reserved");
+  act(() => {
+    desk.newRequest();
+  });
+  expect(screen.queryByText("Reserved")).toBeNull();
 });

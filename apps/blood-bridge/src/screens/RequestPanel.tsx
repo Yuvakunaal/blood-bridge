@@ -241,7 +241,19 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
     <Panel
       title="Blood request"
       icon={ClipboardList}
-      badges={state.request ? <StatusBadge status={locked ? "signed_off" : "draft"} /> : null}
+      badges={
+        state.request ? (
+          <>
+            <StatusBadge status={locked ? "signed_off" : "draft"} />
+            {state.hold?.status === "approved" && (
+              <StatusBadge
+                status="approved"
+                label={state.hold.units < state.request.units ? "Partially reserved" : "Reserved"}
+              />
+            )}
+          </>
+        ) : null
+      }
       actions={
         state.status !== "empty" || unsaved ? (
           <Button size="sm" icon={FilePlus} onClick={startNew}>
