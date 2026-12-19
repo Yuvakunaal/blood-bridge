@@ -368,6 +368,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         const restored = snapshot.parse(JSON.parse(raw));
         // Saved before draft numbers existed: a request on the desk is at least draft 1.
         if (restored.request && restored.revision === 0) restored.revision = 1;
+        restored.timeline = restored.timeline.filter((e) => e.kind !== "new_request");
         const loadedAt = now();
         for (const row of restored.offers)
           row.updatedAt = sampleUpdate(row.bankId, row.group, loadedAt) ?? row.updatedAt;
@@ -503,7 +504,10 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         revision,
         status: "draft",
         request,
-        timeline: [...state.timeline, event(first ? "request_drafted" : "request_updated", text)],
+        timeline: [
+          ...(first ? [] : state.timeline),
+          event(first ? "request_drafted" : "request_updated", text),
+        ],
       });
       return {
         ok: true,
@@ -888,7 +892,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       store.setState({
         ...structuredClone(INITIAL),
         version,
-        timeline: [event("new_request", "New request started.")],
+        timeline: [],
       });
       return { ok: true, version };
     },

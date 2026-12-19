@@ -321,8 +321,9 @@ describe("new request and snapshots", () => {
       offers: [],
       signedOffAt: null,
     });
-    expect(state.timeline.map((e) => e.kind)).toEqual(["new_request"]);
+    expect(state.timeline).toEqual([]);
     desk.draftRequest(DRAFT);
+    expect(desk.getSnapshot().timeline.map((e) => e.kind)).toEqual(["request_drafted"]);
     expect(desk.signOff(1)).toMatchObject({ ok: false, field: "expectedVersion" });
     expect(desk.signOff(5)).toMatchObject({ ok: true });
   });
