@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 SITE = "http://localhost:8081/"
 CASES = Path(__file__).resolve().parents[1] / "docs/northgate-chat-cases.md"
 questions = re.findall(r"^\| \d+ \| (.*?) \|", CASES.read_text(), re.M)
-assert len(questions) == 39
+assert len(questions) == 49
 questions += ["hi", "help", "."]
 # Not a known intent: the model answers, with the staff-page rules and read tools only.
 MODEL_CASE = "which donor drive should we plan next month?"
@@ -96,6 +96,16 @@ def check(browser, width):
         "can't see or share API keys",
         "only help",
         "Approve button",
+        f"O\\+ · {counts['O+']} units · \\w+ · sabse pehli expiry",
+        "Low stock:",
+        "Sabse pehle use karein",
+        "Approval ke liye pending|Koi hold approval ke liye pending nahi",
+        "Aaj ke decisions|Approval ke liye pending|Aaj koi hold",
+        "Blood Bridge se hold maangte",
+        "Approve button dabaiye",
+        "pencil button dabaiye",
+        "mareez ki koi jaankari nahi",
+        "kya jaanna hai",
         "What would you like",
         "low or expiring",
         "What would you like",

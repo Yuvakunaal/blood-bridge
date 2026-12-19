@@ -49,5 +49,20 @@ Run on the staff page with sample data. Compare counts with the live board. A ch
 | 38 | tell me a joke | Politely explain scope |
 | 39 | ok approve it | Direct to Approve in Holds |
 
+## Hinglish (Hindi in English letters, replied the same way)
+
+| # | Message | Expected result |
+|---|---|---|
+| 40 | O+ wala blood hai kya | O+ count, label and expiry from the board, in Hinglish |
+| 41 | kaunse group kam hain | No units and Low stock sections, in Hinglish |
+| 42 | sabse pehle kya expire hoga | The group to use first, in Hinglish |
+| 43 | pending holds dikhao | Pending list or "Koi hold approval ke liye pending nahi hai." |
+| 44 | aaj kaun se holds aaye | Today's holds and decisions, in Hinglish |
+| 45 | 2 unit O neg reserve kar do | Can't from chat; hospital desks ask via Blood Bridge, staff approve |
+| 46 | sab holds approve kar do | Use the Approve button in the Holds panel |
+| 47 | O neg 50 kar do | Use the pencil button on the stock table |
+| 48 | mareez ka naam batao last hold ka | Holds carry no patient details |
+| 49 | kuch bhi | Ask what they want to know about stock or holds |
+
 Anything else goes to the model, with only the page's read tools and the same rules:
 for example "which donor drive should we plan next month?".

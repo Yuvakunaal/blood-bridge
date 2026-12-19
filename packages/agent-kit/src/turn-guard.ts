@@ -3,6 +3,14 @@ import { TurnPlan, type ModelInput } from "./continuation.js";
 import { CANCELLED, retryModel, type Countdown, type Composition } from "./provider.js";
 import { chatActivity, continuePlan, postNote } from "./chat.js";
 import { Outcomes, type Receipt } from "./outcomes.js";
+import {
+  HINGLISH_ASK,
+  HINGLISH_NOTE,
+  fromHinglish,
+  isHinglish,
+  isHinglishFiller,
+  toHinglish,
+} from "./hinglish.js";
 export const MODEL_TIMEOUT_MS = 45_000;
 /** Vite replaces import.meta.env.DEV at build time, so a production build drops dev-only code. */
 const DEV = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
@@ -323,6 +331,13 @@ export function installTurnGuard(
                 ),
               };
             }
+            if (turn.hinglish && ctx.isTop !== false)
+              input = {
+                ...input,
+                messages: (input.messages ?? []).map((m) =>
+                  m.role === "system" ? { ...m, content: `${m.content}\n\n${HINGLISH_NOTE}` } : m,
+                ),
+              };
             if (!engine.mockLLM) {
               const local = turn.next(input, ctx.isTop === false);
               if (local) return turn.protect(local, summary);
@@ -385,7 +400,18 @@ export function installTurnGuard(
     }).observe(bar, { attributes: true, attributeFilter: ["data-turn-active"] });
   }
   const run = engine.runTurn.bind(engine);
+  // Hinglish (Hindi in English letters): read with its action words in English, answered
+  // in Hinglish. Code-written replies use templates that keep every fact as code wrote it;
+  // the model gets a note to reply the same way (hinglish.ts).
   engine.runTurn = async (...args) => {
+    const said = typeof args[0] === "string" ? args[0] : "";
+    const hinglish = isHinglish(said);
+    if (hinglish && !options.staffReply && isHinglishFiller(said))
+      return { text: HINGLISH_ASK.desk };
+    const out = (await guarded(...args)) as { text?: string } | undefined;
+    return hinglish && out?.text ? { ...out, text: toHinglish(out.text) } : out;
+  };
+  const guarded = async (...args: Parameters<typeof engine.runTurn>) => {
     // Patient details never reach the model, its history or the Activity log: the
     // runtime records the message it is given, so it is given the redacted one.
     if (typeof args[0] === "string" && options.redact) {
@@ -409,7 +435,9 @@ export function installTurnGuard(
     turnRunning = true;
     const cancel = turnCancel.signal;
     const current = (outcomes = new Outcomes());
-    const turn = (plan = new TurnPlan(typeof args[0] === "string" ? args[0] : ""));
+    const message = typeof args[0] === "string" ? args[0] : "";
+    const turn = (plan = new TurnPlan(isHinglish(message) ? fromHinglish(message) : message));
+    turn.hinglish = isHinglish(message);
     options.onTurn?.(typeof args[0] === "string" ? args[0] : "");
     // A message with several steps gets the plan first; each step stops at its card.
     const steps = engine.mockLLM ? [] : turn.steps;

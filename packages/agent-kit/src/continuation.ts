@@ -716,6 +716,8 @@ export class TurnPlan {
       this.issued.delete("website_draft_request");
   }
   attempts = 0;
+  /** The coordinator or staff member wrote in Hinglish: replies go the same way. */
+  hinglish = false;
   // A retried completion may regenerate the same operation with a new call ID.
   // Reserve before dispatch, including when the eventual outcome is uncertain.
   private issued = new Set<string>();

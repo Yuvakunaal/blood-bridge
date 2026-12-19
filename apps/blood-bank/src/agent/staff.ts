@@ -1,4 +1,11 @@
 import { BLOOD_GROUPS, formatGroup, normalizeBloodGroup } from "@bb/blood-rules";
+import {
+  HINGLISH_ASK,
+  fromHinglish,
+  isHinglish,
+  isHinglishFiller,
+  toHinglish,
+} from "@bb/agent-kit/hinglish";
 import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
 
 /*
@@ -15,6 +22,8 @@ import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.j
  *   4. Reads: holds (waiting, today, recent, one reference, advice before approval) and
  *      stock (low or out, expiring, one group, the whole table).
  *   5. Small talk and scope.
+ * A message in Hinglish (Hindi in English letters) is read with its Hindi action words in
+ * English, and the code's reply is given in Hinglish, with the same facts.
  * Anything else returns undefined and goes to the model, which on this page has only the
  * read tools and the same rules (turn-guard.ts).
  */
@@ -120,7 +129,7 @@ export function intentOf(message: string): Intent | undefined {
   const requested = text.match(/\b(?:reply|answer|respond|speak|write|tell me) in ([a-z]+)/)?.[1];
   if (
     (requested &&
-      !/^(?:english|a|an|one|two|three|short|brief|plain|simple|bullets?|full|detail|points|list)$/.test(
+      !/^(?:english|hinglish|a|an|one|two|three|short|brief|plain|simple|bullets?|full|detail|points|list)$/.test(
         requested,
       )) ||
     /[\u0400-\u08ff\u0980-\u0dff\u3040-\u9fff]/u.test(raw)
@@ -239,6 +248,16 @@ export function intentOf(message: string): Intent | undefined {
 
 /** The page's answer to a staff message, or undefined to let the model answer. */
 export async function staffReply(message: string): Promise<string | undefined> {
+  const asked = message.replace(/^\s*(?:reply|answer)\s+in\s+hinglish\s*[:,-]?\s*/i, "");
+  if (asked !== message || isHinglish(message)) {
+    if (isHinglishFiller(asked)) return HINGLISH_ASK.staff;
+    const reply = await answer(fromHinglish(asked));
+    return reply === undefined ? undefined : toHinglish(reply);
+  }
+  return answer(message);
+}
+
+async function answer(message: string): Promise<string | undefined> {
   const intent = intentOf(message);
   if (!intent) return undefined;
   switch (intent.kind) {

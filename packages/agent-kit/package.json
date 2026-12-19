@@ -6,6 +6,7 @@
   "description": "Browser and build glue shared by the agentic sites: the assistant panel, runtime boot, key gate, confirmations, and the site-actions entry for Vite.",
   "exports": {
     ".": "./src/index.ts",
+    "./hinglish": "./src/hinglish.ts",
     "./vite": "./src/vite-site-actions.ts"
   },
   "scripts": {

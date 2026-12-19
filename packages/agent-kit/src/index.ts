@@ -24,3 +24,11 @@ export {
 } from "./chat.js";
 export { REDACTED_NOTE, installTurnGuard } from "./turn-guard.js";
 export type { TurnGuardOptions } from "./turn-guard.js";
+export {
+  HINGLISH_ASK,
+  HINGLISH_NOTE,
+  fromHinglish,
+  isHinglish,
+  isHinglishFiller,
+  toHinglish,
+} from "./hinglish.js";
