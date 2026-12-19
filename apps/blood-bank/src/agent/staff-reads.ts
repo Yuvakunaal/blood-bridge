@@ -1,5 +1,5 @@
 import { formatGroup, normalizeBloodGroup, stockLevel } from "@bb/blood-rules";
-import { formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
+import { formatRelative, formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
 import { bank } from "../bank.js";
 import type { ApiHold, ApiStockRow } from "../bank/api.js";
 import type { ActionDefinition } from "./stock-action.js";
@@ -50,13 +50,10 @@ export async function holdAdvice(reference: string) {
   return `${holdLine(h)}. Approval would leave ${units(left)} of ${formatGroup(h.group)} (${level(left)}). Staff decide in the Holds panel.`;
 }
 
-const describe = (r: ApiStockRow) =>
-  `${formatGroup(r.group)} · ${units(r.units)} · ${level(r.units)} · earliest expiry ${r.earliestExpiry ? formatDate(r.earliestExpiry) : "none"}`;
-export async function stockSummary(text: string) {
-  const stock = await bank.refreshStock();
-  if (!stock.ok) return stock.reason;
-  const rows = stock.rows;
-  const now = new Date();
+export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
+  const describe = (r: ApiStockRow) =>
+    `${formatGroup(r.group)} · ${units(r.units)} · ${level(r.units)} · earliest expiry ${r.earliestExpiry ? formatDate(r.earliestExpiry) : "none"} · updated ${formatRelative(r.updatedAt, now)}`;
+
   const group = normalizeBloodGroup(
     text.match(/\b(?:AB|A|B|O)\s*(?:positive|negative|pos|neg|[+−-])/i)?.[0],
   );
@@ -85,6 +82,22 @@ export async function stockSummary(text: string) {
   if (/expir|use.first/i.test(text)) return soon;
   if (/summary|overview/i.test(text)) return low + "\n\n" + soon;
   return list(rows) + "\n\n" + soon;
+}
+
+export async function stockSummary(text: string) {
+  const stock = await bank.refreshStock();
+  if (!stock.ok) return stock.reason;
+  if (!stock.rows.length) return "No stock rows available. Refresh the stock table.";
+  const now = new Date();
+  const latest = new Date(Math.max(...stock.rows.map((r) => Date.parse(r.updatedAt))));
+  return (
+    formatStock(stock.rows, text, now) +
+    "\n\nLatest update across the whole table — " +
+    formatDateTime(latest) +
+    " (" +
+    formatRelative(latest, now) +
+    ")."
+  );
 }
 
 // These reads are registered on the staff page only. No write tool is available there.

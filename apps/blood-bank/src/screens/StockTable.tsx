@@ -51,7 +51,7 @@ const CHANGED_MS = 2_000;
  */
 export function StockTable() {
   const state = useStore(bank.store);
-  const now = useNow();
+  const now = useNow(10000);
   const [editing, setEditing] = useState<ApiStockRow | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const rows = state.rows;

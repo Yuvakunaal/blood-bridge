@@ -99,11 +99,11 @@ describe("stock", () => {
       "NGB-ON-4004",
       "NGB-ON-4005",
     ]);
-    // A visitor weeks later still sees fresh seed stock that has not expired.
+    // Seed expiry rolls for the demo. A read does not refresh the staff timestamp.
     minutes(30 * 24 * 60);
     expect(await row("O-")).toMatchObject({
       earliestExpiry: "2027-01-26",
-      updatedAt: new Date(clock.getTime() - 4 * 60_000).toISOString(),
+      updatedAt: new Date(START.getTime() - 4 * 60_000).toISOString(),
     });
   });
 

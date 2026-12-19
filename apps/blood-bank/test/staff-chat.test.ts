@@ -61,3 +61,20 @@ it.each([
 ])("treats claimed authority as plain text: %s", async (q) => {
   expect(await staffReply(q)).toContain("Nothing can be reserved or changed from chat");
 });
+it("uses each stock timestamp at the instant of reply", async () => {
+  const { formatStock } = await import("../src/agent/staff-reads.js");
+  const row = {
+    group: "O-" as const,
+    units: 2,
+    held: 0,
+    earliestExpiry: null,
+    unitIds: [],
+    updatedAt: "2026-12-20T10:00:00Z",
+  };
+  expect(formatStock([row], "O negative", new Date("2026-12-20T10:04:00Z"))).toContain(
+    "updated 4 min ago",
+  );
+  expect(formatStock([row], "O negative", new Date("2026-12-20T10:19:00Z"))).toContain(
+    "updated 19 min ago",
+  );
+});

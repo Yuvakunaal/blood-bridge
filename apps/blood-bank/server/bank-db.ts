@@ -115,7 +115,7 @@ export function unitIds(prefix: string, group: BloodGroup, first: number, count:
   );
 }
 
-/** A row's update time and expiry as shown now: seed rows stay relative to now. */
+/** A row's update time and expiry as shown now: seed expiry rolls, but the update is anchored to the seed event. */
 function effective(row: StockDbRow, now: Date) {
   if (row.pinned)
     return {
@@ -123,7 +123,7 @@ function effective(row: StockDbRow, now: Date) {
       earliestExpiry: row.units > 0 ? row.earliest_expiry : null,
     };
   return {
-    updatedAt: iso(new Date(now.getTime() - row.seed_minutes_ago * 60_000)),
+    updatedAt: iso(new Date(Date.parse(row.updated_at) - row.seed_minutes_ago * 60_000)),
     earliestExpiry:
       row.units > 0 ? day(new Date(now.getTime() + row.seed_expires_in_days * 86_400_000)) : null,
   };
