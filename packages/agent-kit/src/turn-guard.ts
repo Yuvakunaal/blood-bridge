@@ -4,6 +4,8 @@ import { CANCELLED, retryModel, type Countdown, type Composition } from "./provi
 import { chatActivity, continuePlan, postNote } from "./chat.js";
 import { Outcomes, type Receipt } from "./outcomes.js";
 export const MODEL_TIMEOUT_MS = 45_000;
+/** Vite replaces import.meta.env.DEV at build time, so a production build drops dev-only code. */
+const DEV = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
 import type { RuntimeEngine } from "./runtime-types.js";
 
 import {
@@ -360,8 +362,7 @@ export function installTurnGuard(
       return ctx;
     };
   const log = (turn: TurnPlan, reason: string) => {
-    if ((import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV)
-      console.debug("[Blood Bridge] Model calls this turn", turn.attempts, reason);
+    if (DEV) console.debug("[Blood Bridge] Model calls this turn", turn.attempts, reason);
   };
   // The runtime can remove an apparently nonempty reply after stripping protocol
   // envelopes. Check after it finishes rendering, scoped to this user message.
@@ -422,7 +423,11 @@ export function installTurnGuard(
       }
       const blocked = turn.unsignedReason(options.deskState?.());
       if (blocked) return { text: blocked };
+      // Development only: Northgate's local bridge accepts the desk at 127.0.0.1, not at
+      // localhost. Production builds drop this block and its loopback addresses, which
+      // the Pages release check refuses in shipped files.
       if (
+        DEV &&
         !engine.mockLLM &&
         options.deskState &&
         turn.steps.includes("ask Northgate") &&
