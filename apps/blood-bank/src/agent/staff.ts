@@ -38,7 +38,7 @@ export async function staffReply(message: string): Promise<string | undefined> {
   if (/\bc[+−-]/i.test(text))
     return "C+ isn't a blood group. The red cell groups are O−, O+, A−, A+, B−, B+, AB− and AB+.";
   if (/platelets?|plasma|whole blood/i.test(text))
-    return "This board shows red cells only. Ask the blood bank directly about other components.";
+    return "This board tracks red cells only, so I have no platelet, plasma or whole blood counts.";
   if (/^2\s*o\s*(?:neg(?:ative)?|[-−])\s*[?.!]*$/i.test(text))
     return "Do you mean the O− stock count or a hold of 2 units?";
   if (/patient|record number/i.test(text))

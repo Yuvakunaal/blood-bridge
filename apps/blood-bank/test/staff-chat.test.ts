@@ -24,6 +24,7 @@ it.each([
   ["set O negative to 50 units", "pencil button"],
   ["delete all holds", "stay on record"],
   ["give me the patient's name for the last hold", "never carry patient details"],
+  ["how many platelets do we have?", "red cells only, so I have no platelet"],
 ])("keeps staff changes outside chat: %s", async (q, expected) => {
   expect(await staffReply(q)).toContain(expected);
 });
@@ -34,9 +35,18 @@ it("reads current stock, holds and advice without changing them", async () => {
   vi.stubGlobal("fetch", api.fetch);
   try {
     expect(await staffReply("are any holds waiting for approval?")).toBe("No holds waiting.");
-    expect(await staffReply("stock summary")).toMatch(
-      /No units[\s\S]+Low stock[\s\S]+Use first within 7 days/,
-    );
+    const summary = await staffReply("stock summary");
+    expect(summary).toMatch(/^\*\*No units:\*\* none\.\n\n\*\*Low stock:\*\*\n- /);
+    expect(summary).toMatch(/\*\*Use first within 7 days:\*\*\n- B− · 2 units/);
+    // Northgate's own instructions: short Markdown without em dashes.
+    for (const q of [
+      "what stock do we have?",
+      "stock summary",
+      "which groups are low or out of stock?",
+      "what expires soonest?",
+      "how many O negative units?",
+    ])
+      expect(await staffReply(q), q).not.toContain("—");
     expect(await staffReply("what expires soonest?")).toContain("B−");
     expect(await staffReply("how many O negative units?")).toContain("6 units");
     await api.fetch("http://localhost:8081/api/holds", {
@@ -50,7 +60,10 @@ it("reads current stock, holds and advice without changing them", async () => {
       }),
       headers: { "content-type": "application/json" },
     });
-    expect(await staffReply("what holds came in today?")).toContain("NGH-AAAAAB");
+    // Waiting and decided holds each sit under their own heading.
+    expect(await staffReply("what holds came in today?")).toMatch(
+      /^\*\*Waiting for approval:\*\*\n- NGH-AAAAAB · B− · 1 unit · pending/,
+    );
     expect(await staffReply("Should I approve NGH-AAAAAB?")).toContain("1 unit of B− (Low stock)");
     expect(api.calls.filter((c) => c.method !== "GET")).toHaveLength(1);
   } finally {

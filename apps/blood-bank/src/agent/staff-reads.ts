@@ -9,6 +9,8 @@ const level = (n: number) => STATUSES[stockLevel(n)].label;
 const holdLine = (h: ApiHold) =>
   `${h.reference} · ${formatGroup(h.group)} · ${units(h.units)} · ${h.status} · placed ${formatDateTime(h.createdAt)} · needed by ${formatDateTime(h.neededBy)}${h.decidedAt ? " · decided " + formatDateTime(h.decidedAt) : ""}`;
 
+const bullets = (holds: ApiHold[]) => holds.map((h) => `- ${holdLine(h)}`).join("\n");
+
 export async function listHolds(text: string) {
   const result = await bank.refreshHolds();
   if (!result.ok) return result.reason;
@@ -27,14 +29,19 @@ export async function listHolds(text: string) {
         formatDate(h.createdAt) === today || (h.decidedAt && formatDate(h.decidedAt) === today),
     );
   else if (/waiting|pending/i.test(text)) holds = pending;
-  const empty = ref
-    ? "No matching hold on the board."
-    : /today/i.test(text)
-      ? "No holds or decisions today."
-      : "No holds waiting.";
-  return holds.length
-    ? (!pending.length && !ref ? "No holds waiting.\n\n" : "") + holds.map(holdLine).join("\n\n")
-    : empty;
+  if (ref) return holds.length ? holdLine(holds[0]!) : "No matching hold on the board.";
+  const askedToday = /today/i.test(text);
+  if (!holds.length) return askedToday ? "No holds or decisions today." : "No holds waiting.";
+  // Waiting first, then decisions, each under its own heading, so "No holds waiting"
+  // never reads as if it covered the decisions listed after it.
+  const waiting = holds.filter((h) => h.status === "pending");
+  const decided = holds.filter((h) => h.status !== "pending");
+  const sections = [
+    waiting.length ? `**Waiting for approval:**\n${bullets(waiting)}` : "No holds waiting.",
+  ];
+  if (decided.length)
+    sections.push(`**${askedToday ? "Decided today" : "Recent decisions"}:**\n${bullets(decided)}`);
+  return sections.join("\n\n");
 }
 
 export async function holdAdvice(reference: string) {
@@ -81,24 +88,35 @@ export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
   const expiring = rows
     .filter((r) => r.units && r.earliestExpiry && daysUntil(r.earliestExpiry, now) >= 0)
     .sort((a, b) => a.earliestExpiry!.localeCompare(b.earliestExpiry!));
-  const list = (items: ApiStockRow[]) => items.map(describe).join("\n\n") || "None";
+  // A heading, then one bullet per group, or "none": never an em dash.
+  const section = (heading: string, items: ApiStockRow[]) =>
+    items.length
+      ? `**${heading}:**\n${items.map((r) => `- ${describe(r)}`).join("\n")}`
+      : `**${heading}:** none.`;
   if (/soonest|earliest|first to expire/i.test(text))
-    return (
-      "Use first — " +
-      list(expiring.filter((r) => r.earliestExpiry === expiring[0]?.earliestExpiry))
+    return section(
+      "Use first",
+      expiring.filter((r) => r.earliestExpiry === expiring[0]?.earliestExpiry),
     );
   const low =
-    "No units — " +
-    list(rows.filter((r) => !r.units)) +
-    "\n\nLow stock — " +
-    list(rows.filter((r) => stockLevel(r.units) === "low"));
+    section(
+      "No units",
+      rows.filter((r) => !r.units),
+    ) +
+    "\n\n" +
+    section(
+      "Low stock",
+      rows.filter((r) => stockLevel(r.units) === "low"),
+    );
   if (/low|out of stock/i.test(text)) return low;
-  const soon =
-    "Use first within 7 days — " +
-    list(expiring.filter((r) => daysUntil(r.earliestExpiry!, now) <= 7));
+  const soon = section(
+    "Use first within 7 days",
+    expiring.filter((r) => daysUntil(r.earliestExpiry!, now) <= 7),
+  );
   if (/expir|use.first/i.test(text)) return soon;
   if (/summary|overview/i.test(text)) return low + "\n\n" + soon;
-  return "Here is Northgate’s red cell stock.\n\n" + list(rows) + "\n\n" + soon;
+  const table = rows.map((r) => `- ${describe(r)}`).join("\n");
+  return `Here is Northgate’s red cell stock.\n\n${table}\n\n${soon}`;
 }
 
 export async function stockSummary(text: string) {
@@ -109,7 +127,7 @@ export async function stockSummary(text: string) {
   const latest = new Date(Math.max(...stock.rows.map((r) => Date.parse(r.updatedAt))));
   return (
     formatStock(stock.rows, text, now) +
-    "\n\nLatest update across the whole table — " +
+    "\n\nLatest update across the whole table: " +
     formatDateTime(latest) +
     " (" +
     formatRelative(latest, now) +
