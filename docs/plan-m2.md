@@ -41,10 +41,13 @@ holds in the no-key guided demo.
    parameterised.
 4. **Seed and freshness.** `migrations/0002_seed.sql` is generated from
    `sites/northgate.json` by `scripts/northgate-seed.mjs`. A test keeps them in step.
-   Seed rows keep their relative offsets (`updatedMinutesAgo`, `expiresInDays`) and are
-   read relative to the time of the read, as in M1. A demo that a judge opens weeks
-   after deployment then neither shows stale stock nor expired units. The first staff
-   edit or approval fixes a row to real times.
+   A seed row's earliest expiry stays relative to the time of the read
+   (`expiresInDays`), so seed units never expire. Its update time is anchored to when
+   the seed was applied, minus `updatedMinutesAgo`, so "updated … ago" ages honestly
+   and matches the page (changed after the live test; at first it rolled forward too).
+   A demo opened long after the seed therefore shows "May be out of date" until staff
+   edit the row or the seed is applied again. The first staff edit or approval fixes a
+   row to real times.
 5. **Holds.** References look like `NGH-7K2Q9D` and come from `crypto.getRandomValues`.
    A hold is `pending`, `approved`, `rejected` or `expired`. A partial unique index
    allows one active hold per Blood Bridge request reference. Free stock is units in
@@ -204,3 +207,47 @@ root directory `apps/blood-bank`.
 - "Stock updated by Northgate staff at <time>" was missing from the ranking reply.
   The turn guard now adds it, in code, to the final reply of any turn in which a bank's
   own `get_stock` succeeded.
+
+## Fixes from live testing (20 Dec 2026)
+
+Root causes, and what changed:
+
+- **Split holds.** A hold carried one group, so 3 B− with 2 B− in stock could not be
+  reserved. `allocation()` in `@bb/blood-rules` now fills the exact group first, then
+  compatible groups at the ranked bank. One consent card and one Northgate window list
+  every line, and staff approve each line on its own.
+- **Sign-off guard.** The planner trusted the desk state read earlier in the turn. The
+  turn guard now reads the live desk before any Northgate contact or reserve and
+  refuses with the real state ("The current request is a draft…").
+- **"Same as before".** It could carry the old needed-by time. It now copies group,
+  units and urgency, and always asks for a new needed-by time, in the desk's time zone.
+- **Failures.** Partner and provider failures fell back to one generic message. They
+  now say rate limit (with the provider's real retry delay as the countdown), network,
+  bad key or partner bridge, with details in Activity. The usage counter takes its
+  limit from the provider's quota response. Routine stock, reserve and status turns
+  now take no model calls.
+- **Timeline.** A persisted "New request started" marker survived reloads. A new
+  request now starts an empty timeline.
+- **Northgate's assistant.** One set of instructions served both Blood Bridge's agent
+  over the bridge and staff on the page. The page now answers staff in code for the
+  questions in `docs/northgate-chat-cases.md`. The hold actions are hidden from page
+  chat, and staff reads (`list_holds`, `stock_summary`, `hold_advice`) are page-only.
+  Replies never print instructions or configuration.
+- **Staff chat wording.** Replies use headings and bullet lists, no em dashes, the
+  page's status labels, singular "1 unit", minus signs, and staff wording.
+
+Results, local:
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, `agent:check` | Pass. bridge_desk 4,846 and bank_desk 3,656 of 5,000 characters |
+| Tests | 785 pass (47 files) |
+| Partner check | OK. The bridge offers Blood Bridge only `get_stock`, `request_hold`, `get_hold_status` |
+| No-key site checks, both sites | PASS: 24 pass, 2 warn (local HTTP, demo router), 2 info |
+| Northgate chat cases 1–24, plus "hi", "help", "." | All pass at 1440, 1024 and 390 px, answered by code with no model call, no writes, no console errors (`python3 scripts/check-northgate-chat.py`) |
+| Desk flow (`python3 scripts/measure-calls.py`) | Draft 2, sign-off 3, Northgate 0, reserve 0, status 0 model calls |
+| Reuse flow in Chrome | "Same as before" asks for a time; Ask Northgate and Reserve refused on a draft, no consent card |
+| Split hold in Chrome | 2 B− + 1 O−, one consent card, one window, two pending lines |
+| Guided demo | Pass at 1440, 1024 and 390 px |
+
+The grey band over the chat panel was dropped from this round: it was not a site bug.
