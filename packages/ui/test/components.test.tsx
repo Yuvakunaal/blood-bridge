@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Droplet, Hospital, Inbox, Warehouse } from "lucide-react";
+import { Droplet, Inbox } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import {
   Button,
@@ -12,7 +12,6 @@ import {
   DialogTitle,
   EmptyState,
   IconButton,
-  PersonaSwitch,
   SAMPLE_DATA_TEXT,
   STATUSES,
   StatusBadge,
@@ -27,16 +26,6 @@ import {
   resolveTheme,
   type Status,
 } from "../src/index.js";
-
-const PERSONAS = [
-  { value: "coordinator", label: "Hospital coordinator", icon: Hospital },
-  {
-    value: "staff",
-    label: "Blood bank staff",
-    icon: Warehouse,
-    href: "http://localhost:8081/?persona=staff",
-  },
-] as const;
 
 describe("StatusBadge", () => {
   it.each(Object.keys(STATUSES) as Status[])(
@@ -55,78 +44,23 @@ describe("StatusBadge", () => {
   });
 });
 
-describe("PersonaSwitch", () => {
-  it("marks the current persona and links to the other site in a new tab", () => {
-    render(<PersonaSwitch value="coordinator" options={PERSONAS} />);
-    const group = screen.getByRole("group", { name: "Viewing as" });
-    expect(group).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hospital coordinator" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const link = screen.getByRole("link", { name: /Blood bank staff/ });
-    expect(link).toHaveAttribute("href", "http://localhost:8081/?persona=staff");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveTextContent("(opens in a new tab)");
-  });
-
-  it("switches in place when an option has no link", async () => {
-    const onChange = vi.fn();
-    const options = [PERSONAS[0], { value: "staff", label: "Blood bank staff", icon: Warehouse }];
-    render(<PersonaSwitch value="coordinator" options={options} onChange={onChange} />);
-    await userEvent.click(screen.getByRole("button", { name: "Blood bank staff" }));
-    expect(onChange).toHaveBeenCalledWith("staff");
-    await userEvent.click(screen.getByRole("button", { name: "Hospital coordinator" }));
-    expect(onChange).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("PersonaSwitch short labels", () => {
-  it("shows a short label on phones but keeps the full name for screen readers", () => {
-    const options = [
-      {
-        value: "coordinator",
-        label: "Hospital coordinator",
-        shortLabel: "Coordinator",
-        icon: Hospital,
-      },
-    ];
-    render(<PersonaSwitch value="coordinator" options={options} />);
-    const button = screen.getByRole("button", { name: /Hospital coordinator/ });
-    expect(button).toHaveTextContent("Coordinator");
-    expect(screen.getByText("Coordinator")).toHaveAttribute("aria-hidden", "true");
-  });
-});
-
 describe("TopBar", () => {
-  it("shows the site name, the sample-data notice and the persona switch", () => {
+  it("shows the site name, the sample-data notice and the theme, with no role switch", () => {
     render(
       <TooltipProvider>
         <TopBar
           siteName="Blood Bridge"
           siteIcon={Droplet}
           context="Sundarpur City Hospital"
-          persona="coordinator"
-          personas={PERSONAS}
           actions={<Button>Guided demo</Button>}
         />
       </TooltipProvider>,
     );
     expect(screen.getByRole("banner")).toHaveTextContent("Blood Bridge");
     expect(screen.getByText(SAMPLE_DATA_TEXT)).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Viewing as" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Viewing as" })).toBeNull();
     expect(screen.getByRole("button", { name: "Guided demo" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
-  });
-
-  it("shows no role switch when the site has one role", () => {
-    render(
-      <TooltipProvider>
-        <TopBar siteName="Blood Bridge" siteIcon={Droplet} context="Sundarpur City Hospital" />
-      </TooltipProvider>,
-    );
-    expect(screen.queryByRole("group", { name: "Viewing as" })).toBeNull();
-    expect(screen.getByText(SAMPLE_DATA_TEXT)).toBeInTheDocument();
   });
 });
 

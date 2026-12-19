@@ -37,7 +37,7 @@ const mount = () =>
   render(
     <TooltipProvider>
       <HoldsInbox />
-      <StockTable canEdit />
+      <StockTable />
       <Toaster />
     </TooltipProvider>,
   );

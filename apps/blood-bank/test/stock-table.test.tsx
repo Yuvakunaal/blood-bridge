@@ -23,10 +23,10 @@ beforeEach(async () => {
   await bank.refresh();
 });
 
-const mount = (canEdit: boolean) =>
+const mount = () =>
   render(
     <TooltipProvider>
-      <StockTable canEdit={canEdit} />
+      <StockTable />
       <Toaster />
     </TooltipProvider>,
   );
@@ -36,7 +36,7 @@ const rowOf = (group: string) =>
 
 it("staff edit a group's units and expiry, and the board shows it at once", async () => {
   const user = userEvent.setup();
-  mount(true);
+  mount();
   expect(within(rowOf("O−")).getByText("6")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Edit O− stock" }));
   const dialog = await screen.findByRole("dialog", { name: "Edit O− stock" });
@@ -60,7 +60,7 @@ it("staff edit a group's units and expiry, and the board shows it at once", asyn
 
 it("shows the server's reason and keeps the dialog open when a value is refused", async () => {
   const user = userEvent.setup();
-  mount(true);
+  mount();
   await user.click(screen.getByRole("button", { name: "Edit B− stock" }));
   const dialog = await screen.findByRole("dialog");
   const expiry = within(dialog).getByLabelText("Earliest expiry");
@@ -76,8 +76,8 @@ it("shows the server's reason and keeps the dialog open when a value is refused"
   expect(api.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
 });
 
-it("the coordinator persona sees the board with no edit buttons", () => {
-  mount(false);
-  expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+it("every row has an edit button on the staff page", () => {
+  mount();
+  expect(screen.getAllByRole("button", { name: /^Edit .+ stock$/ })).toHaveLength(8);
   expect(screen.getAllByRole("row")).toHaveLength(9);
 });

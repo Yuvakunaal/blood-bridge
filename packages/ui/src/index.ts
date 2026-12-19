@@ -33,8 +33,6 @@ export { TOAST_CLEARANCE, Toaster, toast } from "./components/toaster.js";
 export { Popover, PopoverContent, PopoverTrigger } from "./components/popover.js";
 export { Tooltip, TooltipProvider } from "./components/tooltip.js";
 export { EmptyState } from "./EmptyState.js";
-export { PersonaSwitch } from "./PersonaSwitch.js";
-export type { PersonaOption, PersonaSwitchProps } from "./PersonaSwitch.js";
 export { SAMPLE_DATA_TEXT, SampleDataNotice } from "./SampleDataNotice.js";
 export { STATUSES, StatusBadge } from "./StatusBadge.js";
 export type { Status, StatusBadgeProps } from "./StatusBadge.js";

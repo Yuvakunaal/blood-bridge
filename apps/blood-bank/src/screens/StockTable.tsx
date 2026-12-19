@@ -46,10 +46,10 @@ const CHANGED_MS = 2_000;
 
 /**
  * The bank's stock board, read live from the bank's database: one row per group, with
- * counts, units held by pending holds, expiry, freshness and unit IDs. Staff can edit a
- * row; the change reaches Blood Bridge on its next stock read.
+ * counts, units held by pending holds, expiry, freshness and unit IDs. This is the staff
+ * page, so every row can be edited; the change reaches Blood Bridge on its next stock read.
  */
-export function StockTable({ canEdit = false }: { canEdit?: boolean }) {
+export function StockTable() {
   const state = useStore(bank.store);
   const now = useNow();
   const [editing, setEditing] = useState<ApiStockRow | null>(null);
@@ -136,19 +136,17 @@ export function StockTable({ canEdit = false }: { canEdit?: boolean }) {
                 <TableHead>Earliest expiry</TableHead>
                 <TableHead>Updated</TableHead>
                 <TableHead>Unit IDs</TableHead>
-                {canEdit ? (
-                  // relative: keeps the hidden label inside the table's scroll area on phones.
-                  <TableHead className="relative">
-                    <span className="sr-only">Edit</span>
-                  </TableHead>
-                ) : null}
+                {/* relative: keeps the hidden label inside the table's scroll area on phones. */}
+                <TableHead className="relative">
+                  <span className="sr-only">Edit</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {state.status === "loading"
                 ? Array.from({ length: 8 }, (_, i) => (
                     <TableRow key={i}>
-                      <TableCell colSpan={canEdit ? 7 : 6}>
+                      <TableCell colSpan={7}>
                         <Skeleton className="h-5 w-full" />
                       </TableCell>
                     </TableRow>
@@ -162,7 +160,7 @@ export function StockTable({ canEdit = false }: { canEdit?: boolean }) {
                         row={row}
                         now={now}
                         changed={changed}
-                        {...(canEdit ? { onEdit: () => setEditing(row) } : {})}
+                        onEdit={() => setEditing(row)}
                       />
                     );
                   })}
@@ -184,7 +182,7 @@ function StockLine({
   row: ApiStockRow;
   now: Date;
   changed: boolean;
-  onEdit?: () => void;
+  onEdit: () => void;
 }) {
   const minutesOld = (now.getTime() - Date.parse(row.updatedAt)) / 60_000;
   const days = row.earliestExpiry ? daysUntil(row.earliestExpiry, now) : null;
@@ -234,15 +232,9 @@ function StockLine({
       <TableCell>
         <UnitIds ids={row.unitIds} />
       </TableCell>
-      {onEdit ? (
-        <TableCell className="w-10 text-right">
-          <IconButton
-            icon={Pencil}
-            label={`Edit ${formatGroup(row.group)} stock`}
-            onClick={onEdit}
-          />
-        </TableCell>
-      ) : null}
+      <TableCell className="w-10 text-right">
+        <IconButton icon={Pencil} label={`Edit ${formatGroup(row.group)} stock`} onClick={onEdit} />
+      </TableCell>
     </TableRow>
   );
 }

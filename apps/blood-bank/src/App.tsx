@@ -1,79 +1,49 @@
-import { Button, Icon, TOAST_CLEARANCE, TopBar, cn, type PersonaOption } from "@bb/ui";
-import { ExternalLink, Hospital, Warehouse } from "lucide-react";
-import { useEffect, useState } from "react";
+import { TOAST_CLEARANCE, TopBar, cn } from "@bb/ui";
+import { Warehouse } from "lucide-react";
+import { useEffect } from "react";
 import { bank } from "./bank.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { BankDetails } from "./screens/BankDetails.js";
 import { HoldsInbox } from "./screens/HoldsInbox.js";
 import { StockTable } from "./screens/StockTable.js";
-import { BANK, DESK, originOf } from "./sites.js";
+import { BANK } from "./sites.js";
 
-type Persona = "coordinator" | "staff";
-
-const PERSONAS: readonly PersonaOption[] = [
-  {
-    value: "coordinator",
-    label: "Hospital coordinator",
-    shortLabel: "Coordinator",
-    icon: Hospital,
-  },
-  { value: "staff", label: "Blood bank staff", shortLabel: "Bank staff", icon: Warehouse },
-];
-
-function personaFromUrl(): Persona {
-  return new URLSearchParams(location.search).get("persona") === "coordinator"
-    ? "coordinator"
-    : "staff";
+/**
+ * Links from before this site had one role carried ?persona=staff or
+ * ?persona=coordinator. Both open the staff page, at the root URL.
+ */
+export function dropPersonaParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("persona")) return;
+  url.searchParams.delete("persona");
+  history.replaceState(history.state, "", url);
 }
 
 /**
- * The bank's own site. Everyone sees the stock board; the staff persona also sees the
- * holds waiting for approval (docs/blood_bridge.md, sections 9.2 and 9.3).
+ * The bank's own site, always its staff page: holds waiting for approval, the live stock
+ * board with edits, and the bank's assistant (docs/blood_bridge.md, section 9.2).
+ * Hospitals reach the bank through Blood Bridge's assistant, not through this page.
  */
 export function App() {
-  const [persona, setPersona] = useState<Persona>(personaFromUrl);
   // Live stock and holds from the bank's database, kept current while the page is open.
-  useEffect(() => bank.watch(), []);
-
-  const switchTo = (value: string) => {
-    const next: Persona = value === "staff" ? "staff" : "coordinator";
-    const url = new URL(location.href);
-    url.searchParams.set("persona", next);
-    history.replaceState(null, "", url);
-    setPersona(next);
-  };
+  useEffect(() => {
+    dropPersonaParam();
+    return bank.watch();
+  }, []);
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar
-        siteName={BANK.name}
-        siteIcon={Warehouse}
-        context={BANK.address}
-        persona={persona}
-        personas={PERSONAS}
-        onPersonaChange={switchTo}
-        actions={
-          <Button asChild size="sm" variant="ghost">
-            <a href={originOf(DESK)} target="_blank" rel="noopener">
-              Open {DESK.name}
-              <Icon icon={ExternalLink} className="size-3.5" />
-              <span className="sr-only">(opens in a new tab)</span>
-            </a>
-          </Button>
-        }
-      />
+      <TopBar siteName={BANK.name} siteIcon={Warehouse} context={BANK.address} />
       <main
         className={cn(
           "mx-auto grid w-full max-w-[1440px] flex-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_420px]",
           TOAST_CLEARANCE,
         )}
       >
-        <h1 className="sr-only">
-          {BANK.name}: {persona === "staff" ? "staff desk" : "stock board"}
-        </h1>
+        <h1 className="sr-only">{BANK.name}: staff desk</h1>
         <div className="flex min-w-0 flex-col gap-4">
-          {persona === "staff" ? <HoldsInbox /> : null}
-          <StockTable canEdit={persona === "staff"} />
+          <HoldsInbox />
+          <StockTable />
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and bank details">
           <AssistantPanel />
