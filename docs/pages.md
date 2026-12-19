@@ -79,7 +79,7 @@ and [build image variables](https://developers.cloudflare.com/pages/configuratio
 
 ## Post-deployment checks
 
-- Open [Blood Bridge's manifest](https://blood-bridge.pages.dev/agent-manifest.json)
+- Open [Blood Bridge's manifest](https://blood-bridge-aqu.pages.dev/agent-manifest.json)
   and [Northgate's manifest](https://northgate-blood-centre.pages.dev/agent-manifest.json).
   Expect JSON at those exact addresses with HTTP 200 and public CORS. Check the
   router and peer origins. Verify the sample-data labels on both home pages.
@@ -90,8 +90,8 @@ and [build image variables](https://developers.cloudflare.com/pages/configuratio
 - Run the public checks from the repository root with no provider variables set.
 
 ```sh
-node agentic-web/skills/agentify-website/scripts/check_partner.mjs https://northgate-blood-centre.pages.dev/northgate_blood_centre --origin https://blood-bridge.pages.dev
-node agentic-web/conformance/check_site.mjs https://blood-bridge.pages.dev/
+node agentic-web/skills/agentify-website/scripts/check_partner.mjs https://northgate-blood-centre.pages.dev/northgate_blood_centre --origin https://blood-bridge-aqu.pages.dev
+node agentic-web/conformance/check_site.mjs https://blood-bridge-aqu.pages.dev/
 node agentic-web/conformance/check_site.mjs https://northgate-blood-centre.pages.dev/
 ```
 
@@ -122,7 +122,7 @@ The manifest suggests Google AI Studio's OpenAI-compatible endpoint and
   printf '\n'
   [[ -n "$GOOGLE_KEY" ]] || exit 1
   rc=0
-  CONFORMANCE_GEMINI_API_KEY="$GOOGLE_KEY" node agentic-web/conformance/check_site.mjs https://blood-bridge.pages.dev/ || rc=1
+  CONFORMANCE_GEMINI_API_KEY="$GOOGLE_KEY" node agentic-web/conformance/check_site.mjs https://blood-bridge-aqu.pages.dev/ || rc=1
   CONFORMANCE_GEMINI_API_KEY="$GOOGLE_KEY" node agentic-web/conformance/check_site.mjs https://northgate-blood-centre.pages.dev/ || rc=1
   unset GOOGLE_KEY CONFORMANCE_GEMINI_API_KEY
   exit "$rc"

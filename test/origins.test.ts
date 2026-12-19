@@ -5,7 +5,7 @@ import bank from "../sites/northgate.json";
 it("keeps the two Pages sites on distinct HTTPS origins and preserves local checks", () => {
   expect(desk.origins).toEqual({
     local: "http://127.0.0.1:8090",
-    prod: "https://blood-bridge.pages.dev",
+    prod: "https://blood-bridge-aqu.pages.dev",
   });
   expect(bank.origins).toEqual({
     local: "http://localhost:8081",

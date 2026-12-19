@@ -7,10 +7,10 @@ Open Agentic Web Challenge.
 > stock figure in this project is fictional. Blood Bridge does not replace
 > crossmatching, a blood bank's own checks or clinical judgement.
 
-| Site                   | Role                                   | Live address                                                  |
-| ---------------------- | -------------------------------------- | ------------------------------------------------------------- |
-| Blood Bridge           | The hospital desk (the submitted site) | https://blood-bridge.pages.dev _(not deployed yet)_           |
-| Northgate Blood Centre | A partner blood bank                   | https://northgate-blood-centre.pages.dev _(not deployed yet)_ |
+| Site                   | Role                                   | Live address                             |
+| ---------------------- | -------------------------------------- | ---------------------------------------- |
+| Blood Bridge           | The hospital desk (the submitted site) | https://blood-bridge-aqu.pages.dev       |
+| Northgate Blood Centre | A partner blood bank                   | https://northgate-blood-centre.pages.dev |
 
 ## What it does
 

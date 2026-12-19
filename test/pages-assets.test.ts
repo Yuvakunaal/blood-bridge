@@ -10,5 +10,5 @@ it.each(["http://localhost:8081", "//127.0.0.1:8090", "https://[::1]", "LOCALHOS
   },
 );
 it("accepts the live desk", () => {
-  expect(() => assertPublicAsset("links.json", "https://blood-bridge.pages.dev")).not.toThrow();
+  expect(() => assertPublicAsset("links.json", "https://blood-bridge-aqu.pages.dev")).not.toThrow();
 });

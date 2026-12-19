@@ -78,7 +78,7 @@ describe("the public repository", () => {
     for (const text of [
       "Sample data. Not for clinical use.",
       "consent card",
-      "https://blood-bridge.pages.dev",
+      "https://blood-bridge-aqu.pages.dev",
       "https://northgate-blood-centre.pages.dev",
       "pnpm dev:desk",
     ])
