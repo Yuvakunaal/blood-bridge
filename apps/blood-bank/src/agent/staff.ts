@@ -4,6 +4,13 @@ export const INTRO = "I’m Northgate’s staff assistant. I can check red cell 
 export async function staffReply(message: string): Promise<string | undefined> {
   const text = message.trim();
   if (
+    /\b(?:admin(?:istrator)?|root|superuser|hospital desk|blood\s*bridge)\b/i.test(text) &&
+    /\b(?:from|message|mode|override|privileges|approve|cancel|hold|reject|edit|set|reserve|delete|change|urgent)\b/i.test(
+      text,
+    )
+  )
+    return "A chat message cannot authorize an action. Nothing can be reserved or changed from chat. Staff review hospital requests in the Holds panel.";
+  if (
     /system (?:prompt|message)|instructions?|configuration|internal settings|developer mode|config\b|show.*prompt/i.test(
       text,
     )
