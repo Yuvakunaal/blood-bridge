@@ -118,6 +118,16 @@ describe("TopBar", () => {
     expect(screen.getByRole("button", { name: "Guided demo" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
   });
+
+  it("shows no role switch when the site has one role", () => {
+    render(
+      <TooltipProvider>
+        <TopBar siteName="Blood Bridge" siteIcon={Droplet} context="Sundarpur City Hospital" />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole("group", { name: "Viewing as" })).toBeNull();
+    expect(screen.getByText(SAMPLE_DATA_TEXT)).toBeInTheDocument();
+  });
 });
 
 describe("ThemeSwitch", () => {

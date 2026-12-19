@@ -1,6 +1,6 @@
 import type { BloodGroup } from "@bb/blood-rules";
-import { TOAST_CLEARANCE, TopBar, cn, type PersonaOption } from "@bb/ui";
-import { Droplet, Hospital, Warehouse } from "lucide-react";
+import { TOAST_CLEARANCE, TopBar, cn } from "@bb/ui";
+import { Droplet } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useStore } from "zustand";
 import { desk } from "./desk/store.js";
@@ -10,25 +10,12 @@ import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { RequestTimeline } from "./screens/RequestTimeline.js";
 import { HoldPanel } from "./screens/HoldPanel.js";
 import { ResultsTable } from "./screens/ResultsTable.js";
-import { DESK, NORTHGATE, originOf } from "./sites.js";
+import { DESK } from "./sites.js";
 
-const PERSONAS: readonly PersonaOption[] = [
-  {
-    value: "coordinator",
-    label: "Hospital coordinator",
-    shortLabel: "Coordinator",
-    icon: Hospital,
-  },
-  {
-    value: "staff",
-    label: "Blood bank staff",
-    shortLabel: "Bank staff",
-    icon: Warehouse,
-    href: `${originOf(NORTHGATE)}/?persona=staff`,
-  },
-];
-
-/** The hospital desk: the request, the rules at work, the offers and the timeline. */
+/**
+ * The hospital desk: the request, the rules at work, the offers and the timeline. This
+ * site is always the hospital coordinator's; Northgate's staff work on Northgate's site.
+ */
 export function App() {
   const demo = useStore(desk.store, desk.inDemo);
   const recipient = useStore(desk.store, (s) => s.request?.recipient ?? null);
@@ -38,13 +25,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar
-        siteName={DESK.name}
-        siteIcon={Droplet}
-        context={DESK.hospital}
-        persona="coordinator"
-        personas={PERSONAS}
-      />
+      <TopBar siteName={DESK.name} siteIcon={Droplet} context={DESK.hospital} />
       <main
         className={cn(
           "mx-auto grid w-full max-w-[1440px] flex-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_420px]",

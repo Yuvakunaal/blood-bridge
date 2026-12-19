@@ -10,14 +10,15 @@ export interface TopBarProps {
   siteIcon: LucideIcon;
   /** Who runs this site, such as the hospital or the bank's address. */
   context?: string;
-  persona: string;
-  personas: readonly PersonaOption[];
+  /** A role switch, for a site that has more than one role. Each site has one today. */
+  persona?: string;
+  personas?: readonly PersonaOption[];
   onPersonaChange?: (value: string) => void;
   /** Extra controls, such as the guided demo button. */
   actions?: ReactNode;
 }
 
-/** The top bar every page has: site name, sample-data notice, theme, persona and switch. */
+/** The top bar every page has: site name, who runs it, sample-data notice and theme. */
 export function TopBar({
   siteName,
   siteIcon,
@@ -39,11 +40,13 @@ export function TopBar({
         <div className="ml-auto flex flex-wrap items-center gap-3">
           {actions}
           <ThemeSwitch />
-          <PersonaSwitch
-            value={persona}
-            options={personas}
-            {...(onPersonaChange ? { onChange: onPersonaChange } : {})}
-          />
+          {persona && personas ? (
+            <PersonaSwitch
+              value={persona}
+              options={personas}
+              {...(onPersonaChange ? { onChange: onPersonaChange } : {})}
+            />
+          ) : null}
         </div>
       </div>
     </header>
