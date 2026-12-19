@@ -914,3 +914,11 @@ it.each([
   ) as { content: string };
   expect(out.content).toBe(key.toUpperCase());
 });
+
+it("allows staff reads only when operating on the bank page", () => {
+  const reads = ["website_list_holds", "website_hold_advice", "website_stock_summary"];
+  const plan = new TurnPlan("Please use one of your tools to help me.");
+  expect(plan.protect(batch(...reads), () => "")).toMatchObject({ toolCalls: [] });
+  plan.scope(tools("website_get_stock", ...reads));
+  expect(plan.protect(batch(...reads), () => "")).toMatchObject(batch(...reads));
+});

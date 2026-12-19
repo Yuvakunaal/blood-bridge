@@ -471,8 +471,16 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         .all<HoldDbRow>(),
       db
         .prepare(
-          "SELECT * FROM holds WHERE status <> 'pending' ORDER BY decided_at DESC, reference LIMIT 8",
+          // Include all of today's decisions in Kolkata and the last approval even on busy days.
+          `SELECT * FROM holds WHERE status <> 'pending' AND (
+             date(decided_at, '+330 minutes') = date(?, '+330 minutes')
+             OR reference IN (SELECT reference FROM holds WHERE status <> 'pending'
+                              ORDER BY decided_at DESC, reference LIMIT 8)
+             OR reference = (SELECT reference FROM holds WHERE status = 'approved'
+                             ORDER BY decided_at DESC, reference LIMIT 1)
+           ) ORDER BY decided_at DESC, reference`,
         )
+        .bind(now().toISOString())
         .all<HoldDbRow>(),
     ]);
     return {

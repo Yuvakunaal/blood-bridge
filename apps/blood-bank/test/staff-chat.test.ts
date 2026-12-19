@@ -24,3 +24,33 @@ it.each([
 ])("keeps staff changes outside chat: %s", async (q, expected) => {
   expect(await staffReply(q)).toContain(expected);
 });
+it("reads current stock, holds and advice without changing them", async () => {
+  const { apiFetch } = await import("./api-fetch.js");
+  const { vi } = await import("vitest");
+  const api = apiFetch();
+  vi.stubGlobal("fetch", api.fetch);
+  try {
+    expect(await staffReply("are any holds waiting for approval?")).toBe("No holds waiting.");
+    expect(await staffReply("stock summary")).toMatch(
+      /No units[\s\S]+Low stock[\s\S]+Use first within 7 days/,
+    );
+    expect(await staffReply("what expires soonest?")).toContain("B−");
+    expect(await staffReply("how many O negative units?")).toContain("6 units");
+    await api.fetch("http://localhost:8081/api/holds", {
+      method: "POST",
+      body: JSON.stringify({
+        group: "B-",
+        units: 1,
+        requestRef: "BB-AAAAAB",
+        neededBy: new Date(Date.now() + 3600000).toISOString(),
+        callerOrigin: "http://127.0.0.1:8090",
+      }),
+      headers: { "content-type": "application/json" },
+    });
+    expect(await staffReply("what holds came in today?")).toContain("NGH-AAAAAB");
+    expect(await staffReply("Should I approve NGH-AAAAAB?")).toContain("1 unit of B− (Low stock)");
+    expect(api.calls.filter((c) => c.method !== "GET")).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

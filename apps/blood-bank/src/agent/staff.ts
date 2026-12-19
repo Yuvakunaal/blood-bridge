@@ -1,3 +1,4 @@
+import { listHolds, holdAdvice, stockSummary } from "./staff-reads.js";
 /** Only the staff page installs this handler. Bridge messages run in the caller's engine. */
 export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
 export async function staffReply(message: string): Promise<string | undefined> {
@@ -35,5 +36,9 @@ export async function staffReply(message: string): Promise<string | undefined> {
       " Ask about low or expiring stock, waiting holds, recent decisions or stock after a proposed approval."
     );
   if (/weather/i.test(text)) return "I can only help with Northgate’s red cell stock and holds.";
+  if (/should (?:i|we) approve|after approval|what if.*approve/i.test(text))
+    return holdAdvice(text.match(/NGH-[A-Z0-9]{6}/i)?.[0] ?? "");
+  if (/\bholds?\b|NGH-/i.test(text)) return listHolds(text);
+  if (/stock|expir|units|low groups|use.first|summary/i.test(text)) return stockSummary(text);
   return undefined;
 }

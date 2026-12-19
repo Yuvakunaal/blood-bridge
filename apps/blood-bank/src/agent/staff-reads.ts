@@ -1,0 +1,123 @@
+import { formatGroup, normalizeBloodGroup, stockLevel } from "@bb/blood-rules";
+import { formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
+import { bank } from "../bank.js";
+import type { ApiHold, ApiStockRow } from "../bank/api.js";
+import type { ActionDefinition } from "./stock-action.js";
+
+const units = (n: number) => (n === 1 ? "1 unit" : n + " units");
+const level = (n: number) => STATUSES[stockLevel(n)].label;
+const holdLine = (h: ApiHold) =>
+  `${h.reference} · ${formatGroup(h.group)} · ${units(h.units)} · ${h.status} · placed ${formatDateTime(h.createdAt)} · needed by ${formatDateTime(h.neededBy)}${h.decidedAt ? " · decided " + formatDateTime(h.decidedAt) : ""}`;
+
+export async function listHolds(text: string) {
+  const result = await bank.refreshHolds();
+  if (!result.ok) return result.reason;
+  const { pending, recent } = result;
+  const today = formatDate(new Date());
+  if (/last approved/i.test(text)) {
+    const latest = recent.find((h) => h.status === "approved");
+    return latest ? holdLine(latest) : "No approved holds in recent decisions.";
+  }
+  const ref = text.match(/NGH-[A-Z0-9]{6}/i)?.[0]?.toUpperCase();
+  let holds = [...pending, ...recent];
+  if (ref) holds = holds.filter((h) => h.reference === ref);
+  else if (/today/i.test(text))
+    holds = holds.filter(
+      (h) =>
+        formatDate(h.createdAt) === today || (h.decidedAt && formatDate(h.decidedAt) === today),
+    );
+  else if (/waiting|pending/i.test(text)) holds = pending;
+  const empty = ref
+    ? "No matching hold on the board."
+    : /today/i.test(text)
+      ? "No holds or decisions today."
+      : "No holds waiting.";
+  return holds.length
+    ? (!pending.length && !ref ? "No holds waiting.\n\n" : "") + holds.map(holdLine).join("\n\n")
+    : empty;
+}
+
+export async function holdAdvice(reference: string) {
+  const [stock, holds] = await Promise.all([bank.refreshStock(), bank.refreshHolds()]);
+  if (!holds.ok) return holds.reason;
+  if (!stock.ok) return stock.reason;
+  const h = holds.pending.find((h) => h.reference === reference.toUpperCase());
+  if (!h) return "No matching pending hold. Pick a reference from the Holds panel.";
+  const row = stock.rows.find((r) => r.group === h.group);
+  if (!row || row.units < h.units)
+    return "Stock is insufficient. Check the stock table and review the hold with staff.";
+  const left = row.units - h.units;
+  return `${holdLine(h)}. Approval would leave ${units(left)} of ${formatGroup(h.group)} (${level(left)}). Staff decide in the Holds panel.`;
+}
+
+const describe = (r: ApiStockRow) =>
+  `${formatGroup(r.group)} · ${units(r.units)} · ${level(r.units)} · earliest expiry ${r.earliestExpiry ? formatDate(r.earliestExpiry) : "none"}`;
+export async function stockSummary(text: string) {
+  const stock = await bank.refreshStock();
+  if (!stock.ok) return stock.reason;
+  const rows = stock.rows;
+  const now = new Date();
+  const group = normalizeBloodGroup(
+    text.match(/\b(?:AB|A|B|O)\s*(?:positive|negative|pos|neg|[+−-])/i)?.[0],
+  );
+  if (group.ok) {
+    const row = rows.find((r) => r.group === group.group);
+    return row ? describe(row) : "Check the stock board.";
+  }
+  const expiring = rows
+    .filter((r) => r.units && r.earliestExpiry && daysUntil(r.earliestExpiry, now) >= 0)
+    .sort((a, b) => a.earliestExpiry!.localeCompare(b.earliestExpiry!));
+  const list = (items: ApiStockRow[]) => items.map(describe).join("\n\n") || "None";
+  if (/soonest|earliest|first to expire/i.test(text))
+    return (
+      "Use first — " +
+      list(expiring.filter((r) => r.earliestExpiry === expiring[0]?.earliestExpiry))
+    );
+  const low =
+    "No units — " +
+    list(rows.filter((r) => !r.units)) +
+    "\n\nLow stock — " +
+    list(rows.filter((r) => stockLevel(r.units) === "low"));
+  if (/low|out of stock/i.test(text)) return low;
+  const soon =
+    "Use first within 7 days — " +
+    list(expiring.filter((r) => daysUntil(r.earliestExpiry!, now) <= 7));
+  if (/expir|use.first/i.test(text)) return soon;
+  if (/summary|overview/i.test(text)) return low + "\n\n" + soon;
+  return list(rows) + "\n\n" + soon;
+}
+
+// These reads are registered on the staff page only. No write tool is available there.
+export const staffReads: ActionDefinition[] = [
+  {
+    name: "list_holds",
+    description: "List pending and recent staff decisions.",
+    run: () => listHolds(""),
+  },
+  {
+    name: "stock_summary",
+    description: "Show low, empty and use-first groups for the next seven days.",
+    run: () => stockSummary("summary"),
+  },
+  {
+    name: "hold_advice",
+    description: "Show projected stock after a pending hold, without deciding it.",
+    run: holdAdvice,
+  },
+].map(({ name, description, run }) => ({
+  name,
+  description,
+  effect: "read",
+  availability: "local-only",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    ...(name === "hold_advice"
+      ? {
+          required: ["reference"],
+          properties: { reference: { type: "string", minLength: 10, maxLength: 10 } },
+        }
+      : { properties: {} }),
+  },
+  execute: async (args) => ({ summary: await run(String(args.reference ?? "")) }),
+}));

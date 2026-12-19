@@ -1,3 +1,4 @@
+import { staffReads } from "./staff-reads.js";
 import { bank } from "../bank.js";
 import { BANK, originOf } from "../sites.js";
 import { stockAction, type ActionRegistryLike } from "./stock-action.js";
@@ -9,6 +10,7 @@ import { stockAction, type ActionRegistryLike } from "./stock-action.js";
 
 export const ACTIONS = [
   stockAction({ read: (args) => bank.getStock(args), page: `${originOf(BANK)}/` }),
+  ...staffReads,
 ];
 
 export const AGENT_TOOLS = ACTIONS.map((a) => a.name);

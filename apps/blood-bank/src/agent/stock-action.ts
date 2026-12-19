@@ -12,7 +12,7 @@ export interface ActionDefinition {
   effect: "read" | "write" | "irreversible";
   inputSchema: Record<string, unknown>;
   execute: (args: Record<string, unknown>, context?: { callerOrigin?: string }) => unknown;
-  availability?: "bridge";
+  availability?: "bridge" | "local-only";
   callerOrigins?: string[];
   confirmsInWindow?: boolean;
 }

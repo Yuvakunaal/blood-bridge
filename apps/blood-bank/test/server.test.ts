@@ -391,3 +391,18 @@ it("checks every group before saving and approves each line independently", asyn
   await call("POST", "/holds/" + hold.additional![0]!.reference + "/approve");
   expect((await row("O-")).units).toBe(5);
 });
+
+it("keeps today's decisions and the last approval beyond the recent eight", async () => {
+  await place();
+  await call("POST", "/holds/NGH-AAAAAB/approve");
+  for (let i = 0; i < 9; i++) {
+    minutes(1);
+    const { hold } = (await place({ requestRef: "BB-7K2Q9D" })).body as { hold: ApiHold };
+    await call("POST", `/holds/${hold.reference}/reject`, { reason: "Stock under review." });
+  }
+  const decisions = async () => ((await call("GET", "/holds")).body as ApiHoldList).recent;
+  expect(await decisions()).toHaveLength(10);
+  minutes(720);
+  expect(await decisions()).toHaveLength(9);
+  expect((await decisions()).at(-1)?.status).toBe("approved");
+});

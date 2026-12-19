@@ -634,6 +634,8 @@ export class TurnPlan {
   private allowed(name: string) {
     // The bank's own read: on its site, and when the desk asks it as a partner.
     if (name === "website_get_stock" || name === "stock_checker") return true;
+    if (["website_list_holds", "website_hold_advice", "website_stock_summary"].includes(name))
+      return this.bankOnly;
     // The bank's hold actions run only for the hold prepare_hold allowed this turn.
     if (name === "website_request_hold") return this.holdIntent === "reserve" && !!this.holdPlan;
     if (name === "website_get_hold_status") return this.holdIntent === "status" && !!this.holdPlan;
