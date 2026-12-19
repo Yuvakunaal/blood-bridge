@@ -11,7 +11,7 @@ z.config({ jitless: true });
  * Northgate's API, served by the Pages Function in functions/api/[[route]].ts on
  * Northgate's own origin (docs/plan-m2.md, "API"). The page, its action bridge and the
  * hold window call it same-origin, so it sends no CORS header and refuses writes from
- * any other origin. It never receives a model key, chat text or patient details.
+ * any other origin (403). Business refusals answer HTTP 200 with {ok: false, reason}. It never receives a model key, chat text or patient details.
  */
 
 export interface AppOptions {
@@ -55,10 +55,14 @@ export function createApp(options: AppOptions) {
     return createBankDb({ db, site: options.site, now, random });
   };
 
+  // A refusal is an answer, not a failure: HTTP 200 with ok false and the reason, so the
+  // page, bridge and window show it without the browser logging a failed request. The
+  // kind of refusal (400, 404 or 409) is in X-Refusal-Status for anyone debugging.
   const send = <T extends object>(c: Context, value: T | Refused) => {
     if ("ok" in value && value.ok === false) {
       const { status, ...body } = value as Refused;
-      return c.json(body, status);
+      c.header("X-Refusal-Status", String(status));
+      return c.json(body);
     }
     return c.json(value);
   };

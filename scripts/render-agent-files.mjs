@@ -92,6 +92,8 @@ async function bundleBridgeActions(bank, deskOrigin, bankOrigin) {
       }),
       __BANK_PAGE__: JSON.stringify(`${bankOrigin}/`),
       __CALLER_ORIGINS__: JSON.stringify([deskOrigin]),
+      // The hold window renders with React; library builds leave this to the consumer.
+      "process.env.NODE_ENV": JSON.stringify("production"),
     },
     build: {
       outDir: path.join(publicDirOf(bank), "bridge"),
@@ -102,6 +104,8 @@ async function bundleBridgeActions(bank, deskOrigin, bankOrigin) {
         formats: ["es"],
         fileName: () => "bridge-actions.js",
       },
+      // The hold window is its own chunk, bridge/write-window.js, loaded only in the window.
+      rollupOptions: { output: { chunkFileNames: "[name].js" } },
     },
   });
   return "bridge/bridge-actions.js";

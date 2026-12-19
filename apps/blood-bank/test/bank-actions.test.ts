@@ -13,7 +13,7 @@ const MANIFEST = JSON.parse(
 );
 const DESK_ORIGIN = "http://127.0.0.1:8090";
 /** Actions only the bridge shares: the page has no action of these names. */
-const BRIDGE_ONLY: string[] = [];
+const BRIDGE_ONLY = ["request_hold"];
 
 // Every action reads the bank's real API, on a fresh database.
 beforeAll(() => {
@@ -67,13 +67,38 @@ describe("what the bank shares through its bridge", () => {
       delete (globalThis as Record<string, unknown>)[key];
   });
 
-  it("shares get_stock only, as a read, with the hospital desk's exact origin and never '*'", () => {
+  it("shares get_stock and request_hold only, with the hospital desk's exact origin and never '*'", () => {
     expect(shared.map((a) => [a.name, a.effect, a.availability])).toEqual([
       ["get_stock", "read", "bridge"],
+      ["request_hold", "write", "bridge"],
     ]);
-    expect(shared[0]!.callerOrigins).toEqual([DESK_ORIGIN]);
-    expect(shared[0]!.callerOrigins).not.toContain("*");
-    expect(MANIFEST.actions.agentTools).toContain("get_stock");
+    for (const action of shared) {
+      expect(action.callerOrigins).toEqual([DESK_ORIGIN]);
+      expect(MANIFEST.actions.agentTools).toContain(action.name);
+      expect(() => checkSchema(action.inputSchema)).not.toThrow();
+    }
+    // The write shows its own confirmation in Northgate's window.
+    expect(shared[1]!.confirmsInWindow).toBe(true);
+  });
+
+  it("request_hold takes only group, units, needed-by and the desk's reference", () => {
+    const schema = shared[1]!.inputSchema as {
+      properties: Record<string, unknown>;
+      required: string[];
+      additionalProperties: boolean;
+    };
+    expect(Object.keys(schema.properties)).toEqual(["group", "units", "neededBy", "requestRef"]);
+    expect(schema.required).toEqual(["group", "units", "neededBy", "requestRef"]);
+    expect(schema.additionalProperties).toBe(false);
+    expect(() =>
+      validateData(schema, {
+        group: "O-",
+        units: 2,
+        neededBy: "2026-12-19T23:00:00+05:30",
+        requestRef: "BB-4M8XQ2",
+        patientName: "A. Kumar",
+      }),
+    ).toThrow();
   });
 
   it("answers from the live stock, without unit IDs, with when staff last updated it", async () => {

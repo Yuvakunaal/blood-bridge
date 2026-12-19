@@ -24,7 +24,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Local agents and page-local actions only. Shares get_stock with the hospital desk through its action bridge."
+    "note": "Local agents and page-local actions only. Shares get_stock and request_hold with the hospital desk through its action bridge."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -63,6 +63,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_stock"]
+    "agentTools": ["get_stock", "request_hold"]
   }
 }

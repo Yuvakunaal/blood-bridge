@@ -49,7 +49,14 @@ async function call(method: string, path: string, body?: unknown, origin = ORIGI
     },
     { NORTHGATE_DB: db },
   );
-  return { status: response.status, body: (await response.json()) as never, response };
+  // Refusals answer 200 with ok false; X-Refusal-Status says which kind.
+  const refusal = response.headers.get("x-refusal-status");
+  expect(refusal === null || response.status === 200).toBe(true);
+  return {
+    status: refusal ? Number(refusal) : response.status,
+    body: (await response.json()) as never,
+    response,
+  };
 }
 
 const stock = async () => (await call("GET", "/stock")).body as ApiStock;

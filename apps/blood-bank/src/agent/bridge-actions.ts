@@ -1,6 +1,7 @@
 import { BankSiteSchema } from "@bb/schemas";
 import { createBankApi } from "../bank/api.js";
 import { createBankStore } from "../bank/store.js";
+import { requestHoldAction } from "./hold-actions.js";
 import { stockAction, type ActionRegistryLike } from "./stock-action.js";
 
 /*
@@ -31,7 +32,8 @@ export const API_BASE = /^https?:$/.test(new URL(import.meta.url).protocol)
   ? new URL(/* @vite-ignore */ "../api/", import.meta.url)
   : new URL("api/", __BANK_PAGE__);
 
-const board = createBankStore({ site, api: createBankApi({ base: API_BASE }) });
+const api = createBankApi({ base: API_BASE });
+const board = createBankStore({ site, api });
 
 export const ACTIONS = [
   {
@@ -43,6 +45,12 @@ export const ACTIONS = [
     availability: "bridge" as const,
     callerOrigins: [...__CALLER_ORIGINS__],
   },
+  requestHoldAction({
+    api,
+    callers: __CALLER_ORIGINS__,
+    siteName: site.name,
+    shortName: site.shortName,
+  }),
 ];
 
 export function registerActions(actions: ActionRegistryLike): void {
