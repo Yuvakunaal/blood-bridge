@@ -41,6 +41,29 @@ AUDIT = """() => {
   return out;
 }"""
 
+# The window prompt only appears during a hold. Compare its buttons with the
+# standard consent actions without opening a partner window or creating a hold.
+CONSENT_COLORS = """() => {
+  const actions = document.createElement('div');
+  actions.className = 'ns-consent-actions';
+  document.querySelector('#agent-app').append(actions);
+  function colors(action, ghost) {
+    const button = document.createElement('button');
+    button.dataset.d = action;
+    if (ghost) button.className = 'ghost';
+    actions.append(button);
+    const style = getComputedStyle(button);
+    return [style.color, style.backgroundColor, style.borderColor].join('|');
+  }
+  const problems = [];
+  for (const [action, reference, ghost] of [['open', 'allow', false], ['cancel', 'decline', true]]) {
+    if (colors(action, ghost) !== colors(reference, ghost))
+      problems.push({kind: 'consent colors', action, reference});
+  }
+  actions.remove();
+  return problems;
+}"""
+
 LOOK = """(el) => { const s = getComputedStyle(el);
   return [s.backgroundColor, s.color, s.borderColor, s.outlineStyle, s.outlineWidth, s.boxShadow, s.textDecorationLine].join('|'); }"""
 
@@ -95,7 +118,7 @@ def main(axe_path=None):
                 page.goto(url)
                 page.wait_for_selector("#ns-send", state="visible")
                 open_everything(page)
-                found = page.evaluate(AUDIT)
+                found = page.evaluate(AUDIT) + page.evaluate(CONSENT_COLORS)
                 if width == 1440:
                     found += hover_focus(page)
                 if axe:

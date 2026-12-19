@@ -624,7 +624,7 @@ body:has(#assistant-activity[open]) {
   overflow-wrap: anywhere;
 }
 
-/* One main action: Allow. Always allow and Decline are secondary. */
+/* Allow and Open are the primary actions on their respective cards. */
 #agent-app .ns-consent-actions {
   flex-wrap: wrap;
   gap: 8px;
@@ -639,11 +639,13 @@ body:has(#assistant-activity[open]) {
 }
 /* The runtime draws its main buttons in white text on --ns-primary: on-primary instead,
    which is white on the light theme's dark primary and dark on the dark theme's. */
-#agent-app .ns-consent-actions button[data-d="allow"] {
+#agent-app .ns-consent-actions button[data-d="allow"],
+#agent-app .ns-consent-actions button[data-d="open"] {
   color: var(--color-on-primary);
 }
 #agent-app .ns-consent-actions button[data-d="always"],
-#agent-app .ns-consent-actions button[data-d="decline"] {
+#agent-app .ns-consent-actions button[data-d="decline"],
+#agent-app .ns-consent-actions button[data-d="cancel"] {
   border: 1px solid var(--color-line-strong);
   background: var(--color-surface);
   color: var(--color-fg);
