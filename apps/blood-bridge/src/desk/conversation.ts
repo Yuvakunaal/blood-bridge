@@ -220,13 +220,15 @@ export function createConversation(options: ConversationOptions = {}) {
   };
 
   /** The next step once a hold exists. */
-  const holdNext = (h: DeskHold, take: number) => {
+  const holdNext = (h: DeskHold, take: number, requested: number) => {
     const bank = shortBank(h.bankName);
     switch (h.status) {
       case "pending":
         return `Waiting for ${bank} staff to approve hold ${h.reference} (${unitsText(h.units)} of ${formatGroup(h.group)}). Say "check hold status" to ask ${bank} again.`;
       case "approved":
-        return `${bank} approved hold ${h.reference}: ${unitsText(h.units)} of ${formatGroup(h.group)} are reserved for this request. Nothing else is needed on this desk.`;
+        return h.units >= requested
+          ? "Request fulfilled. No further action needed."
+          : `Contact another bank for the remaining ${unitsText(requested - h.units)}.`;
       case "rejected":
         return `${bank} rejected hold ${h.reference}: ${h.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
@@ -404,7 +406,7 @@ export function createConversation(options: ConversationOptions = {}) {
       const rest = top.coversAll
         ? ""
         : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`;
-      if (h) next = holdNext(h, take);
+      if (h) next = holdNext(h, take, r.units);
       else if (takesHolds(o.bankId))
         next = `Reserve ${unitsText(take)} of ${formatGroup(o.group)} at ${bank} (ranked first, ${o.travelMinutes} min away): say "reserve ${take} units at ${bank}". You confirm in ${bank}'s window, then ${bank} staff approve. Needed by ${when(r.neededBy)}.${rest}`;
       else

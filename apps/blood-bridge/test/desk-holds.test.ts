@@ -360,12 +360,32 @@ describe("the desk's written answers and chips once a hold exists", () => {
     expect(chat.brief().answers.status).toContain(
       "6 units of O− available at the time of the offer",
     );
-    expect(chat.brief().answers.next).toContain(
-      "Northgate approved hold NGH-7K2Q9D: 2 units of O− are reserved for this request.",
-    );
+    const approved = chat.brief().answers;
+    expect(approved.next).toBe("**Next:** Request fulfilled. No further action needed.");
+    expect(approved.status.match(/NGH-7K2Q9D/g)).toHaveLength(1);
+    expect(approved.status).toContain("2 units of O−: approved by Northgate, units reserved.");
+    expect(approved.status.endsWith(approved.next)).toBe(true);
     expect(chat.brief().answers.time).toContain(
       "**Reserved:** Northgate approved hold NGH-7K2Q9D.",
     );
+  });
+
+  it("keeps the remaining units visible after a partial reservation", () => {
+    const { desk } = ranked();
+    const chat = createConversation({ desk, now: () => START, timeZone: "Asia/Kolkata" });
+    desk.prepareHold({ purpose: "reserve", units: 1 });
+    desk.recordHold("northgate", { ...PLACED, units: 1 });
+    desk.updateHold("northgate", {
+      ok: true,
+      reference: PLACED.reference,
+      requestRef: PLACED.requestRef,
+      status: "approved",
+      decidedAt: START.toISOString(),
+    });
+    expect(chat.brief().answers.next).toBe(
+      "**Next:** Contact another bank for the remaining 1 unit.",
+    );
+    expect(chat.brief().answers.status).not.toContain("Request fulfilled");
   });
 
   it("cancelling a request with a pending hold says the hold stays at Northgate", () => {
