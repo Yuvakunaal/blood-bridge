@@ -127,11 +127,12 @@ function parts(at: Date, timeZone?: string) {
 export function formatFromNow(at: Date, now: Date): string {
   const minutes = Math.round((at.getTime() - now.getTime()) / 60_000);
   const span = Math.abs(minutes);
+  const remainder = span % 60;
   const text =
     span < 60
       ? `${span} min`
       : span < 72 * 60
-        ? `${Math.floor(span / 60)} h`
+        ? `${Math.floor(span / 60)} h${remainder ? ` ${remainder} min` : ""}`
         : `${Math.round(span / 1440)} days`;
   if (span === 0) return "now";
   return minutes >= 0 ? `in ${text}` : `${text} ago`;

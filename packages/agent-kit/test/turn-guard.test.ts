@@ -61,7 +61,7 @@ it("formats instants in browser time and keeps calendar dates intact", () => {
   );
   const later = new Date(now.getTime() + 47 * 3_600_000 + 4 * 60_000);
   expect(localReply(`Needed by ${later.toISOString()}.`, now)).toBe(
-    "Needed by Sun 20 Dec, 21:04 (in 47 h).",
+    "Needed by Sun 20 Dec, 21:04 (in 47 h 4 min).",
   );
 });
 

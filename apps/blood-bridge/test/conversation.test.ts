@@ -610,7 +610,7 @@ describe("report fixes: version, time, cancel and written answers", () => {
     expect(chat.brief().answers.time).toMatch(/^I can't tell yet: Northgate hasn't been asked/);
     desk.recordOffer(NG);
     expect(chat.brief().answers.time).toBe(
-      "**Northgate Blood Centre's stock covers it:** 6 units of O− for the 3 units needed, 35 min away, and it's needed in 26 h (Sat 19 Dec, 14:30). **Nothing is reserved yet:** say \"reserve 3 units at Northgate\".",
+      "**Northgate Blood Centre's stock covers it:** 6 units of O− for the 3 units needed, 35 min away, and it's needed in 26 h 30 min (Sat 19 Dec, 14:30). **Nothing is reserved yet:** say \"reserve 3 units at Northgate\".",
     );
     expect(chat.brief().answers.time).not.toMatch(/^Yes/);
   });
@@ -747,7 +747,7 @@ describe("exploratory test replays: changing the time", () => {
     expect(out).toMatchObject({
       saved: false,
       message:
-        "Nothing changed: draft version 1 stays as it is (O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30 (in 26 h)).",
+        "Nothing changed: draft version 1 stays as it is (O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30 (in 26 h 30 min)).",
     });
     expect(desk.getSnapshot().revision).toBe(1);
   });
@@ -987,7 +987,7 @@ describe("live retest: undo that", () => {
     expect(desk.getSnapshot().revision).toBe(2);
     const out = chat.stop("undo");
     expect(out.message).toBe(
-      "Undid the last change (Units 3 → 2). Draft saved (version 3): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30 (in 26 h).",
+      "Undid the last change (Units 3 → 2). Draft saved (version 3): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30 (in 26 h 30 min).",
     );
     expect(desk.getSnapshot()).toMatchObject({ status: "draft", revision: 3 });
     // Back at the first version, there's nothing further to undo, and nothing is cancelled.

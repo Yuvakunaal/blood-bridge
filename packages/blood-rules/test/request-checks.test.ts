@@ -23,11 +23,16 @@ const ask = (draft: RequestDraft, extra: Partial<CheckInput> = {}) =>
   nextQuestion({ draft, now: NOW, timeZone: TZ, ...extra });
 
 describe("time wording", () => {
-  it('reads as "Sun 20 Dec, 21:04 (in 57 h)"', () => {
-    expect(formatWhen(at("2026-12-20T21:04:00"), NOW, TZ)).toBe("Sun 20 Dec, 21:04 (in 57 h)");
+  it('reads as "Sun 20 Dec, 21:04 (in 57 h 4 min)"', () => {
+    expect(formatWhen(at("2026-12-20T21:04:00"), NOW, TZ)).toBe(
+      "Sun 20 Dec, 21:04 (in 57 h 4 min)",
+    );
   });
   it.each([
     [25, "in 25 min"],
+    [239, "in 3 h 59 min"],
+    [240, "in 4 h"],
+    [-61, "1 h 1 min ago"],
     [60 * 47, "in 47 h"],
     [60 * 24 * 9, "in 9 days"],
     [-12, "12 min ago"],
@@ -132,7 +137,7 @@ describe("urgency against time", () => {
   it("Routine needed in 90 minutes asks", () => {
     const q = ask({ ...full, urgency: "routine", neededBy: at("2026-12-18T13:30:00") })!;
     expect(q.question).toBe(
-      "You marked this Routine, but it's needed in 1 h (13:30). Is that right?",
+      "You marked this Routine, but it's needed in 1 h 30 min (13:30). Is that right?",
     );
     expect(q.choices[0]!.label).toBe("Keep as Routine");
   });

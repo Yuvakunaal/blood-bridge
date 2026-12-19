@@ -1,5 +1,11 @@
 import { resetChatContext } from "@bb/agent-kit";
-import { BLOOD_GROUPS, MAX_UNITS, formatGroup, type BloodGroup } from "@bb/blood-rules";
+import {
+  BLOOD_GROUPS,
+  MAX_UNITS,
+  formatFromNow,
+  formatGroup,
+  type BloodGroup,
+} from "@bb/blood-rules";
 import { URGENCIES, type DeskRequest } from "@bb/schemas";
 import {
   Button,
@@ -10,7 +16,7 @@ import {
   Input,
   Label,
   Panel,
-  RelativeTime,
+  useNow,
   SegmentedRadio,
   Select,
   StatusBadge,
@@ -402,7 +408,7 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
               <dt className="text-muted">Needed by</dt>
               <dd className="flex flex-wrap items-baseline gap-x-2">
                 <span className="num">{formatDateTime(state.request.neededBy)}</span>
-                <RelativeTime value={state.request.neededBy} className="text-sm text-muted" />
+                <DeadlineCountdown value={state.request.neededBy} />
               </dd>
               <dt className="text-muted">Urgency</dt>
               <dd>
@@ -460,6 +466,15 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
         onOpenChange={(open) => setConfirming(open)}
       />
     </Panel>
+  );
+}
+
+function DeadlineCountdown({ value }: { value: string }) {
+  const now = useNow();
+  return (
+    <time dateTime={value} title={formatDateTime(value)} className="num text-sm text-muted">
+      {formatFromNow(new Date(value), now)}
+    </time>
   );
 }
 
