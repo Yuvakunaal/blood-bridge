@@ -402,3 +402,12 @@ it("restores a fresh sample offer after a long visit", () => {
   const restored = createDeskStore({ now: () => later, storage });
   expect(restored.getSnapshot().offers[0]?.updatedAt).toBe("2026-12-18T10:56:00.000Z");
 });
+it("uses singular units in timeline and ranking", () => {
+  const { desk } = setup();
+  desk.draftRequest({ ...DRAFT, units: 1 });
+  desk.signOff(1);
+  desk.recordOffer({ ...OFFER, unitsAvailable: 1 });
+  const words = JSON.stringify([desk.getSnapshot().timeline, desk.rankOffers()]);
+  expect(words).toContain("1 unit");
+  expect(words).not.toContain("1 units");
+});

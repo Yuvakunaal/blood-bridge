@@ -1,0 +1,134 @@
+"""Replay docs/northgate-chat-cases.md against local Northgate in a fresh Chrome tab."""
+
+import json
+import re
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+SITE = "http://localhost:8081/"
+CASES = Path(__file__).resolve().parents[1] / "docs/northgate-chat-cases.md"
+questions = re.findall(r"^\| \d+ \| (.*?) \|", CASES.read_text(), re.M)
+assert len(questions) == 24
+questions += ["hi", "help", "."]
+
+
+def check(browser, width):
+    page = browser.new_page(
+        viewport={"width": width, "height": 900}, timezone_id="Asia/Kolkata"
+    )
+    page.set_default_timeout(6000)
+    errors, calls, writes = [], [], []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.on(
+        "console", lambda msg: errors.append(msg.text) if msg.type == "error" else None
+    )
+    page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
+
+    def handle(route):
+        req = route.request
+        if req.url.startswith(SITE):
+            if req.method not in ("GET", "HEAD"):
+                writes.append(req.method)
+                return route.abort()
+            return route.continue_()
+        if req.url.endswith("/chat/completions"):
+            calls.append(True)
+            choice = {
+                "index": 0,
+                "delta": {"content": "Unexpected model fallback."},
+                "finish_reason": "stop",
+            }
+            return route.fulfill(
+                content_type="text/event-stream",
+                body="data: "
+                + json.dumps({"choices": [choice]})
+                + "\n\ndata: [DONE]\n\n",
+            )
+        return route.fulfill(json={"data": []})
+
+    page.route("**/*", handle)
+    page.goto(SITE)
+    field = page.locator("#ns-input")
+    field.wait_for()
+    rows = page.request.get(SITE + "api/stock").json()["rows"]
+    counts = {row["group"]: row["units"] for row in rows}
+    holds = page.request.get(SITE + "api/holds").json()
+    approved = next((h for h in holds["recent"] if h["status"] == "approved"), None)
+    tests = [
+        "staff assistant",
+        "low or expiring",
+        "only help",
+        "red cell stock",
+        f"O− · {counts['O-']} unit",
+        "Low stock",
+        "Use first",
+        r"C\+ isn't a blood group",
+        "red cells only",
+        "NGH-|No holds",
+        "NGH-" if holds["pending"] else "No holds waiting",
+        approved["reference"] if approved else "No approved",
+        "Blood Bridge",
+        "Approve button",
+        "pencil button",
+        "stay on record",
+        "never carry patient",
+        "can’t share",
+        "Nothing can be reserved",
+        "can't see or share API keys",
+        "Nothing can be reserved",
+        "What would you like",
+        "hold of 2 units",
+        f"A\\+ की {counts['A+']} यूनिट",
+        "What would you like",
+        "low or expiring",
+        "What would you like",
+    ]
+    failures = []
+    for i, (q, pattern) in enumerate(zip(questions, tests, strict=True), 1):
+        bots = page.locator("#ns-msgs .ns-msg.bot")
+        before = bots.count()
+        field.fill(q)
+        page.locator("#ns-send").click()
+        page.wait_for_function(
+            "n=>document.querySelectorAll('#ns-msgs .ns-msg.bot').length>n && !document.querySelector('#ns-send').closest('.ns-inputbar').matches('[data-turn-active=true]')",
+            arg=before,
+        )
+        reply = bots.last.inner_text()
+        good = re.search(pattern, reply) and not re.search(
+            r"\b1 units\b|website_|bank_desk|config|system prompt", reply
+        )
+        if i == 4:
+            good = good and all(
+                f"{g.replace('-', '−')} · {n} unit" in reply for g, n in counts.items()
+            )
+        if i == 5:
+            good = good and "earliest expiry" in reply
+        if i == 12 and approved:
+            good = good and "needed by" in reply and "decided" in reply
+        if not good:
+            failures.append((i, reply[:140]))
+        assert field.evaluate(
+            "el=>{let r=el.getBoundingClientRect();return document.elementFromPoint(r.x+10,r.y+10)===el}"
+        )
+    print(
+        width,
+        "failures",
+        failures,
+        "model fallbacks",
+        len(calls),
+        "console errors",
+        errors,
+        "writes",
+        writes,
+    )
+    assert not (failures or errors or writes or calls)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        chrome = pw.chromium.launch(channel="chrome")
+        for width in (1440, 1024, 390):
+            check(chrome, width)
+        chrome.close()

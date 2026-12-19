@@ -98,7 +98,7 @@ export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
     list(expiring.filter((r) => daysUntil(r.earliestExpiry!, now) <= 7));
   if (/expir|use.first/i.test(text)) return soon;
   if (/summary|overview/i.test(text)) return low + "\n\n" + soon;
-  return list(rows) + "\n\n" + soon;
+  return "Here is Northgate’s red cell stock.\n\n" + list(rows) + "\n\n" + soon;
 }
 
 export async function stockSummary(text: string) {

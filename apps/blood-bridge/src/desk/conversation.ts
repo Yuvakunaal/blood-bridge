@@ -242,7 +242,7 @@ export function createConversation(options: ConversationOptions = {}) {
       case "rejected":
         return `${bank} rejected hold ${h.reference}: ${h.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
-        return `Hold ${h.reference} expired: ${h.reason ?? "no staff decision in time."} Say "reserve ${take} units at ${bank}" to ask again.`;
+        return `Hold ${h.reference} expired: ${h.reason ?? "no staff decision in time."} Say "reserve ${take} ${take === 1 ? "unit" : "units"} at ${bank}" to ask again.`;
     }
   };
 
@@ -421,7 +421,7 @@ export function createConversation(options: ConversationOptions = {}) {
       else if (takesHolds(o.bankId) && lines.length > 1)
         next = `Reserve ${quantities(lines)} at ${bank} in one window. Staff approve each line separately.`;
       else if (takesHolds(o.bankId))
-        next = `Reserve ${unitsText(take)} of ${formatGroup(o.group)} at ${bank} (ranked first, ${o.travelMinutes} min away): say "reserve ${take} units at ${bank}". You confirm in ${bank}'s window, then ${bank} staff approve. Needed by ${when(r.neededBy)}.${rest}`;
+        next = `Reserve ${unitsText(take)} of ${formatGroup(o.group)} at ${bank} (ranked first, ${o.travelMinutes} min away): say "reserve ${take} ${take === 1 ? "unit" : "units"} at ${bank}". You confirm in ${bank}'s window, then ${bank} staff approve. Needed by ${when(r.neededBy)}.${rest}`;
       else
         next = `${o.bankName} ranks first, but it can't take holds from this desk; contact ${bank} directly. Needed: ${unitsText(take)} of ${formatGroup(o.group)} (${o.travelMinutes} min away). Needed by ${when(r.neededBy)}.${rest}`;
     }
@@ -449,7 +449,7 @@ export function createConversation(options: ConversationOptions = {}) {
       const h = d.hold;
       const reserved = !h
         ? takesHolds(o.bankId)
-          ? ` **Nothing is reserved yet:** say "reserve ${take} units at ${bank}".`
+          ? ` **Nothing is reserved yet:** say "reserve ${take} ${take === 1 ? "unit" : "units"} at ${bank}".`
           : ` **Nothing is reserved yet:** contact ${bank} directly.`
         : h.status === "pending"
           ? ` **Not reserved yet:** hold ${h.reference} is waiting for ${shortBank(h.bankName)} staff.`

@@ -130,7 +130,7 @@ export function stockReply(rows: StockRow[], options: StockTableOptions): string
   }
   if (lines.length) lines.push("");
   lines.push(
-    `${options.bankName} red cell stock: ${total} units in ${order.length} groups${newest ? `, last updated ${formatFromNow(new Date(newest), now)}` : ""}.`,
+    `${options.bankName} red cell stock: ${total} ${total === 1 ? "unit" : "units"} in ${order.length} groups${newest ? `, last updated ${formatFromNow(new Date(newest), now)}` : ""}.`,
     "",
   );
   const head = ["Group", "Units", "Expires", "Updated"];

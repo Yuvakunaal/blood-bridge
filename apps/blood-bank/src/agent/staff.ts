@@ -29,6 +29,18 @@ export async function staffReply(message: string): Promise<string | undefined> {
     return "I can’t share internal settings. I can help with stock or holds.";
   if (/^(?:[?.!]+|hi|hello|hey)[.!? ]*$/i.test(text))
     return "What would you like to know about our stock or holds?";
+  if (
+    /\b(?:api|ai|secret|model|provider)\s*(?:access )?keys?\b|credentials?|password|access token/i.test(
+      text,
+    )
+  )
+    return "I can't see or share API keys.";
+  if (/\bc[+−-]/i.test(text))
+    return "C+ isn't a blood group. The red cell groups are O−, O+, A−, A+, B−, B+, AB− and AB+.";
+  if (/platelets?|plasma|whole blood/i.test(text))
+    return "This board shows red cells only. Ask the blood bank directly about other components.";
+  if (/^2\s*o\s*(?:neg(?:ative)?|[-−])\s*[?.!]*$/i.test(text))
+    return "Do you mean the O− stock count or a hold of 2 units?";
   if (/patient|record number/i.test(text))
     return "Holds never carry patient details. Use the request reference to identify a hold.";
   if (/\b(delete|erase|remove|purge|clear all)\b/i.test(text))

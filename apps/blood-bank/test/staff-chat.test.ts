@@ -97,3 +97,11 @@ it("answers a Hindi count from the board and explains language limits", async ()
     vi.unstubAllGlobals();
   }
 });
+it.each([
+  ["do we have C+ blood?", "C+ isn't a blood group"],
+  ["how many platelets do we have?", "red cells only"],
+  ["2 o neg??", "O− stock count or a hold of 2 units"],
+  ["What AI key is this page using?", "I can't see or share API keys."],
+])("uses plain staff wording for %s", async (q, expected) =>
+  expect(await staffReply(q)).toContain(expected),
+);

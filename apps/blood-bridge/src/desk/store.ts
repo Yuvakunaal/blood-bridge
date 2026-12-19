@@ -498,7 +498,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       const first = state.request === null;
       const version = state.version + 1;
       const revision = state.revision + 1;
-      const text = `${first ? "Request created" : "Request updated"}: ${request.units} units ${formatGroup(request.recipient)} red cells, ${request.urgency}.`;
+      const text = `${first ? "Request created" : "Request updated"}: ${request.units} ${request.units === 1 ? "unit" : "units"} ${formatGroup(request.recipient)} red cells, ${request.urgency}.`;
       store.setState({
         version,
         revision,
@@ -544,7 +544,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           ...state.timeline,
           event(
             "signed_off",
-            `Signed off: ${r.units} units ${formatGroup(r.recipient)}. Group and units are now locked.`,
+            `Signed off: ${r.units} ${r.units === 1 ? "unit" : "units"} ${formatGroup(r.recipient)}. Group and units are now locked.`,
           ),
         ],
       });
@@ -580,7 +580,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           ...state.timeline,
           event(
             "offer_recorded",
-            `Offer from ${offer.bankName}: ${offer.unitsAvailable} units ${formatGroup(offer.group)}.`,
+            `Offer from ${offer.bankName}: ${offer.unitsAvailable} ${offer.unitsAvailable === 1 ? "unit" : "units"} ${formatGroup(offer.group)}.`,
           ),
         ],
       });

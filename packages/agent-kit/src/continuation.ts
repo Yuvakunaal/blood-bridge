@@ -848,7 +848,7 @@ export class TurnPlan {
       case "rejected":
         return `**${bank} rejected hold ${ref}:** ${result.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
-        return `**Hold ${ref} expired:** ${result.reason ?? "no staff decision in time."} Say "reserve ${plan.units} units at ${bank}" to ask again.`;
+        return `**Hold ${ref} expired:** ${result.reason ?? "no staff decision in time."} Say "reserve ${plan.units} ${plan.units === 1 ? "unit" : "units"} at ${bank}" to ask again.`;
       default:
         return `**Still waiting for ${bank} staff** to approve hold ${ref} (${what}).`;
     }
@@ -1255,7 +1255,7 @@ export class TurnPlan {
         const list =
           this.inventory && desk ? this.fullList(desk) + "\n\n**For this patient:** " : "";
         return answer(
-          `${list}${this.signed ? "The request was signed off. " : ""}${label} ranks first with ${unitsAvailable} units of ${formatGroup(group as BloodGroup)} red cells, ${travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}.${rank.split ? " Reserve " + rank.split + " together in one window. Staff approve each line separately." : ""}`,
+          `${list}${this.signed ? "The request was signed off. " : ""}${label} ranks first with ${unitsAvailable} ${unitsAvailable === 1 ? "unit" : "units"} of ${formatGroup(group as BloodGroup)} red cells, ${travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}.${rank.split ? " Reserve " + rank.split + " together in one window. Staff approve each line separately." : ""}`,
         );
       }
     }

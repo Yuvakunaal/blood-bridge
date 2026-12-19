@@ -246,7 +246,7 @@ function describe(
       ? `Exact group match (${group}).`
       : `Substitute ${group}: choice ${preference} of ${substitutes} for ${withArticle(request.recipient)} patient.`,
     coversAll
-      ? `Can supply all ${request.units} units (${offer.unitsAvailable} available).`
+      ? `Can supply all ${request.units} ${request.units === 1 ? "unit" : "units"} (${offer.unitsAvailable} available).`
       : `Can supply ${offer.unitsAvailable} of ${request.units} units.`,
     `${offer.travelMinutes} min away.`,
     `Earliest expiry ${offer.earliestExpiry}.`,
