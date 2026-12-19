@@ -13,7 +13,7 @@ const MANIFEST = JSON.parse(
 );
 const DESK_ORIGIN = "http://127.0.0.1:8090";
 /** Actions only the bridge shares: the page has no action of these names. */
-const BRIDGE_ONLY = ["request_hold"];
+const BRIDGE_ONLY = ["request_hold", "get_hold_status"];
 
 // Every action reads the bank's real API, on a fresh database.
 beforeAll(() => {
@@ -67,10 +67,11 @@ describe("what the bank shares through its bridge", () => {
       delete (globalThis as Record<string, unknown>)[key];
   });
 
-  it("shares get_stock and request_hold only, with the hospital desk's exact origin and never '*'", () => {
+  it("shares get_stock, request_hold and get_hold_status only, with the desk's exact origin and never '*'", () => {
     expect(shared.map((a) => [a.name, a.effect, a.availability])).toEqual([
       ["get_stock", "read", "bridge"],
       ["request_hold", "write", "bridge"],
+      ["get_hold_status", "read", "bridge"],
     ]);
     for (const action of shared) {
       expect(action.callerOrigins).toEqual([DESK_ORIGIN]);
@@ -111,5 +112,73 @@ describe("what the bank shares through its bridge", () => {
     expect(result.rows[0]).not.toHaveProperty("unitIds");
     expect(result.rows[0]).not.toHaveProperty("held");
     expect(result).toMatchObject({ lastStaffUpdate: result.rows[0]!.updatedAt });
+  });
+});
+
+describe("get_hold_status through the bridge", () => {
+  it("reads one hold's status by reference, with a summary written by code", async () => {
+    const api = apiFetch();
+    vi.stubGlobal("fetch", api.fetch);
+    const { holdStatusAction } = await import("../src/agent/hold-actions.js");
+    const { createBankApi } = await import("../src/bank/api.js");
+    const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+    const action = holdStatusAction({
+      api: client,
+      callers: [DESK_ORIGIN],
+      shortName: "Northgate",
+    });
+    validateData(action.inputSchema, { reference: "NGH-AAAAAB" });
+    expect(() =>
+      validateData(action.inputSchema, { reference: "NGH-AAAAAB", group: "O-" }),
+    ).toThrow();
+    await client.createHold({
+      group: "O-",
+      units: 2,
+      neededBy: new Date(Date.now() + 3_600_000).toISOString(),
+      requestRef: "BB-4M8XQ2",
+      callerOrigin: DESK_ORIGIN,
+    });
+    expect(await action.execute({ reference: "NGH-AAAAAB" })).toMatchObject({
+      ok: true,
+      status: "pending",
+      requestRef: "BB-4M8XQ2",
+      summary: "Hold NGH-AAAAAB for 2 units of O− is waiting for Northgate staff to approve it.",
+    });
+    await client.approveHold("NGH-AAAAAB");
+    expect(await action.execute({ reference: "NGH-AAAAAB" })).toMatchObject({
+      status: "approved",
+      summary:
+        "Northgate staff approved hold NGH-AAAAAB: 2 units of O− are reserved for request BB-4M8XQ2.",
+    });
+    expect(await action.execute({ reference: "NGH-ZZZZZZ" })).toEqual({
+      ok: false,
+      reason: "Northgate Blood Centre has no hold NGH-ZZZZZZ.",
+    });
+  });
+
+  it("says why a hold was rejected", async () => {
+    const api = apiFetch();
+    const { holdStatusAction } = await import("../src/agent/hold-actions.js");
+    const { createBankApi } = await import("../src/bank/api.js");
+    const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+    const action = holdStatusAction({
+      api: client,
+      callers: [DESK_ORIGIN],
+      shortName: "Northgate",
+    });
+    await client.createHold({
+      group: "A-",
+      units: 1,
+      neededBy: new Date(Date.now() + 3_600_000).toISOString(),
+      requestRef: "BB-4M8XQ2",
+      callerOrigin: DESK_ORIGIN,
+    });
+    await client.rejectHold("NGH-AAAAAB", "Units reserved for theatre.");
+    expect(await action.execute({ reference: "NGH-AAAAAB" })).toMatchObject({
+      status: "rejected",
+      reason: "Units reserved for theatre.",
+      summary:
+        "Northgate staff rejected hold NGH-AAAAAB for 1 unit of A−: Units reserved for theatre.",
+    });
   });
 });

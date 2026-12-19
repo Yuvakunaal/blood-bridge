@@ -1,7 +1,7 @@
 import { BankSiteSchema } from "@bb/schemas";
 import { createBankApi } from "../bank/api.js";
 import { createBankStore } from "../bank/store.js";
-import { requestHoldAction } from "./hold-actions.js";
+import { holdStatusAction, requestHoldAction } from "./hold-actions.js";
 import { stockAction, type ActionRegistryLike } from "./stock-action.js";
 
 /*
@@ -13,7 +13,8 @@ import { stockAction, type ActionRegistryLike } from "./stock-action.js";
  * so it reads the bank's live stock from the bank's own API, the same D1 database the
  * staff page shows.
  *
- * Shared only with the hospital desk's exact origin. Staff actions are never shared.
+ * Shared: get_stock and get_hold_status (reads) and request_hold (a write), only with the
+ * hospital desk's exact origin. Staff actions are never shared.
  * scripts/render-agent-files.mjs bundles this file per bank into
  * public/<bank>/bridge/bridge-actions.js, filling in the three values below.
  */
@@ -51,6 +52,7 @@ export const ACTIONS = [
     siteName: site.name,
     shortName: site.shortName,
   }),
+  holdStatusAction({ api, callers: __CALLER_ORIGINS__, shortName: site.shortName }),
 ];
 
 export function registerActions(actions: ActionRegistryLike): void {

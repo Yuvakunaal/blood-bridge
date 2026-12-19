@@ -1,4 +1,4 @@
-import { BLOOD_GROUPS, MAX_UNITS } from "@bb/blood-rules";
+import { BLOOD_GROUPS, MAX_UNITS, formatGroup } from "@bb/blood-rules";
 import type { BankApi } from "../bank/api.js";
 import type { ActionDefinition } from "./stock-action.js";
 
@@ -65,6 +65,57 @@ export function requestHoldAction(options: HoldActionOptions): ActionDefinition 
         siteName: options.siteName,
         shortName: options.shortName,
       });
+    },
+  };
+}
+
+const unitsText = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
+
+/** A read of one hold's status, by its reference. Shares nothing about other holds. */
+export function holdStatusAction(options: Omit<HoldActionOptions, "siteName">): ActionDefinition {
+  const { shortName } = options;
+  return {
+    name: "get_hold_status",
+    description: `Read the status of one ${shortName} hold by its reference, such as NGH-7K2Q9D: pending (waiting for ${shortName} staff), approved (units taken from stock for the request), rejected (with staff's reason) or expired. Changes nothing.`,
+    effect: "read",
+    availability: "bridge",
+    callerOrigins: [...options.callers],
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["reference"],
+      properties: {
+        reference: {
+          type: "string",
+          minLength: 10,
+          maxLength: 10,
+          description: `The ${shortName} hold reference, such as NGH-7K2Q9D.`,
+        },
+      },
+    },
+    execute: async (args) => {
+      const found = await options.api.hold(String(args.reference));
+      if (!found.ok) return found;
+      const { hold } = found;
+      const what = `${unitsText(hold.units)} of ${formatGroup(hold.group)}`;
+      const summary = {
+        pending: `Hold ${hold.reference} for ${what} is waiting for ${shortName} staff to approve it.`,
+        approved: `${shortName} staff approved hold ${hold.reference}: ${what} are reserved for request ${hold.requestRef}.`,
+        rejected: `${shortName} staff rejected hold ${hold.reference} for ${what}: ${hold.reason ?? "no reason given"}`,
+        expired: `Hold ${hold.reference} for ${what} expired: ${hold.reason ?? "no staff decision in time."}`,
+      }[hold.status];
+      return {
+        ok: true,
+        reference: hold.reference,
+        requestRef: hold.requestRef,
+        status: hold.status,
+        group: hold.group,
+        units: hold.units,
+        neededBy: hold.neededBy,
+        reason: hold.reason,
+        decidedAt: hold.decidedAt,
+        summary,
+      };
     },
   };
 }
