@@ -41,13 +41,12 @@ holds in the no-key guided demo.
    parameterised.
 4. **Seed and freshness.** `migrations/0002_seed.sql` is generated from
    `sites/northgate.json` by `scripts/northgate-seed.mjs`. A test keeps them in step.
-   A seed row's earliest expiry stays relative to the time of the read
-   (`expiresInDays`), so seed units never expire. Its update time is anchored to when
-   the seed was applied, minus `updatedMinutesAgo`, so "updated … ago" ages honestly
-   and matches the page (changed after the live test; at first it rolled forward too).
-   A demo opened long after the seed therefore shows "May be out of date" until staff
-   edit the row or the seed is applied again. The first staff edit or approval fixes a
-   row to real times.
+   Seed rows keep their relative offsets (`updatedMinutesAgo`, `expiresInDays`) and are
+   read relative to the time of the read, as in M1. A demo that a judge opens weeks
+   after deployment then neither shows stale stock nor expired units, and nothing ranks
+   as "needs rechecking" because of the seed date. The first staff edit or approval
+   fixes a row to its real times. (Briefly anchored to the seed date after the live
+   test; reverted.)
 5. **Holds.** References look like `NGH-7K2Q9D` and come from `crypto.getRandomValues`.
    A hold is `pending`, `approved`, `rejected` or `expired`. A partial unique index
    allows one active hold per Blood Bridge request reference. Free stock is units in

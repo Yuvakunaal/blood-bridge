@@ -1,3 +1,4 @@
+import { STALE_AFTER_MINUTES } from "@bb/blood-rules";
 import { BankSiteSchema } from "@bb/schemas";
 import { beforeEach, describe, expect, it } from "vitest";
 import northgate from "../../../sites/northgate.json";
@@ -99,12 +100,27 @@ describe("stock", () => {
       "NGB-ON-4004",
       "NGB-ON-4005",
     ]);
-    // Seed expiry rolls for the demo. A read does not refresh the staff timestamp.
+    // A visitor weeks later still sees fresh seed stock that has not expired.
     minutes(30 * 24 * 60);
     expect(await row("O-")).toMatchObject({
       earliestExpiry: "2027-01-26",
-      updatedAt: new Date(START.getTime() - 4 * 60_000).toISOString(),
+      updatedAt: new Date(clock.getTime() - 4 * 60_000).toISOString(),
     });
+    // So no untouched row ever looks out of date (blood-rules: over 60 minutes).
+    for (const r of (await stock()).rows)
+      expect(clock.getTime() - Date.parse(r.updatedAt)).toBeLessThanOrEqual(
+        STALE_AFTER_MINUTES * 60_000,
+      );
+  });
+
+  it("a row staff edited keeps its real time while untouched rows stay fresh", async () => {
+    await call("PUT", "/stock/O+", { units: 12, earliestExpiry: "2026-12-30" });
+    minutes(30 * 24 * 60);
+    const s = await stock();
+    expect(s.rows.find((r) => r.group === "O+")!.updatedAt).toBe(START.toISOString());
+    expect(s.rows.find((r) => r.group === "O-")!.updatedAt).toBe(
+      new Date(clock.getTime() - 4 * 60_000).toISOString(),
+    );
   });
 
   it("saves a staff edit, fixes its times and moves the stock version", async () => {
