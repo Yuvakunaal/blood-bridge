@@ -442,7 +442,6 @@ describe("follow-up questions read the desk, written by code", () => {
     expect(chat.brief().previous).toBeUndefined();
     chat.heard("same as before but O+");
     expect(chat.brief().previous).toEqual({
-      text: "A−, 2 units red cells, Urgent, needed by Fri 18 Dec, 15:00 (in 3 h)",
       group: "A-",
       units: 2,
       urgency: "urgent",
@@ -1085,4 +1084,25 @@ describe("live retest: wording", () => {
     expect(chat.brief().answers.next).toContain("2 units O neg by 9 AM tomorrow, urgent");
     expect(setup().chat.brief().answers.next).toContain("2 units O neg by 3 PM, urgent");
   });
+});
+it("New request → Same as before → Within 1 hour → Ask Northgate stays unsigned in Kolkata", () => {
+  const { chat, desk } = setup();
+  chat.draft({ group: "B-", units: 3, urgency: "urgent", neededBy: at("2026-12-18T15:00:00") });
+  desk.signOff(desk.getSnapshot().version);
+  desk.newRequest();
+  chat.heard("Same as before");
+  chat.draft({ group: "O+", units: 5, urgency: "emergency", neededBy: at("2026-12-18T16:00:00") });
+  expect(chat.store.getState().question?.id).toBe("missing_time");
+  expect(desk.getSnapshot().request).toBeNull();
+  chat.heard("Within 1 hour");
+  chat.draft({});
+  expect(desk.getSnapshot()).toMatchObject({
+    status: "draft",
+    signedOffAt: null,
+    request: { recipient: "B-", units: 3, urgency: "urgent", neededBy: at("2026-12-18T13:00:00") },
+  });
+  chat.heard("Ask Northgate for compatible units");
+  expect(chat.nextSteps()).toContain("Sign off");
+  expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
+  expect(desk.recordOffer({}).ok).toBe(false);
 });

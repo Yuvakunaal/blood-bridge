@@ -953,6 +953,12 @@ export class TurnPlan {
         }
         if (this.directory && !partner) return answer(bankList(state, this.namesOnly, this.text));
         if (!partner) {
+          if (
+            state?.status === "empty" &&
+            /^same as before[.!?]*$/i.test(this.text.trim()) &&
+            has("website_draft_request")
+          )
+            return calls("website_draft_request", [{}]);
           const written = this.reply && state?.answers?.[this.reply];
           if (written) return answer(written);
           if (this.stopMode && has("website_stop_request"))

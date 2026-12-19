@@ -531,9 +531,18 @@ export function createConversation(options: ConversationOptions = {}) {
       const deskState = desk.store.getState();
       const state = store.getState();
       const saved = deskState.request;
+      const repeat = !saved && previous && /^same as before\b/i.test(said.trim());
+      if (repeat && previous) {
+        args = {
+          group: /\bbut\b/i.test(said) && args.group ? args.group : previous.recipient,
+          units: previous.units,
+          urgency: previous.urgency,
+        };
+      }
       const locked = deskState.status === "signed_off";
       const draft: RequestDraft =
         state.pending && !locked ? { ...state.pending } : saved ? fromSaved(saved) : {};
+      if (repeat) delete draft.neededBy;
       if (!state.pending || locked) shown = { ...draft };
       // Only a saved draft's time keeps its day; an answer to an open question does not.
       const prior = saved && !locked && !state.pending ? saved.neededBy : undefined;
@@ -604,7 +613,7 @@ export function createConversation(options: ConversationOptions = {}) {
         neededByText = args.neededByText.trim().slice(0, 60);
       else if (args.neededBy !== undefined) neededByText = undefined;
       // The time as typed, read by code: "6 AM today" stays today, even when it has passed.
-      const phrase = said ? timeText(said) : undefined;
+      const phrase = said && !repeat ? timeText(said) : undefined;
       const spoken = phrase ? resolveSpokenTime(phrase, now(), timeZone, prior) : undefined;
       let asap = false;
       let rolled = "";
@@ -1080,7 +1089,6 @@ export function createConversation(options: ConversationOptions = {}) {
         ...(previous && /\bsame\b/i.test(said)
           ? {
               previous: {
-                text: line(previous),
                 group: previous.recipient,
                 units: previous.units,
                 urgency: previous.urgency,
