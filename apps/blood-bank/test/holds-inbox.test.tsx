@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { Toaster, TooltipProvider } from "@bb/ui";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { createBankApi } from "../src/bank/api.js";
+import { bank } from "../src/bank.js";
+import { HoldsInbox } from "../src/screens/HoldsInbox.js";
+import { StockTable } from "../src/screens/StockTable.js";
+import { apiFetch } from "./api-fetch.js";
+
+/*
+ * Northgate staff decide pending holds. Approve takes the units out of stock and the
+ * stock table shows it at once; Reject frees them with a reason and leaves stock alone.
+ */
+
+let api: ReturnType<typeof apiFetch>;
+beforeAll(() =>
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => api.fetch(input, init)),
+);
+afterAll(() => vi.unstubAllGlobals());
+
+beforeEach(async () => {
+  api = apiFetch();
+  const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+  await client.createHold({
+    group: "O-",
+    units: 2,
+    neededBy: new Date(Date.now() + 3 * 3_600_000).toISOString(),
+    requestRef: "BB-4M8XQ2",
+    callerOrigin: "http://127.0.0.1:8090",
+  });
+  await bank.refresh();
+});
+
+const mount = () =>
+  render(
+    <TooltipProvider>
+      <HoldsInbox />
+      <StockTable canEdit />
+      <Toaster />
+    </TooltipProvider>,
+  );
+
+const stockRow = (group: string) =>
+  within(screen.getByRole("table", { name: "" }).closest("section") ?? document.body)
+    .getAllByRole("row")
+    .find((r) => within(r).queryByText(group, { exact: true }))!;
+
+it("lists each pending hold with group, units, needed-by and references", () => {
+  mount();
+  const table = screen.getByRole("table", { name: "Pending holds" });
+  const row = within(table).getAllByRole("row")[1]!;
+  expect(row).toHaveTextContent("NGH-AAAAAB");
+  expect(row).toHaveTextContent("O−");
+  expect(row).toHaveTextContent("BB-4M8XQ2");
+  expect(within(row).getByRole("button", { name: "Approve NGH-AAAAAB" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Reject NGH-AAAAAB" })).toBeInTheDocument();
+  // Pending holds are counted on the stock board, not taken from it.
+  expect(screen.getByText("2 held")).toBeInTheDocument();
+});
+
+it("Approve takes the units out of stock, and the stock table updates at once", async () => {
+  const user = userEvent.setup();
+  mount();
+  await user.click(screen.getByRole("button", { name: "Approve NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog", { name: "Approve hold NGH-AAAAAB?" });
+  expect(dialog).toHaveTextContent("6 → 4");
+  expect(dialog).toHaveTextContent("NGB-ON-4000, NGB-ON-4001");
+  await user.click(within(dialog).getByRole("button", { name: "Approve hold" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByText("Hold NGH-AAAAAB approved")).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Pending holds" })).not.toBeInTheDocument();
+  expect(screen.getByText("No holds waiting")).toBeInTheDocument();
+  const decisions = screen.getByRole("list", { name: "Recent decisions" });
+  expect(decisions).toHaveTextContent("NGH-AAAAAB");
+  expect(decisions).toHaveTextContent("Approved");
+  expect(bank.store.getState().rows[0]).toMatchObject({ group: "O-", units: 4, held: 0 });
+  expect(within(stockRow("O−")).getByText("4")).toBeInTheDocument();
+  expect(screen.queryByText("2 held")).not.toBeInTheDocument();
+});
+
+it("Reject needs a reason, frees the hold and leaves stock alone", async () => {
+  const user = userEvent.setup();
+  mount();
+  await user.click(screen.getByRole("button", { name: "Reject NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog", { name: "Reject hold NGH-AAAAAB?" });
+  await user.click(within(dialog).getByRole("button", { name: "Reject hold" }));
+  expect(within(dialog).getByText(/Give Blood Bridge a reason/)).toBeInTheDocument();
+  expect(api.calls.some((c) => c.path.endsWith("/reject"))).toBe(false);
+  await user.click(
+    within(dialog).getByRole("button", { name: "Units reserved for another patient." }),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "Reject hold" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByText("Hold NGH-AAAAAB rejected")).toBeInTheDocument();
+  const decisions = screen.getByRole("list", { name: "Recent decisions" });
+  expect(decisions).toHaveTextContent("Rejected");
+  expect(decisions).toHaveTextContent("Units reserved for another patient.");
+  expect(bank.store.getState().rows[0]).toMatchObject({ group: "O-", units: 6, held: 0 });
+});
+
+it("shows the server's reason when stock no longer covers a hold", async () => {
+  const user = userEvent.setup();
+  mount();
+  await bank.editStock("O-", { units: 1, earliestExpiry: "2099-01-01" });
+  expect(await screen.findByText("Only 1 in stock")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Approve NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: "Approve hold" }));
+  expect(
+    await within(dialog).findByText(
+      "Only 1 unit of O− is in stock, so hold NGH-AAAAAB for 2 can't be approved. Edit the stock or reject the hold.",
+    ),
+  ).toBeInTheDocument();
+  expect(bank.store.getState().rows[0]!.units).toBe(1);
+});

@@ -170,6 +170,22 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
       return saved;
     },
 
+    /** Staff approve a pending hold: the server takes its units in one step. */
+    async approveHold(reference: string) {
+      const approved = await api.approveHold(reference);
+      if (approved.ok) applyStock(approved.stock);
+      await refreshHolds();
+      if (!approved.ok) await refreshStock();
+      return approved;
+    },
+
+    /** Staff reject a pending hold with a reason. Its units are free again; stock is unchanged. */
+    async rejectHold(reference: string, reason: string) {
+      const rejected = await api.rejectHold(reference, reason);
+      await refresh();
+      return rejected;
+    },
+
     /**
      * Keep the board current while the page is open: every 15 s when the tab is visible,
      * when it becomes visible again, and at once when the hold window says a hold changed.
