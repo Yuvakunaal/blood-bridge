@@ -95,12 +95,19 @@ export function readHeader(headers: Headers, now = Date.now()): ProviderHeader |
   const limit = Number(headers.get("x-ratelimit-limit-requests"));
   const remaining = Number(headers.get("x-ratelimit-remaining-requests"));
   if (!headers.has("x-ratelimit-limit-requests") || !Number.isFinite(limit) || limit <= 0) return;
-  if (!Number.isFinite(remaining)) return;
+  if (
+    !headers.has("x-ratelimit-remaining-requests") ||
+    !Number.isFinite(remaining) ||
+    remaining < 0 ||
+    remaining > limit
+  )
+    return;
   const reset = resetMs(headers.get("x-ratelimit-reset-requests"));
+  if (reset === undefined) return;
   return {
     limit,
     remaining,
-    window: reset !== undefined && reset <= 90_000 ? "minute" : "day",
+    window: reset <= 90_000 ? "minute" : "day",
     at: now,
   };
 }
@@ -170,6 +177,7 @@ export interface UsageView {
   /** When the minute is full: ms until the oldest call in it leaves the window. */
   nextFreeInMs: number | null;
   resetAt: number;
+  reported?: "minute" | "day";
   source: "provider" | "estimate";
   level: "ok" | "warn" | "full";
 }
@@ -214,6 +222,7 @@ export function usageView(key?: string, now = Date.now()): UsageView {
     nextFreeInMs:
       minute >= perMinute && oldest !== undefined ? Math.max(0, oldest + MINUTE - now) : null,
     resetAt: nextPacificReset(now),
+    ...(fresh ? { reported: h.window } : {}),
     source: fresh ? "provider" : "estimate",
     level: full ? "full" : ratio >= 0.8 ? "warn" : "ok",
   };

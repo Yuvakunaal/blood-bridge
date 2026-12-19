@@ -45,15 +45,50 @@ export function installProviderBoundary() {
       if (call && !options?.signal?.aborted) recordCall(call.provider, call.model, 0);
       throw error;
     }
-    if (call) recordCall(call.provider, call.model, response.status, readHeader(response.headers));
+    let header = readHeader(response.headers);
+    let retry = response.headers.get("retry-after");
+    if (call && response.status === 429 && (!retry || !header)) {
+      try {
+        const data = await response.clone().json();
+        const details = quotaDetails(data?.error?.details);
+        retry ??= details.retry;
+        header ??= details.header;
+      } catch {
+        /* Non-JSON providers still use Retry-After. */
+      }
+    }
+    if (call) recordCall(call.provider, call.model, response.status, header);
     if (options?.signal && (response.status === 429 || response.status === 503)) {
-      const delay = response.headers.get("retry-after");
+      const delay = retry;
       if (delay) delays.set(options.signal, delay);
     }
     return response;
   };
 }
 
+/** Retain only numeric request quotas and retry delays. Never store response bodies. */
+export function quotaDetails(details: unknown) {
+  let retry: string | null = null;
+  let header: ReturnType<typeof readHeader>;
+  if (Array.isArray(details))
+    for (const d of details) {
+      if (typeof d?.retryDelay === "string" && /^\d+(?:\.\d+)?s$/.test(d.retryDelay))
+        retry = String(Math.ceil(parseFloat(d.retryDelay)));
+      if (Array.isArray(d?.violations))
+        for (const v of d.violations) {
+          const id = String(v?.quotaId ?? "");
+          const limit = Number(v?.quotaValue);
+          if (Number.isSafeInteger(limit) && limit > 0 && /requests.*per(minute|day)/i.test(id))
+            header = {
+              limit,
+              remaining: 0,
+              window: /perminute/i.test(id) ? "minute" : "day",
+              at: Date.now(),
+            };
+        }
+    }
+  return { retry, header };
+}
 export const CANCELLED = "Retry cancelled.";
 export type Countdown = (seconds: number, cancel: () => void, status?: number) => void;
 const waits = [5, 15, 30];

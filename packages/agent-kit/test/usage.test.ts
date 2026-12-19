@@ -134,3 +134,13 @@ describe("the provider boundary counts calls and stores nothing else", () => {
     expect(usageStore.getState().calls[KEY]!.calls).toHaveLength(1);
   });
 });
+it("uses a provider retry delay and request quota without retaining response text", async () => {
+  const { quotaDetails } = await import("../src/provider.js");
+  expect(
+    quotaDetails([
+      { retryDelay: "8.2s" },
+      { violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel", quotaValue: "7" }] },
+    ]),
+  ).toMatchObject({ retry: "9", header: { limit: 7, remaining: 0, window: "minute" } });
+  expect(readHeader(new Headers({ "x-ratelimit-limit-requests": "20" }))).toBeUndefined();
+});

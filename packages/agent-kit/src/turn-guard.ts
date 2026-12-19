@@ -6,9 +6,18 @@ import { Outcomes, type Receipt } from "./outcomes.js";
 export const MODEL_TIMEOUT_MS = 45_000;
 import type { RuntimeEngine } from "./runtime-types.js";
 
-import { DENIED, NETWORK, OVERLOADED, RATE_LIMITED, TIMEOUT } from "./provider-messages.js";
+import {
+  providerProblem,
+  DENIED,
+  NETWORK,
+  OVERLOADED,
+  RATE_LIMITED,
+  TIMEOUT,
+} from "./provider-messages.js";
 /** A rate limit: the usual reason a provider refuses, said plainly. */
 export const BUSY = RATE_LIMITED;
+const PARTNER =
+  "Northgate’s bridge could not complete the request. Check that both sites are reachable and the hospital address is allowed.";
 const RETRY = "The assistant could not complete the request. Please try again.";
 
 export function failureMessage(error: unknown) {
@@ -17,6 +26,9 @@ export function failureMessage(error: unknown) {
     code?: string;
     message?: string;
   };
+  if (message === PARTNER || /action bridge|caller origin|partner network/i.test(message ?? ""))
+    return PARTNER;
+  if (status === 400 && /api.?key|credential/i.test(message ?? "")) return DENIED;
   if (status === 429) return RATE_LIMITED;
   if (status === 503) return OVERLOADED;
   if (status === 401 || status === 403) return DENIED;
@@ -34,7 +46,7 @@ export function failureMessage(error: unknown) {
   for (const safe of [RATE_LIMITED, OVERLOADED, CANCELLED, DENIED]) {
     if (message === safe || message?.endsWith(": " + safe)) return safe;
   }
-  return RETRY;
+  return providerProblem(message ?? "") ?? RETRY;
 }
 // Only format the final visible answer. Tool arguments and partner data retain offsets.
 /** Tool names as plain words: replies never name tools. */
@@ -245,8 +257,12 @@ export function installTurnGuard(
       const client = ctx.llm;
       const remote = ctx.resolveRemote;
       let failed: Error | undefined;
-      const fail = (error: unknown): never => {
-        failed = new Error(failureMessage(error));
+      const fail = (error: unknown, partner = false): never => {
+        const safe = failureMessage(error);
+        failed = new Error(partner && safe === RETRY ? PARTNER : safe);
+        chatActivity.setState({
+          diagnostic: (partner ? "Partner connection — " : "Model request — ") + failed.message,
+        });
 
         throw failed;
       };
@@ -268,12 +284,12 @@ export function installTurnGuard(
                   AbortSignal.any([deadline, cancel]),
                 );
               } catch (error) {
-                return fail(error);
+                return fail(error, true);
               }
             },
           };
         } catch (error) {
-          return fail(error);
+          return fail(error, true);
         }
       };
       ctx.llm = {
@@ -373,6 +389,17 @@ export function installTurnGuard(
     try {
       const blocked = turn.unsignedReason(options.deskState?.());
       if (blocked) return { text: blocked };
+      if (
+        !engine.mockLLM &&
+        options.deskState &&
+        turn.steps.includes("ask Northgate") &&
+        globalThis.location?.origin === "http://localhost:8090"
+      ) {
+        const text =
+          "Northgate only accepts local desk requests from http://127.0.0.1:8090/. Open that address and sign off there before asking.";
+        chatActivity.setState({ diagnostic: text });
+        return { text };
+      }
       const result = (await run(...args)) as { text?: string } | undefined;
       const changed = turn.unsignedReason(options.deskState?.());
       if (changed) return { text: changed };
@@ -392,6 +419,14 @@ export function installTurnGuard(
         const plain = result.text.trim();
         if ([RATE_LIMITED, OVERLOADED, DENIED, NETWORK].includes(plain))
           return { ...result, text: turn.explainFailure(plain) };
+        if (/Northgate couldn.t|didn.t send its stock/i.test(result.text))
+          chatActivity.setState({
+            diagnostic:
+              providerProblem(result.text) ??
+              (result.text.includes("read its stock")
+                ? "Northgate’s stock read failed after a retry. Check the bank API."
+                : PARTNER),
+          });
         return { ...result, text: withStaffLine(localReply(result.text), turn.staffLine()) };
       }
       reason = result?.text?.trim() ? "fallback: widget-only reply" : "fallback: empty reply";
@@ -402,6 +437,7 @@ export function installTurnGuard(
         return { text: current.cancelled() };
       }
       reason = "fallback: turn failed";
+      chatActivity.setState({ diagnostic: failureMessage(error) });
       const state = turn.unsignedReason(options.deskState?.());
       if (state) return { text: state };
       const failure = !engine.mockLLM && turn.draftFailure();

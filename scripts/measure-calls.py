@@ -161,7 +161,7 @@ def main():
                     if not popup.is_closed() and popup.get_by_role("button", name="Confirm hold").count():
                         popup.get_by_role("button", name="Confirm hold").click()
                         popups.remove(popup)
-                if page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and calls:
+                if page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'"):
                     break
                 page.wait_for_timeout(100)
             page.wait_for_timeout(500)

@@ -6,7 +6,7 @@
  */
 
 export const RATE_LIMITED =
-  "AI provider rate limit reached (HTTP 429). Your provider refused the request because its requests-per-minute limit or daily quota is used up. Wait a minute, then try again. If it keeps happening, check the usage page of your AI provider.";
+  "AI provider rate limit reached (HTTP 429). Check your provider’s quota and reset time before trying again.";
 export const OVERLOADED =
   "AI provider overloaded (HTTP 503). It could not take the request right now. Wait a minute, then try again.";
 export const DENIED =

@@ -37,9 +37,11 @@ const TONE = {
 export function UsagePill({ onEditLimits }: { onEditLimits: () => void }) {
   const demo = useStore(chatActivity, (s) => s.demo);
   const u = useUsage();
+  const minuteLimit = (u.reported === "minute" ? "" : "~") + n(u.perMinute);
+  const dayLimit = (u.reported === "day" ? "" : "~") + n(u.perDay);
   const label = demo
     ? "Demo: no AI calls"
-    : `${n(u.minute)}/${n(u.perMinute)} per min · ${n(u.today)}/${n(u.perDay)} today`;
+    : `${n(u.minute)}/${minuteLimit} per min · ${n(u.today)}/${dayLimit} today`;
   const wait = u.nextFreeInMs === null ? null : Math.ceil(u.nextFreeInMs / 1000);
   const titleId = useId();
 
@@ -57,10 +59,10 @@ export function UsagePill({ onEditLimits }: { onEditLimits: () => void }) {
           )}
         >
           <span className="hidden min-[480px]:inline">
-            {demo ? "Demo" : `${n(u.minute)}/${n(u.perMinute)} · ${n(u.today)}/${n(u.perDay)}`}
+            {demo ? "Demo" : `${n(u.minute)}/${minuteLimit} · ${n(u.today)}/${dayLimit}`}
           </span>
           <span className="min-[480px]:hidden">
-            {demo ? "Demo" : `${n(u.minute)}/${n(u.perMinute)}`}
+            {demo ? "Demo" : `${n(u.minute)}/${minuteLimit}`}
           </span>
         </Button>
       </PopoverTrigger>
@@ -78,11 +80,11 @@ export function UsagePill({ onEditLimits }: { onEditLimits: () => void }) {
             <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
               <dt className="text-muted">Last 60 seconds</dt>
               <dd className="num text-right">
-                {n(u.minute)} of {n(u.perMinute)}
+                {n(u.minute)} of {minuteLimit}
               </dd>
               <dt className="text-muted">Today</dt>
               <dd className="num text-right">
-                {n(u.today)} of {n(u.perDay)}
+                {n(u.today)} of {dayLimit}
               </dd>
               <dt className="text-muted">Busy answers (429) today</dt>
               <dd className="num text-right">{n(u.rateLimited)}</dd>
@@ -100,7 +102,7 @@ export function UsagePill({ onEditLimits }: { onEditLimits: () => void }) {
             ) : null}
             <p className="mt-3 text-xs text-muted">
               {u.source === "provider"
-                ? "Limits from provider."
+                ? "The provider reports one limit. ~ marks a local estimate."
                 : "Estimated from this browser. Google does not publish free-tier limits per model; check your AI Studio dashboard."}{" "}
               The daily count resets at midnight Pacific time, shown in your time.
             </p>

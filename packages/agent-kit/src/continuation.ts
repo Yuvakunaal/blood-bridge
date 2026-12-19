@@ -928,6 +928,15 @@ export class TurnPlan {
       this.stockTries = 1;
       return calls("website_get_stock", [{}]);
     }
+    if (
+      !last &&
+      !partner &&
+      has("website_get_desk_state") &&
+      (this.holdIntent ||
+        (this.reply && this.reply !== "help") ||
+        (this.stockAsked && !this.signing && !this.canDraft))
+    )
+      return calls("website_get_desk_state", [{}]);
     if (!last) return;
     switch (last.name) {
       case "website_get_desk_state": {

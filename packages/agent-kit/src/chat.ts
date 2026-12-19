@@ -14,6 +14,7 @@ import type { RuntimeEngine } from "./runtime-types.js";
  */
 export const chatActivity = createStore<{
   redacted?: boolean;
+  diagnostic?: string;
   active: boolean;
   demo: boolean;
   /**

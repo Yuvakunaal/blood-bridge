@@ -15,10 +15,12 @@ it("replaces failed and empty replies", async () => {
       .mockResolvedValue({ text: " " }),
   } as unknown as RuntimeEngine;
   installTurnGuard(engine);
-  for (let i = 0; i < 2; i++)
-    expect(await engine.runTurn()).toEqual({
-      text: expect.stringMatching(/could not complete|couldn.t finish/),
-    });
+  const failed = await engine.runTurn();
+  expect(failed).toMatchObject({ text: expect.stringContaining("HTTP 429") });
+  expect(JSON.stringify(failed)).not.toContain("organisation details");
+  expect(await engine.runTurn()).toEqual({
+    text: expect.stringMatching(/could not complete|couldn.t finish/),
+  });
 });
 it("bounds hung model calls and stops after partner failure", async () => {
   vi.useFakeTimers();
