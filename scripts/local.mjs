@@ -48,7 +48,7 @@ for (const child of children)
 setTimeout(() => {
   console.log("\nBlood Bridge  http://127.0.0.1:8090/");
   console.log(
-    "Northgate     http://localhost:8081/  (staff: http://localhost:8081/?persona=staff)",
+    "Northgate     http://localhost:8081/  (staff page)",
   );
   console.log("Press Ctrl-C to stop both.\n");
 }, 4000);

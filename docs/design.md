@@ -44,7 +44,7 @@ The goal is for judges to say "wow, this looks like a real product". That reacti
 - Small details done right: aligned numbers, relative times, hover states, tooltips, focus rings, smooth dialog open and close
 
 ## Screens
-- Every page has a top bar with the site name, the current persona and a persona switch
+- Every page has a top bar with the site name, who runs the site and the sample-data notice. Each site has one role (the hospital desk is the coordinator's, a bank's site is its staff page).
 - Hospital desk: request form, results table and request history
 - Blood bank: stock table, incoming requests, and holds waiting for staff approval
 - Every result shows blood bank, blood group, units, expiry, travel time and when it was last updated

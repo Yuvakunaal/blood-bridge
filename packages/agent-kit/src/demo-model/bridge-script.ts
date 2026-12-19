@@ -73,7 +73,7 @@ function search(results: Message[], state: Desk): Reply {
   if (!top) return prefix + "No offer met the request. Check the excluded offers.";
   return (
     prefix +
-    `[${bank.bankName}](${bank.page}) has ${top.offer.unitsAvailable} units of O-negative red cells, ${top.offer.travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}. See the ranked offer on the desk.`
+    `${bank.bankName} has ${top.offer.unitsAvailable} units of O-negative red cells, ${top.offer.travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}. See the ranked offer on the desk. [Open ${bank.bankName}](${bank.page}) to see the staff page.`
   );
 }
 

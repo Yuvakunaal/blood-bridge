@@ -167,7 +167,7 @@ def main():
             page.wait_for_timeout(500)
             reply = page.locator("#ns-msgs .ns-msg.bot").last.inner_text()
             counts[name] = len(calls)
-            print(f"{name:10} {len(calls)} model calls   reply: {reply[:150]!r}")
+            print(f"{name:10} {len(calls)} model calls   reply: {reply[-200:]!r}")
         hold = page.evaluate("JSON.parse(sessionStorage.getItem('blood-bridge.desk.v1')).hold")
         print("desk hold:", json.dumps(hold)[:200])
         browser.close()

@@ -35,12 +35,14 @@ it.each(["/", "/?persona=staff", "/?persona=coordinator"])(
   },
 );
 
-it("the header has no role switch and no link to Blood Bridge", () => {
+it("the header has no link to Blood Bridge", () => {
   history.replaceState(null, "", "/");
   mount();
   const header = screen.getAllByRole("banner")[0]!;
   expect(within(header).getByText("Northgate Blood Centre")).toBeInTheDocument();
-  expect(within(header).queryByRole("group", { name: "Viewing as" })).toBeNull();
+  expect(within(header).getAllByRole("group")).toEqual([
+    within(header).getByRole("group", { name: "Theme" }),
+  ]);
   expect(within(header).queryByText(/Hospital coordinator|Open Blood Bridge/)).toBeNull();
   expect(within(header).queryAllByRole("link")).toEqual([]);
 });

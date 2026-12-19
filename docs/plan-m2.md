@@ -138,7 +138,7 @@ Model calls per turn, measured on the real pages with a stand-in model
 | --- | --- |
 | Draft | 2 |
 | Sign-off | 3 |
-| Ask Northgate for stock (Northgate's agent included) | 2 |
+| Ask Northgate for stock (Northgate's agent included) | 1 (2 before the UI cleanup) |
 | Reserve 2 units at Northgate (Northgate's agent and window included) | 1 |
 | Check hold status after staff approval | 1 |
 
@@ -170,7 +170,7 @@ pnpm local
 ```
 
 Blood Bridge on http://127.0.0.1:8090/, Northgate on http://localhost:8081/
-(staff: `?persona=staff`). `pnpm northgate:db:reset` returns Northgate to the seed.
+(its staff page). `pnpm northgate:db:reset` returns Northgate to the seed.
 
 ## Cloudflare setup
 
@@ -185,5 +185,22 @@ root directory `apps/blood-bank`.
   stock for long.
 - The no-key guided demo does not cover holds. Its chips do not offer Reserve.
 - Blood Bridge does not poll hold status. The coordinator asks with the chip.
-- Staff actions are not signed in. The persona switch stays open so judges can
+- Staff actions are not signed in. Northgate's staff page stays open so judges can
   approve holds, as `docs/blood_bridge.md` section 8.13 requires.
+
+## UI cleanup after the live Gemini test (20 Dec 2026)
+
+- One role per site. Blood Bridge's header has no link to
+  Northgate's staff page. Northgate always opens as its staff page at the root URL;
+  old `?persona=staff` and `?persona=coordinator` links open it too. The agent-to-agent flow is unchanged: Northgate's bridge,
+  the chat's link to open Northgate's window and the Confirm hold window.
+- "Northgate's assistant didn't send its stock" on a first enquiry. It means no
+  successful `get_stock` receipt came back. Possible causes include a missing tool call or a failed
+  API read. The live trace was unavailable. Previously Northgate's `stock_checker` model could answer
+  without calling the tool, even when stock was available.
+  Code now calls `get_stock` for Northgate's stock agent, with one automatic retry,
+  and the API client retries a failed read once. If it still fails, the desk gives
+  Northgate's reason. The stock turn now takes 1 model call.
+- "Stock updated by Northgate staff at <time>" was missing from the ranking reply.
+  The turn guard now adds it, in code, to the final reply of any turn in which a bank's
+  own `get_stock` succeeded.

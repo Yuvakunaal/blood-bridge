@@ -13,8 +13,8 @@ import sys
 from playwright.sync_api import sync_playwright
 
 THEME = os.environ.get("BB_THEME")  # "light" or "dark"; unset follows the browser (light)
-SITES = {"Blood Bridge": "http://127.0.0.1:8090/", "Northgate": "http://localhost:8081/",
-         "Northgate staff": "http://localhost:8081/?persona=staff"}
+# One role per site: Northgate's root is its staff page.
+SITES = {"Blood Bridge": "http://127.0.0.1:8090/", "Northgate": "http://localhost:8081/"}
 WIDTHS = (1440, 1024, 390)
 
 AUDIT = """() => {

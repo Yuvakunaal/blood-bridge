@@ -28,4 +28,4 @@ Read these before doing anything:
 ## Local setup
 - pnpm 10.12.1 (pinned in package.json), Node 22.
 - Blood Bridge dev server: http://127.0.0.1:8090/ (port 8080 is used by Jenkins on this Mac).
-- Northgate dev server: http://localhost:8081/ (add ?persona=staff for staff view).
+- Northgate dev server: http://localhost:8081/ (always the staff page; each site has one role).

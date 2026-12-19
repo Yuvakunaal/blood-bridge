@@ -36,11 +36,13 @@ matters: blood group compatibility, the request checks and the ranking live in
 4. After **Allow**, the browser loads Northgate's published agent network from
    Northgate's own origin and runs it locally. Northgate's front agent
    (`bank_desk`) hands the question to its stock agent (`stock_checker`), which
-   reads the stock through Northgate's bridge, a hidden frame on Northgate's
-   origin that shares only that one read with Blood Bridge.
+   calls `get_stock` through Northgate's bridge in code. A failed stock read
+   gets one retry. The API client also retries network and server errors once.
+   Hold writes are never retried automatically.
 5. Blood Bridge records the compatible offers and ranks them in code: exact
    group first, full supply, fresh stock, travel time, then expiry. An offer is
-   recorded only if it matches Northgate's own stock reply.
+   recorded only if it matches Northgate's own stock reply. Code adds
+   “Stock updated by Northgate staff at <time>” from the stock data.
 6. To reserve, the coordinator says "reserve 2 units at Northgate". Code allows
    it only for a signed-off request whose ranked offer is Northgate's, and writes
    the exact text Northgate gets: group, units, needed-by and the request
@@ -71,7 +73,7 @@ pnpm install --frozen-lockfile
 pnpm agent:build          # renders the agent files and copies the runtime
 pnpm dev:desk             # Blood Bridge on http://127.0.0.1:8090/
 pnpm dev:bank:api         # Northgate's API and local D1 database on :8788
-pnpm dev:bank             # Northgate on http://localhost:8081/ (add ?persona=staff)
+pnpm dev:bank             # Northgate on http://localhost:8081/ (its staff page)
 ```
 
 Run the three dev commands in separate terminals. For an existing clone, use
@@ -98,7 +100,7 @@ pnpm local                 # add --no-build to serve the last build
 ```
 
 - Blood Bridge: http://127.0.0.1:8090/
-- Northgate: http://localhost:8081/ (staff page: http://localhost:8081/?persona=staff)
+- Northgate: http://localhost:8081/ (always its staff page)
 
 `pnpm northgate:db:reset` clears holds and puts the seed stock back, also while
 `pnpm local` runs. Stop any dev servers on 8090 and 8081 first.

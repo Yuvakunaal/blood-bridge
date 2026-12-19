@@ -99,9 +99,9 @@ describe("scripted transcripts", () => {
       args: { ...offer, bankId: "northgate", bankName: "Northgate Blood Centre" },
     });
     expect(ask({ ok: true })).toMatchObject({ name: "website_rank_offers" });
-    expect(ask({ ranked: [{ exactMatch: true, coversAll: false, stale: true, offer }] })).toContain(
-      "partial supply, stock needs rechecking",
-    );
+    const reply = ask({ ranked: [{ exactMatch: true, coversAll: false, stale: true, offer }] });
+    expect(reply).toContain("partial supply, stock needs rechecking");
+    expect(reply).toContain("[Open Northgate Blood Centre](https://bank.example/)");
   });
   it("encodes tool calls and text as OpenAI streaming events", async () => {
     for (const reply of [read, offScript]) {

@@ -15,7 +15,7 @@ export interface TopBarProps {
 
 /**
  * The top bar every page has: site name, who runs it, sample-data notice and theme. Each
- * site has one role (the hospital desk, the bank's staff page), so there is no role switch.
+ * site has one role (the hospital desk, the bank's staff page).
  */
 export function TopBar({ siteName, siteIcon, context, actions }: TopBarProps) {
   return (

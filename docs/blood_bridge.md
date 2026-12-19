@@ -16,7 +16,7 @@ No patient details ever leave the hospital page. Every bank keeps control of its
 | What judges look for | How Blood Bridge answers it |
 | --- | --- |
 | Technological implementation | Four real agentic sites, partner calls with consent, deterministic blood rules, confirmations on every irreversible step, private patient data kept out of partner calls, and tested resistance to injected instructions |
-| Design | A finished product with two clear roles (hospital and blood bank), a persona switch, a guided demo that works without a key, and plain error messages |
+| Design | A finished product with two clear roles, one per site (the hospital desk and each bank's staff page), a guided demo that works without a key, and plain error messages |
 | Potential impact | A real, urgent problem in India and many other countries. The blood bank site is published as a reusable template that any bank can copy |
 | Quality of the idea | No other entry covers blood or donors. It shows why an open web of small agentic sites beats one central portal |
 
@@ -61,7 +61,7 @@ Blood Bridge was chosen over three other shortlisted ideas (Kirana Restock, Pare
 | Hospital coordinator | Blood Bridge (the hospital desk) | Writes the request, approves contact with each bank, picks the best offer, reserves units |
 | Doctor or senior nurse | Blood Bridge | Signs off the request before any bank is contacted |
 | Blood bank staff | Each blood bank's own site | Keep stock up to date, approve or decline holds, answer questions |
-| Judge (demo) | Both, through the persona switch | Sees the whole flow from both sides, with or without a key |
+| Judge (demo) | Both sites, in two tabs | Sees the whole flow from both sides, with or without a key. Blood Bridge's chat links to Northgate's own page |
 
 ## 5.2 The main journey
 
@@ -331,7 +331,7 @@ This is the finalized stack for Blood Bridge and the three blood bank sites. The
 |---|---|---|
 | Staff authentication | Cloudflare Access | Protected staff access for multi-user testing |
 | Authorization | Server-side RBAC | Role-specific operation permissions |
-| Demo personas | Isolated role-switching interface | Judge access to simulated hospital and bank roles |
+| Demo access | One role per site, open sample data | Judges reach the hospital desk and the bank's staff page without signing in |
 | Secure communication | HTTPS / TLS | Encrypted network communication |
 | Input validation | Zod | Rejection of malformed and unexpected inputs |
 | Database security | Parameterized SQL queries | SQL injection prevention |
@@ -430,7 +430,7 @@ This is the finalized stack for Blood Bridge and the three blood bank sites. The
 | **Local storage** | IndexedDB + Dexie.js |
 | **Synchronization** | TanStack Query polling |
 | **Business logic** | Deterministic TypeScript |
-| **Authentication** | Cloudflare Access + isolated demo personas |
+| **Authentication** | Open sample-data staff page for the demo; Cloudflare Access for real use |
 | **Security** | RBAC + CSP + Zod + action allowlists |
 | **Testing** | Vitest + Playwright + official conformance tools |
 | **Hosting** | Cloudflare Pages + Workers + D1 |
@@ -453,7 +453,7 @@ Every choice above stays. These notes say where a choice meets a rule from the c
 | CORS on the Worker APIs | The repo says to send `Access-Control-Allow-Origin: *` only on the public agent files, never on business endpoints | Each bank Worker allows only its own bank site's origin. Partner access goes through the bank's bridge, which runs on the bank's own origin |
 | React and Vite build | The runtime and bridge files are loaded by fixed URLs. `runtime/trusted-types.js` must be imported by one URL with no `?v=` query | Put `agent-manifest.json`, the network file, `site-actions.js`, `runtime/`, `bridge/`, `agent-mcp.json` and `.well-known/` in each app's `public/` folder, so Vite copies them unchanged. Keep the `data-agent-check` marks on the React elements the conformance check looks for |
 | Content Security Policy in `_headers` | The page's policy must allow the model provider in `connect-src`, and each partner origin in `connect-src` and `frame-src`. `runtime/sandbox-worker.js` needs its own fixed policy. `bridge/` must not send `X-Frame-Options` or `frame-ancestors` | A visitor can enter any provider URL in the settings panel, so a strict `connect-src` can block a judge's provider. Test the policy with Otari, Groq and one more provider before submitting |
-| Cloudflare Access for staff | The conformance check and the judges must reach the submitted page, its chat box and its key settings without signing in | Never put Access in front of the Blood Bridge page, any public agent file, or any bank's `bridge/` folder. Keep the persona switch open with sample data so judges can approve holds. Use Access only on a separate staff route for real multi-user testing |
+| Cloudflare Access for staff | The conformance check and the judges must reach the submitted page, its chat box and its key settings without signing in | Never put Access in front of the Blood Bridge page, any public agent file, or any bank's `bridge/` folder. Keep the bank staff page public with sample data so judges can approve holds. Use Access only on a separate staff route for real multi-user testing |
 | Cloudflare Web Analytics | The repo says to load no third-party scripts, because any script on the page can read the visitor's saved key | Leave Web Analytics off the agent pages, or skip it |
 | DOMPurify | The runtime supports Trusted Types. Site code that writes HTML should use `trustedHtml` from `runtime/trusted-types.js` | Rely on React's escaping first. Where HTML must be written, use the runtime's `trustedHtml` so the page policy stays valid |
 | Playwright on Firefox and WebKit | The runtime and the conformance check target Chrome 120 or newer | Treat Chrome as the gate. Firefox and WebKit runs are extra and should not block a release |
@@ -466,7 +466,7 @@ Every choice above stays. These notes say where a choice meets a rule from the c
 
 ## 9.1 Blood Bridge page
 
-- **Header:** product name, a clear "Sample data, not a real hospital" label, and the persona switch.
+- **Header:** product name, the hospital, a clear "Sample data. Not for clinical use." label and the theme switch. Blood Bridge is always the coordinator's desk.
 - **Request panel:** the structured request as the agent understood it, with a "Signed off" badge after the sign-off.
 - **Chat:** the assistant, with the key settings button visible without signing in. Add the `data-agent-check` marks (`key`, `key-save`, `input`, `send`, `start`) so the conformance script finds the chat.
 - **Results board:** one card per bank: stock found, update time, distance, and the ranking reason. Declined and failed banks show their state honestly.
@@ -477,13 +477,16 @@ Every choice above stays. These notes say where a choice meets a rule from the c
 ## 9.2 Blood bank page
 
 - Stock board by blood group, with counts, earliest expiry and last update time.
-- Holds inbox for the staff persona, with Approve and Decline.
+- Always the staff page, at the root URL: holds inbox with Approve and Reject, stock edits, and the bank's assistant. Old `?persona=` links open the same page.
 - The bank's own assistant chat, which answers stock questions from the bank's data.
 - A "Sample data" label and a short note that this bank is fictional.
 
-## 9.3 Persona switch
+## 9.3 One role per site
 
-A visible switch at the top of each site: "Hospital coordinator" and "Blood bank staff". On Blood Bridge it links to the bank sites in staff mode, so one judge can play both roles. The office hour asked for this for any two-role flow.
+Open Blood Bridge for the hospital coordinator's desk and Northgate in a second
+tab for staff approvals. The Open Northgate Blood Centre link in chat opens
+the bank's site. Confirm hold opens in a separate bank window. Once the
+coordinator confirms, staff can approve or reject the pending hold in their tab.
 
 # 10. Blood rules, checked by code
 
@@ -709,7 +712,7 @@ Each app's `public/` folder holds its agent files: `agent-manifest.json`, the ne
 4. **Three banks from one codebase.** Build the bank app and Worker once per entry in `sites/`, with different data: Northgate (large stock), Riverside (close, some units near expiry), Hillview (small, with the "Break it" switch).
 5. **Agentify each site.** In the challenge repo folder, tell the coding agent: "Follow skills/agentify-website/SKILL.md to agentify ./apps/blood-bridge. Use the actions and agents in this document, and keep the agent files in public/." Repeat for the bank app. The skill stops after its first step to confirm the plan with you. Site actions call the same `blood-rules` package and the bank's Worker API.
 6. **Link the sites.** Add the bank URLs to Blood Bridge's `allowed_peers` and tools, and set up each bank's bridge to share only the three caller actions.
-7. **Polish.** Add Motion and selective React Bits effects, Sonner notices, cmdk quick actions, Recharts stock charts, the persona switch and the guided demo.
+7. **Polish.** Add Motion and selective React Bits effects, Sonner notices, cmdk quick actions, Recharts stock charts, and the guided demo.
 8. **Test** as in Section 13. **Deploy** as in Section 15.
 
 Give the coding agent this document. Ask it to keep the blood rules in code, never in prompts, and to write the tests before the agent instructions. Turn on Husky and lint-staged so ESLint, Prettier and the type check run before each commit, and run Knip to remove unused code.
@@ -777,7 +780,7 @@ The video must show the real working site, not mock-ups. Narrate it yourself or 
 1. **The problem (about 15 seconds):** a patient needs O− blood now, and the coordinator would have to phone bank after bank.
 2. **The request (about 15 seconds):** type the request, show the read-back and the sign-off dialog.
 3. **The search (about 30 seconds):** three consent cards, each bank's agent answering from its own stock, the ranked board with the reason.
-4. **The hold (about 20 seconds):** the bank's own window, the confirmation, then switch persona to bank staff and approve.
+4. **The hold (about 20 seconds):** the bank's own window, the confirmation, then switch to the bank's staff page and approve.
 5. **Safety (about 25 seconds):** the Network panel showing no patient name sent, and the Hillview "Break it" test being refused.
 6. **The close (about 10 seconds):** every bank can publish its own stock as an agentic site, and the bank template is open for anyone to use.
 
@@ -789,7 +792,7 @@ The video must show the real working site, not mock-ups. Narrate it yourself or 
 - **Security:** patient data never leaves the hospital page, keys go only to the model provider, injected instructions are tested and refused, and the request is locked after sign-off.
 - **Built with:** React, TypeScript and Vite on Cloudflare Pages, a Hono Worker and D1 database per bank, the official agentic web runtime, and Vitest and Playwright tests.
 - **Community contribution:** the blood bank site is a reusable open template that any bank can copy to publish its own stock as an agentic site.
-- **How to try it:** use the persona switch, or press the guided demo button if you have no key. Suggested requests to type.
+- **How to try it:** open Blood Bridge, and Northgate's staff page in a second tab, or press the guided demo button if you have no key. Suggested requests to type.
 - **Honest limits:** sample data only, red cells only, not for clinical use.
 - **Keywords for search:** blood bank, transfusion, hospital, healthcare, India, consent, privacy, agent-to-agent, deterministic rules, prompt injection, human in the loop.
 

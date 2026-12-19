@@ -45,7 +45,7 @@ describe("StatusBadge", () => {
 });
 
 describe("TopBar", () => {
-  it("shows the site name, the sample-data notice and the theme, with no role switch", () => {
+  it("shows the site name, the sample-data notice and the theme", () => {
     render(
       <TooltipProvider>
         <TopBar
@@ -58,7 +58,7 @@ describe("TopBar", () => {
     );
     expect(screen.getByRole("banner")).toHaveTextContent("Blood Bridge");
     expect(screen.getByText(SAMPLE_DATA_TEXT)).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Viewing as" })).toBeNull();
+    expect(screen.getAllByRole("group")).toEqual([screen.getByRole("group", { name: "Theme" })]);
     expect(screen.getByRole("button", { name: "Guided demo" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
   });

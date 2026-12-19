@@ -13,7 +13,7 @@ import { desk } from "../src/desk/store.js";
  * dialog, see the compatibility view, add sample offers and follow the timeline.
  */
 describe("one role on this site", () => {
-  it("the header has no role switch and no link to the bank's staff page", () => {
+  it("the header has no link to the bank's staff page", () => {
     render(
       <TooltipProvider>
         <App />
@@ -22,7 +22,9 @@ describe("one role on this site", () => {
     const header = screen.getAllByRole("banner")[0]!;
     expect(within(header).getByText("Blood Bridge")).toBeInTheDocument();
     expect(within(header).getByText("Sundarpur City Hospital")).toBeInTheDocument();
-    expect(within(header).queryByRole("group", { name: "Viewing as" })).toBeNull();
+    expect(within(header).getAllByRole("group")).toEqual([
+      within(header).getByRole("group", { name: "Theme" }),
+    ]);
     expect(
       within(header).queryByText(/Bank staff|Blood bank staff|Hospital coordinator/),
     ).toBeNull();

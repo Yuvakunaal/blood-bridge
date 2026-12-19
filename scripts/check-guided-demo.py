@@ -1,4 +1,5 @@
 """Optional Chrome check. Run with Python Playwright and both dev servers running."""
+import re
 from time import monotonic
 
 from playwright.sync_api import sync_playwright
@@ -70,6 +71,10 @@ def check(browser, width):
                               "website_record_offer", "website_rank_offers"], actions()[-5:]
     assert {"website_draft_request", "website_compatible_groups", "request_signoff",
             "website_sign_off_request"}.issubset(actions())
+    reply = page.locator("#ns-msgs .ns-msg.bot").last
+    link = reply.get_by_role("link", name="Open Northgate Blood Centre", exact=True)
+    assert link.evaluate("a => a.href") == "http://localhost:8081/"
+    assert re.search(r"Stock updated by Northgate staff at \d{2}:\d{2}[^\n]*\.$", reply.inner_text())
     button("View offer").click()
     assert "Northgate" in page.locator("#desk-offers").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

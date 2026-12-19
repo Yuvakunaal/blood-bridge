@@ -255,7 +255,7 @@ Judging may use expert panels, peer review, automated AI-driven analysis or a mi
 - **Useful ideas.** A useful agentic website, not a technical demo. "Think of the creativity of the early web in the 1990s."
 - **Security matters a lot,** including resistance to injected instructions, even though the spec does not cover all of it. Safe and useful beats a risky demo. Describe your security approach in the submission.
 - **Unique entries earn extra.** Entries are grouped by use case. Copies of the examples, such as a coffee shop or pizza place, stand out less. A real business people can use stands out more.
-- **Two-role flows are welcome.** Add a labelled persona switch so one judge can see both sides.
+- **Two-role flows are welcome.** Make both sides easy for one judge to try.
 - **Your own partner sites are fine** and do not score lower.
 - **Synthetic data is fine** if clearly labelled. A guided demo mode helps.
 - **AI-written code is fine.**
@@ -401,7 +401,7 @@ The office hour said there is no Discord for the challenge itself. The repo also
 - [ ] The chat and key settings work with no sign-in, on at least two providers.
 - [ ] No key in any public file, and visitors' keys go only to their provider.
 - [ ] Every irreversible action asks first. Partners are contacted only after a consent card.
-- [ ] A labelled persona switch for any two-role flow, and a no-key demo mode.
+- [ ] One judge can try both roles and run the guided demo without a key.
 - [ ] Synthetic data labelled clearly on the site and in the description.
 - [ ] Video under two minutes, public on YouTube, your own narration, real site shown, no copyrighted music.
 - [ ] One or more screenshots.
