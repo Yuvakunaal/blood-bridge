@@ -109,35 +109,81 @@ it releases, and the hold keeps their IDs.
 
 ## Steps and status
 
-Each item is one commit with tests. Lint, typecheck, tests and `agent:check` pass
+Each item is one commit with tests. Lint, typecheck, tests and `agent:check` passed
 before each commit.
 
-1. PLANNED  Northgate server: Hono app, Pages Function, migration, generated seed,
-   local D1 scripts, `wrangler` dev dependency. Tests run the API against SQLite
-   through a small D1 adapter.
-2. PLANNED  Live stock: API-backed bank store, staff stock edit dialog, the bridge's
-   `get_stock` reads D1, stock replies name the staff update time.
-3. PLANNED  `request_hold` shared write with its window.
-4. PLANNED  Staff holds panel: Approve (confirm dialog) and Reject (reason). The
-   stock table refreshes at once. A BroadcastChannel tells the staff page about new holds.
-5. PLANNED  `get_hold_status` shared read.
-6. PLANNED  Blood Bridge reserve flow: request reference, `prepare_hold`, receipts
-   observer, hold on the desk and timeline, **Check hold status** chip, new wording.
-7. PLANNED  `website_record_offer` checks the last stock reply.
-8. PLANNED  Model-call counts, all checks, docs.
+1. DONE  Northgate server: Hono app (`apps/blood-bank/server`), Pages Function
+   (`apps/blood-bank/functions/api/[[route]].ts`), migration, seed generated from
+   `sites/northgate.json`, local D1 scripts, `pnpm local`. API tests run on SQLite
+   with the real migrations.
+2. DONE  Live stock: API-backed bank store, staff stock edit dialog, the bridge's
+   `get_stock` reads D1, stock replies end "Stock updated by Northgate staff at <time>".
+3. DONE  `request_hold` shared write and its window (`bridge/write-window.js`).
+   API refusals answer HTTP 200 with `ok: false`, so browsers log no failed requests.
+4. DONE  Staff holds panel: Approve (dialog with the stock change and unit IDs) and
+   Reject (reason). The stock table updates at once.
+5. DONE  `get_hold_status` shared read.
+6. DONE  Blood Bridge reserve flow: request reference, `prepare_hold`, receipts
+   observer, Hold panel, timeline stages, **Check hold status** chip, new wording.
+   bridge_desk is 4,846 of 5,000 characters.
+7. DONE  `website_record_offer` checks the bank's last stock reply.
+8. DONE  Model-call counts, all checks, docs.
+
+## Results (local, 20 Dec 2026)
+
+Model calls per turn, measured on the real pages with a stand-in model
+(`python3 scripts/measure-calls.py`, both sites on `pnpm local`):
+
+| Turn | Model calls |
+| --- | --- |
+| Draft | 2 |
+| Sign-off | 3 |
+| Ask Northgate for stock (Northgate's agent included) | 2 |
+| Reserve 2 units at Northgate (Northgate's agent and window included) | 1 |
+| Check hold status after staff approval | 1 |
+
+Every Northgate turn stays within 4 model calls. Code writes the hold text,
+Northgate's agent reads it in code, and the desk answers from Northgate's own
+receipt, so only the desk's first read needs a model.
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, `agent:check` | Pass |
+| Tests | 725 pass (43 files) |
+| `pnpm build:pages:bridge`, `pnpm build:pages:northgate` | Both verified, 14 required files, runtime unchanged |
+| Partner check, Northgate from Blood Bridge | OK. Shares `get_stock`, `request_hold`, `get_hold_status` |
+| No-key site check, Blood Bridge | PASS: 24 pass, 2 warn (S2 local HTTP, M4 demo router), 2 info (P2, P4) |
+| No-key site check, Northgate | PASS: same as Blood Bridge |
+| Guided demo regression | Pass at 1440, 1024 and 390 px |
+| Chrome end to end | Reserve, confirm in Northgate's window, approve, check status. Also reject and not-enough-stock. No console errors. No horizontal scroll at 1440, 1024 or 390 px |
+| Bridge origin rules | `request_hold` and `get_hold_status` refused from any origin but Blood Bridge's |
+
+Not done here, by instruction: no push, no deployment, no Wrangler login. The
+Cloudflare build with root directory `apps/blood-bank` is untested until the first
+push. See `docs/pages.md`, "Northgate's D1 database".
 
 ## Local run
 
-See the README section "Run both sites locally with the local D1" once item 1 lands.
+```sh
+pnpm install --frozen-lockfile
+pnpm local
+```
+
+Blood Bridge on http://127.0.0.1:8090/, Northgate on http://localhost:8081/
+(staff: `?persona=staff`). `pnpm northgate:db:reset` returns Northgate to the seed.
 
 ## Cloudflare setup
 
-Filled in by item 8.
+See `docs/pages.md`, "Northgate's D1 database": database `northgate-blood-centre`,
+binding `NORTHGATE_DB`, both migrations pasted into the D1 console, and Northgate's
+root directory `apps/blood-bank`.
 
 ## Known limits
 
 - All visitors share Northgate's one D1 database, so one judge's holds and edits are
   visible to the next. Pending holds expire after 60 minutes so they do not block
   stock for long.
+- The no-key guided demo does not cover holds. Its chips do not offer Reserve.
+- Blood Bridge does not poll hold status. The coordinator asks with the chip.
 - Staff actions are not signed in. The persona switch stays open so judges can
   approve holds, as `docs/blood_bridge.md` section 8.13 requires.

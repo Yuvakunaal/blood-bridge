@@ -54,7 +54,7 @@ export interface WindowOptions {
 
 export const CANCELLED = "The coordinator cancelled in Northgate's window. No hold was placed.";
 
-/** "127.0.0.1:8090": the calling site's host, for the window's text. */
+/** The calling site's host, such as "blood-bridge.example", for the window's text. */
 export function hostOf(origin: unknown) {
   try {
     return new URL(String(origin)).host;

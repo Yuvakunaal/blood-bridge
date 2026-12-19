@@ -5,7 +5,7 @@
       "name": "@@NETWORK@@",
       "front_man": "bank_desk",
       "hocon": "./@@NETWORK@@.network.json",
-      "description": "Ask about @@BANK_NAME@@'s red cell stock: units by blood group, earliest expiry and when the stock was last updated. Sample data from a fictional blood bank.",
+      "description": "Ask about @@BANK_NAME@@'s red cell stock: units by blood group, earliest expiry and when staff last updated it. A hospital desk can ask it to hold units, which its staff approve. Sample data from a fictional blood bank.",
       "tags": ["agentified-website", "healthcare", "blood-bank"],
       "sample_queries": [
         "How many O negative units do you have?",

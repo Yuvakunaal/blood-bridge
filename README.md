@@ -39,7 +39,22 @@ matters: blood group compatibility, the request checks and the ranking live in
    reads the stock through Northgate's bridge, a hidden frame on Northgate's
    origin that shares only that one read with Blood Bridge.
 5. Blood Bridge records the compatible offers and ranks them in code: exact
-   group first, full supply, fresh stock, travel time, then expiry.
+   group first, full supply, fresh stock, travel time, then expiry. An offer is
+   recorded only if it matches Northgate's own stock reply.
+6. To reserve, the coordinator says "reserve 2 units at Northgate". Code allows
+   it only for a signed-off request whose ranked offer is Northgate's, and writes
+   the exact text Northgate gets: group, units, needed-by and the request
+   reference, never patient details. After a second consent card, Northgate's
+   agent calls `request_hold`, a write Northgate shares only with Blood Bridge.
+   It opens in **Northgate's own window**, where the coordinator checks the hold
+   and presses **Confirm hold**. The chat gets only the hold reference.
+7. Northgate staff approve or reject the hold on Northgate's staff page. Only
+   approval takes units out of stock. **Check hold status** asks Northgate's
+   agent again (`get_hold_status`).
+
+Northgate keeps its stock and holds in its own Cloudflare D1 database behind a
+small API on its own origin (Pages Functions with Hono). The API never receives a
+model key, chat text or patient details.
 
 Model calls go from the visitor's browser straight to the AI provider they
 chose, with their own key. The key never reaches either site, a log or git.
@@ -55,10 +70,11 @@ cd blood-bridge
 pnpm install --frozen-lockfile
 pnpm agent:build          # renders the agent files and copies the runtime
 pnpm dev:desk             # Blood Bridge on http://127.0.0.1:8090/
+pnpm dev:bank:api         # Northgate's API and local D1 database on :8788
 pnpm dev:bank             # Northgate on http://localhost:8081/ (add ?persona=staff)
 ```
 
-Run the two dev commands in separate terminals. For an existing clone, use
+Run the three dev commands in separate terminals. For an existing clone, use
 `git submodule update --init --recursive` before the first build.
 
 Open the desk and either press **Guided demo** (scripted, no key needed) or add
@@ -71,15 +87,31 @@ Checks:
 pnpm lint && pnpm typecheck && pnpm test && pnpm agent:check
 ```
 
-For local production checks run `pnpm build:local` then `pnpm serve:local` after stopping both dev servers.
+### Run both sites locally with the local D1
+
+One command builds both sites for local origins, applies Northgate's D1
+migrations to a local database (no Cloudflare account) and serves them as Pages
+would, Functions and `_headers` included:
+
+```sh
+pnpm local                 # add --no-build to serve the last build
+```
+
+- Blood Bridge: http://127.0.0.1:8090/
+- Northgate: http://localhost:8081/ (staff page: http://localhost:8081/?persona=staff)
+
+`pnpm northgate:db:reset` clears holds and puts the seed stock back, also while
+`pnpm local` runs. Stop any dev servers on 8090 and 8081 first.
 
 Production builds for Cloudflare Pages: `pnpm build:pages:bridge` and
-`pnpm build:pages:northgate` (see `docs/plan-m1.md`, step 9).
+`pnpm build:pages:northgate`. Northgate also needs its D1 database: see
+`docs/pages.md`, "Northgate's D1 database".
 
 ## Repository layout
 
 - `apps/blood-bridge`: the hospital desk (React, Vite).
-- `apps/blood-bank`: the bank site, built per bank (Northgate for now).
+- `apps/blood-bank`: the bank site, built per bank (Northgate for now), with its
+  API in `server/` and `functions/` and its D1 migrations in `migrations/`.
 - `packages/blood-rules`: compatibility, request checks and ranking, pure TypeScript.
 - `packages/agent-kit`: the assistant panel and the glue around the runtime.
 - `packages/ui`, `packages/schemas`: design system and shared schemas.

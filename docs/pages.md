@@ -50,11 +50,20 @@ pinned submodule to be present.
 | Project name | northgate-blood-centre | blood-bridge |
 | Framework preset | None | None |
 | Production branch | main | main |
-| Root directory | Leave blank (repo root) | Leave blank (repo root) |
-| Build command | `pnpm build:pages:northgate` | `pnpm build:pages:bridge` |
-| Build output directory | `apps/blood-bank/dist/northgate` | `apps/blood-bridge/dist` |
+| Root directory | `apps/blood-bank` | Leave blank (repo root) |
+| Build command | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:pages:northgate` | `pnpm build:pages:bridge` |
+| Build output directory | `dist/northgate` | `apps/blood-bridge/dist` |
 | NODE_VERSION | `22.24.0` | `22.24.0` |
 | PNPM_VERSION | `10.12.1` | `10.12.1` |
+| SKIP_DEPENDENCY_INSTALL | `1` | Not set |
+| D1 binding | `NORTHGATE_DB` → `northgate-blood-centre` | None |
+
+Northgate's root directory is `apps/blood-bank` because Pages deploys the
+`functions/` folder of a project's root directory, and Northgate's API lives in
+`apps/blood-bank/functions/`. Blood Bridge keeps the repository root, which has no
+`functions/` folder, so it gets no Functions. Northgate's build command installs
+the whole workspace from the repository root itself, so its automatic install is
+skipped.
 
 1. Open **Workers & Pages** in the Cloudflare dashboard. Click **Create
    application**. At the bottom select **Get started** or **Continue to Pages**.
@@ -128,3 +137,44 @@ The manifest suggests Google AI Studio's OpenAI-compatible endpoint and
   exit "$rc"
 )
 ```
+
+## Northgate's D1 database (milestone 2a)
+
+Do this once, before the first push that contains milestone 2a. Nothing here
+needs Wrangler or a token: it is all in the Cloudflare dashboard.
+
+1. **Create the database.** In the Cloudflare dashboard open **Storage &
+   Databases → D1 SQL Database** and click **Create Database**. Name it exactly
+   `northgate-blood-centre`. Leave the location on automatic. Click **Create**.
+2. **Create the tables.** Open the new database and its **Console** tab. Paste
+   the whole of `apps/blood-bank/migrations/0001_init.sql` and click **Execute**.
+3. **Add the sample stock.** In the same console, paste the whole of
+   `apps/blood-bank/migrations/0002_seed.sql` and click **Execute**. Check it with
+   `SELECT blood_group, units FROM stock;`: eight rows, O− with 6 units.
+4. **Bind it to Northgate.** Open **Workers & Pages → northgate-blood-centre →
+   Settings → Bindings**. Click **Add → D1 database**. Variable name
+   `NORTHGATE_DB`, database `northgate-blood-centre`. Click **Save**. If the page
+   has a Production/Preview switch, add the same binding for Preview.
+5. **Change Northgate's build settings.** In **Settings → Build → Build
+   configuration** click **Edit**. Set **Root directory** to `apps/blood-bank`,
+   **Build command** to
+   `cd ../.. && pnpm install --frozen-lockfile && pnpm build:pages:northgate` and
+   **Build output directory** to `dist/northgate`. Save.
+6. **Add one variable.** In **Settings → Variables and Secrets** add
+   `SKIP_DEPENDENCY_INSTALL` with value `1` beside `NODE_VERSION` and
+   `PNPM_VERSION`, for Production and Preview. No AI keys belong here.
+7. **Leave Blood Bridge alone.** Its project needs no change.
+
+After the push, check the build log for `Verified Pages output` and a Functions
+upload. Open `https://northgate-blood-centre.pages.dev/api/stock`: it should
+return JSON starting with `{"ok":true`. A reply naming `NORTHGATE_DB` means the
+binding is missing; one about migrations means steps 2 and 3 were skipped.
+
+The migrations were applied by hand, so `wrangler d1 migrations list --remote`
+would show them as not applied. That only matters if you later switch to
+Wrangler. In that case, apply new migrations with it rather than the console.
+
+All visitors share this one database. Pending holds expire after 60 minutes.
+To return to the sample stock, run in the console:
+`DELETE FROM holds; DELETE FROM audit; DELETE FROM stock; UPDATE meta SET value = 1 WHERE key = 'stock_version';`
+then paste `0002_seed.sql` again.

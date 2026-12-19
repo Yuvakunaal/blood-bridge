@@ -35,6 +35,15 @@ for (const file of required) {
   if (!data.trim()) throw new Error("Empty " + file);
   if (file.endsWith(".json")) JSON.parse(data);
 }
+// Northgate's Pages project (root directory apps/blood-bank) deploys its API from
+// functions/ and needs the D1 migrations applied once (docs/plan-m2.md).
+if (bank)
+  for (const file of [
+    "functions/api/[[route]].ts",
+    "migrations/0001_init.sql",
+    "migrations/0002_seed.sql",
+  ])
+    if (!readFileSync(join(app, file), "utf8").trim()) throw new Error("Empty " + file);
 const manifest = JSON.parse(readFileSync(join(dir, "agent-manifest.json"), "utf8"));
 if (manifest.llm_router.base_url !== originOf(site, "prod") + "/demo-llm/v1")
   throw new Error("Unexpected router origin");
