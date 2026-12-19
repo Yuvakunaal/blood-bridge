@@ -1,0 +1,82 @@
+import { EmptyState, Icon, Panel, RelativeTime, cn, formatClock, useNow } from "@bb/ui";
+import {
+  CircleCheck,
+  Circle,
+  FilePen,
+  FilePlus,
+  FileX,
+  History,
+  Inbox,
+  ListOrdered,
+  Lock,
+  type LucideIcon,
+} from "lucide-react";
+import { useStore } from "zustand";
+import { desk, type TimelineKind } from "../desk/store.js";
+
+const ICON_OF: Record<TimelineKind, LucideIcon> = {
+  request_drafted: FilePen,
+  request_updated: FilePen,
+  signed_off: Lock,
+  offer_recorded: Inbox,
+  new_request: FilePlus,
+  request_cancelled: FileX,
+};
+
+/**
+ * The live request timeline (docs/design.md): the stages so far, then every event with
+ * its time, as it happens.
+ */
+export function RequestTimeline() {
+  const state = useStore(desk.store);
+  const now = useNow();
+  const stages = [
+    { label: "Request created", done: state.request !== null },
+    { label: "Signed off", done: state.status === "signed_off" },
+    { label: "Offers received", done: state.offers.length > 0 },
+    { label: "Ranked by code", done: state.status === "signed_off" && state.offers.length > 0 },
+  ];
+
+  return (
+    <Panel title="Request timeline" icon={History}>
+      <ol className="mb-4 flex flex-col gap-1.5" aria-label="Stages">
+        {stages.map((stage) => (
+          <li
+            key={stage.label}
+            className={cn("flex items-center gap-2 text-sm", stage.done ? "text-fg" : "text-faint")}
+          >
+            <Icon
+              icon={stage.done ? CircleCheck : Circle}
+              className={stage.done ? "text-available" : undefined}
+            />
+            {stage.label}
+            <span className="sr-only">{stage.done ? "(done)" : "(not yet)"}</span>
+          </li>
+        ))}
+      </ol>
+      {state.timeline.length === 0 ? (
+        <EmptyState
+          icon={ListOrdered}
+          title="Nothing yet"
+          description="Save a request to start the timeline. Every step appears here with its time."
+          className="py-4"
+        />
+      ) : (
+        <ol className="flex flex-col border-t border-line" aria-label="Events" aria-live="polite">
+          {state.timeline.map((event) => (
+            <li key={event.id} className="flex gap-2.5 border-b border-line py-2 last:border-0">
+              <Icon icon={ICON_OF[event.kind]} className="mt-0.5 text-muted" />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-sm">{event.text}</p>
+                <p className="flex gap-2 text-xs text-muted">
+                  <span className="num">{formatClock(event.at, true)}</span>
+                  <RelativeTime value={event.at} now={now} />
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
+  );
+}

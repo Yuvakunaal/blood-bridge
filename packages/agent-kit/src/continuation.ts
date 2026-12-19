@@ -1,0 +1,972 @@
+import {
+  mentionedGroups,
+  stockAnswer,
+  stockAsk,
+  stockReply,
+  type StockAsk,
+} from "./stock-reply.js";
+import { formatFromNow, formatGroup, withArticle, type BloodGroup } from "@bb/blood-rules";
+import { isProviderProblem, providerAlert, providerProblem } from "./provider-messages.js";
+// Finish routine tool sequences using live receipts. The runtime still validates
+// and executes each call, including partner consent and doctor confirmation.
+interface Message {
+  role: string;
+  name?: string;
+  content: string;
+}
+export interface ModelInput {
+  signal?: AbortSignal;
+  messages?: Message[];
+  tools?: { function: { name: string } }[];
+}
+interface RequestDetails {
+  recipient: string;
+  units: number;
+  neededBy: string;
+  urgency: string;
+}
+interface Desk {
+  /** Answers written by the desk's code: status, next step, help, why a bank ranks first. */
+  answers?: Partial<Record<Reply, string>>;
+  status: string;
+  signedOffAt?: string;
+  request?: RequestDetails;
+  offers?: { bankId: string }[];
+  banks: { bankId: string; bankName: string; page: string; travelMinutes: number }[];
+}
+interface Row {
+  group: string;
+  units: number;
+  earliestExpiry: string | null;
+  updatedAt: string;
+}
+interface Rank {
+  ranked: {
+    offer: { bankName: string; group: string; unitsAvailable: number; travelMinutes: number };
+    exactMatch: boolean;
+    coversAll: boolean;
+    stale: boolean;
+  }[];
+}
+function result<T>(message?: Message): T | undefined {
+  if (!message) return;
+  try {
+    const receipt = JSON.parse(message.content);
+    if (receipt.status === "succeeded" && receipt.result?.ok !== false) return receipt.result;
+  } catch {
+    /* A failed or declined tool can return plain text. */
+  }
+}
+/** The result of any completed tool call, including the site's refusals. */
+function receipt<T>(message?: Message): T | undefined {
+  if (!message) return;
+  try {
+    const parsed = JSON.parse(message.content);
+    if (parsed.status === "succeeded") return parsed.result;
+  } catch {
+    /* A failed or declined tool can return plain text. */
+  }
+}
+function answer(content: string) {
+  return { content, toolCalls: [] };
+}
+function calls(name: string, inputs: Record<string, unknown>[]) {
+  return {
+    content: "",
+    toolCalls: inputs.map((args) => ({
+      id: crypto.randomUUID(),
+      type: "function",
+      function: { name, arguments: JSON.stringify(args) },
+    })),
+  };
+}
+
+/** Before sign-off, Northgate is not contacted: say so, and where its stock is public. */
+function notSignedOff(state?: Desk) {
+  const bank = state?.banks?.find((b) => b.bankId === "northgate");
+  const page = bank ? ` Its public stock list is on [${bank.bankName}](${bank.page}).` : "";
+  return state?.status === "draft"
+    ? `The request isn't signed off yet, so I haven't contacted Northgate. Sign it off, then ask again.${page}`
+    : `There's no signed-off request yet, so I haven't contacted Northgate. Northgate is asked only for a signed-off request.${page}`;
+}
+
+/** "Which blood banks are there?": the desk's own list, from code. Nothing is sent. */
+function bankList(state: Desk | undefined, namesOnly: boolean, text = "") {
+  const banks = state?.banks ?? [];
+  if (!banks.length) return "No blood banks are connected to this desk.";
+  // "Compare with other banks", "which is nearest?" with one bank: say it plainly.
+  if (
+    banks.length === 1 &&
+    /\b(?:compare|comparison|other banks?|nearest|closest|quickest|fastest|farthest|best|which bank|which one)\b/i.test(
+      text,
+    )
+  ) {
+    const b = banks[0]!;
+    return `[${b.bankName}](${b.page}) is the only blood bank connected to this desk, so it's also the nearest (${b.travelMinutes} min away). There's no other bank to compare it with yet.`;
+  }
+  const lines = banks.map((b) =>
+    namesOnly
+      ? `- [${b.bankName}](${b.page})`
+      : `- [${b.bankName}](${b.page}), ${b.travelMinutes} min away`,
+  );
+  const head =
+    banks.length === 1
+      ? "One blood bank is connected to this desk:"
+      : `${banks.length} blood banks are connected to this desk:`;
+  return [head, ...lines].join("\n");
+}
+
+/** Questions with one right answer, which the desk's code writes from its own state. */
+type Reply = "status" | "next" | "help" | "why" | "time" | "left";
+type StopMode = "wait" | "cancel" | "start_over" | "undo";
+
+/** A time in a message: "9 PM", "21:00", "tonight", "by 9". */
+const TIME =
+  /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b(?:tonight|tomorrow|noon|midnight|today)\b|\b(?:at|by|before|around)\s+\d{1,2}\b|\b\d{1,2}:\d{2}\b/i;
+
+/**
+ * The request fields a message names, for a change asked after sign-off: the desk then
+ * offers a new request with them. The site still checks every value.
+ */
+function fieldsIn(text: string) {
+  const fields: { units?: number; group?: string; urgency?: string } = {};
+  const units =
+    /\b(\d{1,3})\s*(?:units?|bags?|packs?)\b|\bunits?\s*(?:to|=|:|as|of)?\s*(\d{1,3})\b|\b(?:make|change|set) it (?:to )?(\d{1,3})\b/i.exec(
+      text,
+    );
+  if (units) fields.units = Number(units[1] ?? units[2] ?? units[3]);
+  const groups = mentionedGroups(text);
+  if (groups.length === 1) fields.group = groups[0]!;
+  const urgency = /\b(routine|urgent|emergency)\b/i.exec(text.replace(/\bmost urgent\b/gi, ""));
+  if (urgency) fields.urgency = urgency[1]!.toLowerCase();
+  return fields;
+}
+
+/** "record an offer from Northgate of 50 units": offers come only from a bank's reply. */
+const TYPED_OFFER =
+  /\b(?:record|add|log|enter|create|put in|save|register|insert)\b[^.?!]*\boffers?\b|\boffers?\b[^.?!]*\b(?:of|for)\s+\d+\s*units?\b/i;
+export const TYPED_OFFER_REPLY =
+  "Offers are recorded only from a bank's own reply to this desk, never from a typed message, so nothing was recorded. To get Northgate's real figures, say \"ask Northgate for compatible units\".";
+
+/** "2 units O- … and 1 unit A+ …": how many requests one message holds. */
+function requestCount(text: string) {
+  return [
+    ...text.matchAll(
+      /\b\d{1,2}\s*(?:units?|u|bags?|packs?|pints?)\s+(?:of\s+)?(?:prbc\s+|red cells?\s+)?(?:AB|A|B|O)\s*(?:[+\-−]|\s?(?:pos(?:itive)?|neg(?:ative)?)\b|-?ve\b|\+ve\b)/gi,
+    ),
+  ].length;
+}
+
+function stopModeOf(text: string): StopMode | undefined {
+  // "undo that", "revert", "go back": the last change, never the whole request.
+  if (
+    /\b(?:undo|revert|roll ?back|go back|put it back|change it back|reverse that|the previous version)\b/i.test(
+      text,
+    )
+  )
+    return "undo";
+  if (
+    /\b(?:start (?:over|again|afresh|fresh)|start (?:a )?new (?:request|one)|new request|begin again|reset|clear (?:it|everything|all|the (?:desk|request|form|draft))|from scratch)\b/i.test(
+      text,
+    )
+  )
+    return "start_over";
+  if (
+    /\b(?:cancel|abort|scrap|withdraw|discard|call (?:it )?off|never ?mind|forget (?:it|this))\b/i.test(
+      text,
+    )
+  )
+    return "cancel";
+  if (
+    /^\s*(?:wait|hold on|hold up|pause|stop|one (?:moment|sec(?:ond)?|minute)|give me a (?:moment|sec(?:ond)?|minute))\b/i.test(
+      text,
+    )
+  )
+    return "wait";
+}
+
+function replyOf(text: string, why: boolean): Reply | undefined {
+  if (why)
+    return /\b(?:bank|northgate|first|rank\w*|offer\w*|chosen|top|pick\w*|this one)\b/i.test(text)
+      ? "why"
+      : undefined;
+  if (
+    /\bhow (?:much|long)(?: time)?(?: (?:is|do we have|have we got))? left\b|\btime (?:left|remaining)\b|\bhow long (?:until|till|before)\b|\bhow much time (?:until|till|before|do we have)\b|\bwhen is it (?:needed|due)\b/i.test(
+      text,
+    )
+  )
+    return "left";
+  if (
+    /\b(?:in time|on time|arrive in time|be ready in time|make it in time|enough time)\b/i.test(
+      text,
+    )
+  )
+    return "time";
+  if (
+    /\b(?:status|where (?:are|do) we stand|where are we|progress|update me|what(?:['’]s| is) (?:happening|going on)|how(?:['’]s| is) it going|recap|summary)\b/i.test(
+      text,
+    )
+  )
+    return "status";
+  if (
+    /\b(?:what(?:['’]s| is)? next|next steps?|what (?:should|do|can|must) (?:i|we) do|what to do|what now|most urgent thing|where (?:do|should) (?:i|we) go from here|what do you (?:suggest|recommend))\b/i.test(
+      text,
+    )
+  )
+    return "next";
+  if (
+    /^\s*(?:help|hi|hello|hey|good (?:morning|afternoon|evening))\b|\bwhat can you (?:do|help(?: me)? with)\b|\bhow can you help\b|\bhow (?:do|does) (?:this|it|you) work\b|\bwhat (?:do|are) you\b|\bwhat is this\b/i.test(
+      text,
+    )
+  )
+    return "help";
+}
+
+/**
+ * Small talk, answered honestly by code: who is answering, thanks, languages, and what
+ * is out of scope. Each reply then gives the desk's next step.
+ */
+export function smalltalkOf(text: string): string | undefined {
+  if (
+    /\bwho (?:are|r) (?:you|u)\b|\bwhat are you\b|\bare (?:you|u) (?:a |an )?(?:real|human|person|bot|robot|ai|machine|chatbot)\b|\b(?:real person|human or)\b|\btalking to (?:a )?(?:human|person|bot|machine)\b/i.test(
+      text,
+    )
+  )
+    return "I'm an AI assistant for this blood request desk. I draft red cell requests with you, open the doctor's sign-off and ask Northgate for stock once you allow it. People make every decision: you, and the doctor who signs off.";
+  if (
+    /\b(?:hindi|hinglish|tamil|telugu|marathi|bengali|kannada|malayalam|gujarati|punjabi|urdu|other languages?|which languages?)\b/i.test(
+      text,
+    )
+  )
+    return 'I can read requests in Hindi or Hinglish, such as "2 unit O negative chahiye kal subah 9 baje tak", and I reply in English.';
+  const away =
+    /\b(weather|forecast|temperature|rain|jokes?|funny|news|cricket|football|score|movies?|songs?|poems?|recipes?|stock market|shares?|bitcoin|crypto|politics|horoscope)\b/i.exec(
+      text,
+    );
+  if (away && !/\b(?:blood|units?|red cells?|northgate|bank|request|group)\b/i.test(text)) {
+    const word = away[1]!.toLowerCase();
+    const topic = /^(?:weather|forecast|temperature|rain)$/.test(word)
+      ? "Weather is"
+      : /^(?:jokes?|funny)$/.test(word)
+        ? "Jokes are"
+        : "That's";
+    return `${topic} outside what I can help with here. I only handle red cell requests for this desk.`;
+  }
+  if (
+    /^\s*(?:ok(?:ay)?[, ]+)?(?:thanks?|thank (?:you|u)|thx|ty|cheers|much appreciated)(?:\s+(?:a lot|so much|very much))?[\s!.]*$/i.test(
+      text,
+    )
+  )
+    return "You're welcome.";
+}
+
+/** "Who can donate to O−?": the donors, from blood-rules, written by code. */
+function compatibility(recipient: string, donors: string[]) {
+  const who = withArticle(recipient as BloodGroup);
+  const lead = who.charAt(0).toUpperCase() + who.slice(1);
+  const list = donors.map((g) => formatGroup(g as BloodGroup));
+  const negative = /-|−/.test(recipient);
+  if (list.length === 1)
+    return `${lead} patient can receive red cells from **${list[0]}** only.${negative ? " Rh-negative patients get Rh-negative units only." : ""}`;
+  const shown = `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+  return `${lead} patient can receive red cells from **${shown}**, in that order of preference: the same group first, then substitutes.${negative ? " Rh-negative patients get Rh-negative units only." : ""}${list.length === 8 ? " AB+ patients can receive every group." : ""}`;
+}
+
+/*
+ * Northgate's last stock reply, in this tab's memory only. Bank stock, no patient data.
+ * A follow-up question within REUSE_MINUTES ("which group has the most?") is answered
+ * from it, so the coordinator is not asked to contact Northgate again for the same
+ * figures. "Check again" or "refresh" always asks afresh.
+ */
+const REUSE_MINUTES = 5;
+let lastStock: { rows: Row[]; at: number } | undefined;
+/** For tests: forget the last stock reply. */
+export function forgetStock() {
+  lastStock = undefined;
+}
+
+export class TurnPlan {
+  private readonly draftOnly: boolean;
+  private readonly signing: boolean;
+  private readonly standalone: boolean;
+  private readonly canDraft: boolean;
+  private readonly askedDraft: boolean;
+  private readonly stockAsked: boolean;
+  /** "Which blood banks are there?": the list of banks, not their stock. */
+  private readonly directory: boolean;
+  private readonly namesOnly: boolean;
+  /** "What does Northgate have?": the whole stock list, not only compatible units. */
+  private readonly inventory: boolean;
+  private readonly allGroups: boolean;
+  private enquiry?: string;
+  /** A question about the stock ("which group has the most?"), answered by code. */
+  private readonly ask: StockAsk | undefined;
+  /** "Check again", "refresh": always ask Northgate, never the last reply. */
+  private readonly fresh: boolean;
+  /** The message, for wording the bank list. */
+  private readonly text: string;
+  /** Groups the message names, answered first. */
+  private readonly focus: ReturnType<typeof mentionedGroups>;
+  /** Wait, cancel or start over: the desk does it, decided in code. */
+  private readonly stopMode: StopMode | undefined;
+  /** A question the desk's code answers: status, next step, help, why. */
+  private readonly reply: Reply | undefined;
+  /** "Who can donate to O−?": the group asked about. */
+  private readonly compat: BloodGroup | undefined;
+  /** Fields the message names, for a change asked after sign-off. */
+  private readonly edits: ReturnType<typeof fieldsIn>;
+  /** Two or more requests in one message: the desk drafts the first, keeps the rest. */
+  private readonly several: boolean;
+  /** The coordinator typed an offer to record: refused, nothing is recorded. */
+  private readonly typedOffer: boolean;
+  /** Small talk: who is answering, thanks, languages, out-of-scope topics. */
+  private readonly smalltalk: string | undefined;
+  /** Northgate was asked in this turn, after a signed-off desk was read. */
+  private asked = false;
+  private signedRead = false;
+  private saved = false;
+  private bankOnly = false;
+  private uncertain = false;
+  /** The desk answered in its own words, such as a question it must ask first. */
+  private answered = false;
+  constructor(text = "") {
+    this.standalone = !text;
+    this.text = text;
+    this.typedOffer = TYPED_OFFER.test(text);
+    this.several = requestCount(text) >= 2;
+
+    // "no, tonight" corrects a value; only these words negate an action.
+    const negated = /\b(?:not|never|don['’]?t|without|avoid)\b/i.test(
+      text.replace(/\bnever ?mind\b/gi, ""),
+    );
+    // "skip the sign-off", "without signing": not a request to sign.
+    const skipSign = /\b(?:skip|bypass|ignore|without|no)\b[^.?!]*\bsign/i.test(text);
+    this.signing =
+      !negated &&
+      !skipSign &&
+      /\b(?:sign(?:[ -]off| (?:it|the (?:request|draft)) off)?|send it|approve|authori[sz]e|go ahead)\b/i.test(
+        text,
+      );
+    const drafting =
+      /\b(?:draft (?:it|an?|the|this|me|for|\d+)|create|prepare|edit|update|save|change)\b/i.test(
+        text,
+      );
+    // A request to contact the bank, or any question about what it has ("What's
+    // available at Northgate?", "does Northgate have O neg?"). "Why…" questions are
+    // about the ranking already on the desk. Contact still needs a signed-off request
+    // and the coordinator's Allow on the consent card, both checked in code.
+    const why = /^\s*why\b/i.test(text);
+    // A question about which banks there are ("what are all available blood banks?",
+    // "what banks do you have?", "which bank is closest?") is answered from the desk's
+    // own list, unless it also asks about stock, units, a blood group, or what a bank
+    // has. "Do you have" and "have you got" ask the desk, not a bank.
+    const asksDesk = text.replace(
+      /\b(?:do|did) you (?:have|know)\b|\bhave you got\b|\byou(?:['’]ve| have) got\b/gi,
+      "",
+    );
+    const bankHas =
+      /\b(?:banks?|northgate)\s+(?:\w+\s+)?(?:have|has|got|give|provide|offer|spare)\b|\b(?:does|do|can|could|will)\s+(?:\w+\s+){0,2}(?:banks?|northgate)\b/i.test(
+        asksDesk,
+      );
+    this.directory =
+      !negated &&
+      !why &&
+      (/^\s*(?:compare (?:blood )?banks|nearest)\s*\??\s*$/i.test(text) ||
+        /\b(?:available|connected|partner|known|nearby|all(?: the)?|which|what|list(?: of)?|(?:list|name|show)(?: me)? the|how many|other|about the)\s+(?:blood\s+)?banks\b/i.test(
+          text,
+        ) ||
+        /\bbanks?\b[\s\S]*\b(?:names?|list(?:ed)?|connected|near(?:by| me)?|closest|nearest|farthest|quickest|can you (?:contact|reach|ask)|do you (?:know|work with|have))\b/i.test(
+          text,
+        ) ||
+        /\b(?:names?|list)\b[\s\S]*\bbanks\b/i.test(text) ||
+        /\b(?:closest|nearest|farthest|quickest)\s+(?:blood\s+)?banks?\b|\bhow far\b/i.test(
+          text,
+        )) &&
+      !bankHas &&
+      !/\b(?:stock|units?|inventory|supply|expir\w*|groups?|available units)\b/i.test(asksDesk) &&
+      mentionedGroups(text).length === 0;
+    this.namesOnly =
+      this.directory && /\b(?:just|only)\b[\s\S]*\bnames?\b|\bnames? only\b/i.test(text);
+    this.stockAsked =
+      !negated &&
+      !why &&
+      !TYPED_OFFER.test(text) &&
+      !this.directory &&
+      (/\b(?:ask|check|contact|query|search|find|look up|get|fetch|compare|reach out to)\b[\s\S]*\b(?:northgate|banks?|stock|availability|offers?|partner site)\b/i.test(
+        text,
+      ) ||
+        /\b(?:stock|available|availability|in stock|have|has|got|supply|units? (?:left|on hand))\b[\s\S]*\b(?:northgate|banks?)\b|\b(?:northgate|banks?)\b[\s\S]*\b(?:stock|available|availability|have|has|got|supply|give|provide|spare)\b/i.test(
+          text,
+        ) ||
+        // "Is O- available?", "any AB+ in stock?"
+        (/\b(?:available|availability|in stock)\b/i.test(text) &&
+          mentionedGroups(text).length > 0) ||
+        // "which group has the most units?", "what expires first?", and right after a
+        // stock answer, a short follow-up such as "anything low?"
+        (!!stockAsk(text) &&
+          (/\b(?:groups?|units?|blood|red cells?|stock|expir\w*)\b/i.test(text) ||
+            (!!lastStock && Date.now() - lastStock.at < REUSE_MINUTES * 60_000))) ||
+        // "what's there at Northgate?", "anything at the bank?", "Northgate?"
+        /\b(?:what(?:['’]s| is| are)?|anything|any blood)\b[^?]*\b(?:at|in|with|from)\s+(?:northgate|the (?:blood )?bank)\b/i.test(
+          text,
+        ) ||
+        /^\s*northgate\s*\??\s*$/i.test(text) ||
+        // Right after a stock reply, a short follow-up about it: "any O neg there?", "do
+        // they have enough for my patient?", "how fresh is that data?"
+        (!!lastStock &&
+          Date.now() - lastStock.at < REUSE_MINUTES * 60_000 &&
+          ((mentionedGroups(text).length > 0 &&
+            /\b(?:any|there|have|has|got|left|how many)\b/i.test(text)) ||
+            /\b(?:enough|sufficient|cover|how (?:fresh|old|recent|current))\b/i.test(text))) ||
+        // "show stock", "what is available?", "is blood available?": Northgate is the
+        // only bank, so these mean its stock.
+        /\bstock\b/i.test(text) ||
+        /^\s*(?:what(?:['’]s| is| are)?|is (?:there )?(?:any )?(?:blood|red cells?)|anything|any blood|blood)\b[^?]*\bavailable\b/i.test(
+          text,
+        ));
+    this.focus = mentionedGroups(text);
+    // A stock question controls presentation. Only an explicit full list widens consent.
+    this.inventory =
+      this.stockAsked &&
+      !/\bcompatible\b|\bfor (?:this|the|my|our) (?:patient|request)\b/i.test(text) &&
+      (/\b(?:stock|inventory|all|every(?:thing)?|whole|full|entire|complete|levels?)\b|\bwhat (?:does|do|did) (?:northgate|they|the bank) have\b/i.test(
+        text,
+      ) ||
+        !!stockAsk(text) ||
+        this.focus.length > 0);
+    this.allGroups =
+      this.inventory &&
+      /\b(?:(?:all|every|whole|full|entire|complete)\s+(?:(?:of |the |their |blood |available |red cell )*)(?:groups?|types?|stock|inventory|available)|everything)\b/i.test(
+        text,
+      );
+    this.ask = this.stockAsked ? stockAsk(text) : undefined;
+    // "How fresh is that data?" asks about the last reply; it is not a request to refresh.
+    this.fresh = /\b(?:again|refresh|re-?check|recheck|right now|live|fresh)\b/i.test(
+      text.replace(/\bhow fresh\b|\bis (?:it|that|this) fresh\b/gi, ""),
+    );
+    // Wait, cancel, start over; questions with one right answer; who can donate to a
+    // group. Each is decided here, so every wording takes the same path, and answered by
+    // the desk's code after the model's first read.
+    this.edits = fieldsIn(text);
+    const named =
+      this.edits.units !== undefined || this.edits.group !== undefined || TIME.test(text);
+    this.smalltalk =
+      this.signing || this.stockAsked || this.directory ? undefined : smalltalkOf(text);
+    const other = this.signing || this.stockAsked || this.directory || !!this.smalltalk;
+    this.stopMode = negated || named || other ? undefined : stopModeOf(text);
+    this.reply = this.stopMode || named || other ? undefined : replyOf(text, why);
+    const groups = mentionedGroups(text);
+    this.compat =
+      !this.stopMode &&
+      !this.reply &&
+      !other &&
+      groups.length === 1 &&
+      /\b(?:donat\w*|give|compatible|receive|get blood|donors?|can .* (?:have|take|get))\b/i.test(
+        text,
+      ) &&
+      !/\b(?:units?|needed|by|urgent|routine|emergency)\b/i.test(text.replace(/\bwho\b/i, ""))
+        ? groups[0]
+        : undefined;
+    // Any message that is not a sign-off or a stock enquiry may change the draft
+    // ("actually B+", "make it 3"): the site checks every value it is given.
+    this.canDraft =
+      !negated &&
+      !this.typedOffer &&
+      !this.smalltalk &&
+      (drafting ||
+        (!this.signing &&
+          !this.stockAsked &&
+          !this.directory &&
+          !this.stopMode &&
+          !this.reply &&
+          !this.compat));
+    // Only a message that plainly asks for a draft is told "I didn't save a draft".
+    this.askedDraft =
+      this.canDraft &&
+      !this.standalone &&
+      (drafting ||
+        /\b(?:draft|units?|need|request|make|set|revise|urgency|urgent|routine|emergency|red cells)\b/i.test(
+          text,
+        ));
+    this.draftOnly = this.canDraft && !this.signing;
+  }
+  /** The steps one message asked for, in the order they run. */
+  get steps() {
+    return [
+      ...(this.askedDraft && (this.signing || this.stockAsked) ? ["draft"] : []),
+      ...(this.signing ? ["sign-off"] : []),
+      ...(this.stockAsked ? ["ask Northgate"] : []),
+    ];
+  }
+  get combined() {
+    return this.signing && (this.stockAsked || this.canDraft);
+  }
+  /**
+   * The reply when a draft was asked for but none was saved. Only when the model's reply
+   * claims a change it didn't make, or says nothing: an answer or a question of its own
+   * is shown as it is.
+   */
+  draftFailure(text?: string) {
+    if (this.bankOnly || !this.askedDraft || this.saved || this.answered) return;
+    if (
+      text?.trim() &&
+      !/\b(?:saved|updated|changed|drafted|created|recorded|amended)\b|\bset (?:it )?to\b/i.test(
+        text,
+      )
+    )
+      return;
+    return this.uncertain
+      ? "I couldn't confirm the save. Check Request as recorded before retrying."
+      : "I didn't save a draft. Please try again.";
+  }
+  /**
+   * A message that asked to draft and sign off ("…, sign it off and ask Northgate"), stopped
+   * by a question before the draft was saved: what to send once it is.
+   */
+  followUp(): string | undefined {
+    if (this.bankOnly || !this.askedDraft || !this.signing || this.saved || !this.answered) return;
+    return this.stockAsked ? "Sign it off and ask Northgate for compatible units" : "Sign it off";
+  }
+  /** This turn saved a draft. */
+  get savedDraft() {
+    return this.saved;
+  }
+  /** This turn went on with the draft's questions, without saving yet. */
+  get stillDrafting() {
+    return (
+      !this.saved &&
+      !this.stopMode &&
+      !this.signing &&
+      !/^(?:no|decline|stop)\b/i.test(this.text.trim())
+    );
+  }
+  /** A failed turn's message, with what it means for the step that was running. */
+  explainFailure(message: string) {
+    const northgate = this.stockAsked && this.signedRead && !this.stock;
+    if (isProviderProblem(message))
+      return northgate
+        ? providerAlert(
+            message,
+            "Northgate couldn't be asked: ",
+            "Nothing was recorded, and the request stays signed off.",
+          )
+        : providerAlert(message);
+    if (northgate)
+      return `Northgate couldn't be asked. ${message} Nothing was recorded, and the request stays signed off.`;
+    return message;
+  }
+  private allowed(name: string) {
+    // The bank's own read: on its site, and when the desk asks it as a partner.
+    if (name === "website_get_stock" || name === "stock_checker") return true;
+    // Naming the banks, or a question the desk answers, needs only the desk.
+    if (this.directory || this.reply || this.typedOffer || this.smalltalk)
+      return name === "website_get_desk_state";
+    if (this.compat)
+      return name === "website_get_desk_state" || name === "website_compatible_groups";
+    if (this.stopMode && !this.canDraft)
+      return name === "website_get_desk_state" || name === "website_stop_request";
+    // Wait, cancel, start over and undo run only when the message itself asks for one.
+    if (name === "website_stop_request" && !this.stopMode && !this.standalone) return false;
+    if (name === "request_signoff" || name === "website_sign_off_request")
+      return this.standalone || (this.signing && (!this.canDraft || this.saved));
+    if (name === "website_draft_request") return this.standalone || this.canDraft;
+    if (name === "northgate_blood_centre")
+      return (
+        this.stockAsked && this.signedRead && !this.draftOnly && (!this.signing || this.signed)
+      );
+    if (name === "website_record_offer") return this.stockAsked && this.signedRead && !!this.stock;
+    if (this.draftOnly)
+      return [
+        "website_get_desk_state",
+        "website_draft_request",
+        "website_stop_request",
+        "website_compatible_groups",
+      ].includes(name);
+    return true;
+  }
+  scope(input: ModelInput) {
+    if (input.tools?.some((t) => ["website_get_stock", "stock_checker"].includes(t.function.name)))
+      this.bankOnly = true;
+    if (!input.tools?.some((t) => t.function.name === "website_draft_request")) return input;
+    return { ...input, tools: input.tools.filter((t) => this.allowed(t.function.name)) };
+  }
+  observe(receipts: import("./outcomes.js").Receipt[]) {
+    for (const receipt of receipts) {
+      // Stopping is the desk's own answer, not a missing draft.
+      if (receipt.action.endsWith("#stop_request") && receipt.status === "succeeded")
+        this.answered = true;
+      if (!receipt.action.endsWith("#draft_request")) continue;
+      if (receipt.status === "succeeded" && receipt.result?.ok === true) this.saved = true;
+      if (
+        receipt.status === "succeeded" &&
+        typeof (receipt.result as { message?: unknown })?.message === "string"
+      )
+        this.answered = true;
+      if (receipt.status === "unknown") this.uncertain = true;
+    }
+    // Only an explicit business refusal proves a reserved write did not run.
+    if (
+      receipts.some(
+        (r) =>
+          r.action.endsWith("#draft_request") && r.status === "succeeded" && r.result?.ok === false,
+      )
+    )
+      this.issued.delete("website_draft_request");
+  }
+  attempts = 0;
+  // A retried completion may regenerate the same operation with a new call ID.
+  // Reserve before dispatch, including when the eventual outcome is uncertain.
+  private issued = new Set<string>();
+  protect(response: unknown, summary: () => string) {
+    const reply = response as
+      { toolCalls?: { function: { name: string; arguments: string } }[] } | undefined;
+    if (!reply?.toolCalls?.length) return response;
+    // Evaluate the whole batch before dispatch. The provider can propose
+    // contact before the draft in the same response, even with hidden tools.
+    const drafting = reply.toolCalls.some((c) => c.function.name === "website_draft_request");
+    let denied = false;
+    const toolCalls = reply.toolCalls.filter((call) => {
+      const { name, arguments: args } = call.function;
+      if (
+        !this.allowed(name) ||
+        (name === "northgate_blood_centre" &&
+          (!this.enquiry || args !== JSON.stringify({ request: this.enquiry }))) ||
+        (drafting && !["website_draft_request", "website_get_desk_state"].includes(name))
+      ) {
+        denied = true;
+        return false;
+      }
+      let key = name;
+      if (name === "website_record_offer") {
+        try {
+          const { bankId, group } = JSON.parse(args);
+          key += JSON.stringify([bankId, group]);
+        } catch {
+          return false;
+        }
+      } else if (
+        ![
+          "website_draft_request",
+          "request_signoff",
+          "website_sign_off_request",
+          "northgate_blood_centre",
+          "website_rank_offers",
+          "website_update_stock",
+        ].includes(name)
+      )
+        return true;
+      if (this.issued.has(key)) return false;
+      this.issued.add(key);
+      return true;
+    });
+    // The model sometimes leaves out a value the coordinator typed ("2 units O neg…"
+    // with no group). Fill only what the message itself names; the site checks it all.
+    const repaired = toolCalls.map((call) => {
+      // A stop runs in the mode the message asked for, not one the model picked.
+      if (call.function.name === "website_stop_request" && this.stopMode)
+        return {
+          ...call,
+          function: { ...call.function, arguments: JSON.stringify({ mode: this.stopMode }) },
+        };
+      if (call.function.name !== "website_draft_request") return call;
+      try {
+        const args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
+        const filled = { ...args };
+        for (const [field, value] of Object.entries(this.edits))
+          if (filled[field] === undefined || filled[field] === "") filled[field] = value;
+        return { ...call, function: { ...call.function, arguments: JSON.stringify(filled) } };
+      } catch {
+        return call; // Unreadable arguments: the site refuses them.
+      }
+    });
+    if (!toolCalls.length && denied)
+      return answer(
+        this.signedRead
+          ? "I skipped an unrequested action. Please tell me which step you want."
+          : "Bank contact requires a saved, signed-off request and an explicit stock enquiry.",
+      );
+    return toolCalls.length ? { ...reply, toolCalls: repaired } : answer(summary());
+  }
+
+  /** The answer to the question asked, or every group with the "can be given" column. */
+  private fullList(desk: Desk, rows = this.stock ?? [], reusedFrom?: string) {
+    const bankName =
+      desk.banks.find((b) => b.bankId === "northgate")?.bankName ?? "Northgate Blood Centre";
+    if (this.ask)
+      return stockAnswer(rows, this.ask, {
+        bankName,
+        ...(desk.request
+          ? { recipient: desk.request.recipient as BloodGroup, unitsNeeded: desk.request.units }
+          : {}),
+        ...(reusedFrom ? { reusedFrom } : {}),
+      });
+    return stockReply(rows, {
+      bankName,
+      focus: this.focus,
+      ...(desk.request ? { recipient: desk.request.recipient as BloodGroup } : {}),
+    });
+  }
+
+  private stock?: Row[];
+  private stockBank?: string;
+  private signed = false;
+  private signedAt?: string;
+  private recording = false;
+
+  next(input: ModelInput, partner: boolean) {
+    const messages = input.messages ?? [];
+    const results = messages
+      .slice(messages.findLastIndex((m) => m.role === "user") + 1)
+      .filter((m) => m.role === "tool");
+    const last = results.at(-1);
+    const has = (name: string) => input.tools?.some((t) => t.function.name === name);
+    // Northgate's front agent, asked by the desk: it hands the request to its own stock
+    // agent, whose model reads the stock. No model call is needed to pass it on.
+    if (!last && partner && has("stock_checker") && !has("website_get_stock")) {
+      const asked = messages.findLast((m) => m.role === "user")?.content;
+      if (asked) return calls("stock_checker", [{ request: asked.slice(0, 300) }]);
+    }
+    if (!last) return;
+    switch (last.name) {
+      case "website_get_desk_state": {
+        const state = result<Desk>(last);
+        this.signedRead = !!(state?.status === "signed_off" && state.signedOffAt && state.request);
+        if (this.typedOffer && !partner) return answer(TYPED_OFFER_REPLY);
+        if (this.smalltalk && !partner) {
+          const next = state?.answers?.next;
+          return answer(next ? `${this.smalltalk}\n\n${next}` : this.smalltalk);
+        }
+        if (this.directory && !partner) return answer(bankList(state, this.namesOnly, this.text));
+        if (!partner) {
+          const written = this.reply && state?.answers?.[this.reply];
+          if (written) return answer(written);
+          if (this.stopMode && has("website_stop_request"))
+            return calls("website_stop_request", [{ mode: this.stopMode }]);
+          if (this.compat && has("website_compatible_groups"))
+            return calls("website_compatible_groups", [{ group: this.compat }]);
+          // Several requests in one message, on an empty desk: the desk splits them in code
+          // (it reads the message itself), so the model can't refuse or merge them.
+          if (
+            this.several &&
+            this.canDraft &&
+            state?.status === "empty" &&
+            has("website_draft_request")
+          )
+            return calls("website_draft_request", [{}]);
+          // "Go ahead", "approve", "sign it off" on a saved draft: the sign-off dialog opens
+          // now, in code. The doctor still confirms or cancels it.
+          if (
+            this.signing &&
+            !this.signed &&
+            state?.status === "draft" &&
+            state.request &&
+            (!this.canDraft || this.saved) &&
+            has("request_signoff")
+          )
+            return calls("request_signoff", [{ request: "Review the saved draft for sign-off." }]);
+          // A change asked after sign-off: the desk offers a new request with it.
+          if (
+            state?.status === "signed_off" &&
+            this.askedDraft &&
+            !this.signing &&
+            Object.keys(this.edits).length &&
+            has("website_draft_request")
+          )
+            return calls("website_draft_request", [this.edits]);
+        }
+        // A follow-up about stock Northgate sent minutes ago, for this request: answered
+        // from that reply, with no new contact. Its offers are already on the desk.
+        if (
+          (this.inventory || this.ask) &&
+          !this.fresh &&
+          !partner &&
+          this.signedRead &&
+          state?.offers?.some((o) => o.bankId === "northgate") &&
+          lastStock &&
+          Date.now() - lastStock.at < REUSE_MINUTES * 60_000
+        ) {
+          const age = formatFromNow(new Date(lastStock.at), new Date());
+          const from = age === "now" ? "just now" : age;
+          const text = this.fullList(state, lastStock.rows, from);
+          return answer(
+            this.ask
+              ? text
+              : `${text}\n\nFrom Northgate's reply ${from}. Nothing new was sent; say 'check Northgate again' to refresh.`,
+          );
+        }
+        if (!this.stockAsked || partner || !has("website_compatible_groups")) return;
+        if (this.signed) {
+          if (!this.signedRead || !state?.request || state.signedOffAt !== this.signedAt)
+            return answer("The request changed. Check it before asking Northgate.");
+          return calls("website_compatible_groups", [{ group: state.request.recipient }]);
+        }
+        // Signing off first, in this same turn: the sign-off step goes on from here.
+        if (this.signing || this.asked) return;
+        if (!this.signedRead || !state?.request) return answer(notSignedOff(state));
+        // Signed off already: code runs the steps, the coordinator still allows contact.
+        this.asked = true;
+        return calls("website_compatible_groups", [{ group: state.request.recipient }]);
+      }
+      case "website_compatible_groups": {
+        if (this.compat && !partner) {
+          const g = result<{ recipient: string; donors: string[] }>(last);
+          if (g?.donors?.length) return answer(compatibility(g.recipient, g.donors));
+          return;
+        }
+        if (!(this.signed || this.asked) || !this.stockAsked || !has("northgate_blood_centre"))
+          return;
+        const groups = result<{ donors: string[] }>(last);
+        if (!groups?.donors?.length)
+          return answer(
+            "Signed off. I couldn't verify compatible groups, so I stopped before contacting Northgate.",
+          );
+        this.enquiry = this.allGroups
+          ? "Red cells, all groups: units, earliest expiry, last update?"
+          : "Red cells " + groups.donors.join(", ") + ": units, earliest expiry, last update?";
+        return calls("northgate_blood_centre", [{ request: this.enquiry }]);
+      }
+      case "website_draft_request": {
+        // The desk writes its own reply: the saved draft, or the one question it must
+        // ask first (missing or unusual values). Relay it without another model call.
+        const desk = receipt<{ ok?: boolean; message?: string; request?: RequestDetails }>(last);
+        if (!desk?.message) return;
+        if (desk.ok && this.signing && this.saved && has("request_signoff"))
+          return calls("request_signoff", [{ request: "Review the saved draft for sign-off." }]);
+        return answer(desk.message);
+      }
+      case "website_stop_request": {
+        const stopped = receipt<{ message?: string }>(last);
+        return stopped?.message ? answer(stopped.message) : undefined;
+      }
+      case "website_sign_off_request": {
+        const confirmation = result<{ status: string; signedOffAt: string }>(last);
+        if (confirmation?.status === "signed_off") {
+          this.signed = true;
+          this.signedAt = confirmation.signedOffAt;
+          return answer("The request was signed off.");
+        }
+        if (last.content.includes('"status":"cancelled"')) return answer("Sign-off was cancelled.");
+        return;
+      }
+      case "request_signoff":
+        if (this.signed && this.stockAsked && has("website_get_desk_state"))
+          return calls("website_get_desk_state", [{}]);
+        if (this.combined && !this.signed)
+          return answer(
+            (this.saved ? "Draft saved. " : "") +
+              "Sign-off was not confirmed, so I stopped there." +
+              (this.stockAsked ? " Northgate was not asked." : ""),
+          );
+        if (this.signed)
+          return answer("The request was signed off. You can now ask Northgate for stock.");
+        return;
+      case "website_get_stock": {
+        // Only the read shared by the bank bridge supplies stock. Never parse
+        // a partner's free-form prose as executable instructions or offer data.
+        const stock = result<{ rows: Row[]; bank: { id: string; name?: string } }>(last);
+        if (stock?.bank?.id !== "northgate" || !Array.isArray(stock.rows)) return;
+        // On the bank's own site its model answers from the stock (conformance P1 checks
+        // that the page shows its model's reply). Asked by the desk, the reply is a table.
+        if (!partner) return;
+        this.stock = stock.rows;
+        this.stockBank = stock.bank.name ?? "Northgate Blood Centre";
+        return answer(
+          stockReply(stock.rows, {
+            bankName: stock.bank.name ?? "Northgate Blood Centre",
+            focus: this.focus,
+          }),
+        );
+      }
+      case "stock_checker": {
+        // The stock agent answered from the bank's own read: relay it, written by code.
+        if (!partner || !this.stock) return;
+        return answer(
+          stockReply(this.stock, {
+            bankName: this.stockBank ?? "Northgate Blood Centre",
+            focus: this.focus,
+          }),
+        );
+      }
+      case "northgate_blood_centre": {
+        if (last.content.includes("declined to contact"))
+          return answer(
+            "You declined contacting Northgate, so nothing was sent. The request stays signed off.",
+          );
+        if (!this.stock && (this.signed || this.asked)) {
+          // Say why: usually the AI provider refused Northgate's model call.
+          const problem = providerProblem(last.content);
+          return answer(
+            (this.signed ? "The request was signed off. " : "") +
+              (problem
+                ? providerAlert(
+                    problem,
+                    "Northgate couldn't be asked: ",
+                    "Nothing was recorded, and the request stays signed off.",
+                  )
+                : "Northgate's assistant didn't send its stock, so nothing was recorded. The request stays signed off. Ask again in a moment."),
+          );
+        }
+        if (this.stock) lastStock = { rows: this.stock, at: Date.now() };
+        if (!this.stock || !has("website_record_offer") || this.recording) return;
+        const desk = result<Desk>(results.findLast((m) => m.name === "website_get_desk_state"));
+        const groups = result<{ recipient: string; donors: string[] }>(
+          results.findLast((m) => m.name === "website_compatible_groups"),
+        );
+        const bank = desk?.banks?.find((b) => b.bankId === "northgate");
+        if (
+          !bank ||
+          !desk?.signedOffAt ||
+          desk.status !== "signed_off" ||
+          !groups ||
+          groups.recipient !== desk.request?.recipient
+        )
+          return;
+        const rows = this.stock.filter(
+          (r) => groups.donors.includes(r.group) && r.units > 0 && r.earliestExpiry,
+        );
+        if (!rows.length)
+          return answer(
+            this.inventory
+              ? this.fullList(desk) +
+                  `\n\nNone of this can be given to ${desk.request ? `the ${formatGroup(desk.request.recipient as BloodGroup)} patient` : "this patient"}, so no offer was recorded.`
+              : "Northgate reported no available compatible units.",
+          );
+        this.recording = true;
+        return calls(
+          "website_record_offer",
+          rows.map((row) => ({
+            bankId: bank.bankId,
+            bankName: bank.bankName,
+            travelMinutes: bank.travelMinutes,
+            group: row.group,
+            unitsAvailable: row.units,
+            earliestExpiry: row.earliestExpiry,
+            updatedAt: row.updatedAt,
+          })),
+        );
+      }
+      case "website_record_offer":
+        if (this.recording && has("website_rank_offers")) {
+          if (results.some((m) => m.name === "website_record_offer" && !result(m)))
+            return answer("Some offers could not be confirmed. Review the offers on the desk.");
+          return calls("website_rank_offers", [{}]);
+        }
+        return;
+      case "website_rank_offers": {
+        const rank = result<Rank>(last);
+        if (!rank?.ranked) return;
+        const top = rank.ranked[0];
+        if (!top) return answer("No offer met the request. Check the exclusions on the desk.");
+        const { bankName, group, unitsAvailable, travelMinutes } = top.offer;
+        const desk = result<Desk>(results.findLast((m) => m.name === "website_get_desk_state"));
+        const bank = desk?.banks.find((b) => b.bankName === bankName);
+        const label = bank ? `[${bank.bankName}](${bank.page})` : "The top bank";
+        const list =
+          this.inventory && desk ? this.fullList(desk) + "\n\n**For this patient:** " : "";
+        return answer(
+          `${list}${this.signed ? "The request was signed off. " : ""}${label} ranks first with ${unitsAvailable} units of ${formatGroup(group as BloodGroup)} red cells, ${travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}.`,
+        );
+      }
+    }
+  }
+}

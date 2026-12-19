@@ -1,0 +1,60 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { appDirOf, loadSites, ROOT, originOf } from "./lib/sites.mjs";
+import { compareRuntime } from "./sync-runtime.mjs";
+import { assertPublicAsset } from "./lib/pages-assets.mjs";
+
+const { desk, banks } = loadSites();
+const site = [desk, ...banks].find((s) => s.id === process.argv[2]);
+if (!site) throw new Error("Choose blood-bridge or northgate");
+const bank = site.kind === "bank";
+const run = (args) => execFileSync(process.execPath, args, { cwd: ROOT, stdio: "inherit" });
+run(["scripts/agent-build.mjs", "--env", "prod"]);
+const app = appDirOf(site);
+execFileSync("pnpm", ["--dir", app, bank ? "build:northgate" : "build"], { stdio: "inherit" });
+const dir = join(app, "dist", bank ? site.id : "");
+const required = [
+  "index.html",
+  "404.html",
+  "_headers",
+  "agent-manifest.json",
+  "agent-mcp.json",
+  "links.json",
+  "site-actions.js",
+  site.networkName + ".network.json",
+  site.networkName + ".hocon",
+  ".well-known/nsdeploy.json",
+  ".well-known/nsdeploy-agent.json",
+  "bridge/action-bridge.html",
+  "bridge/agent-manifest.json",
+  bank ? "bridge/bridge-actions.js" : "demo-sw.js",
+];
+for (const file of required) {
+  const data = readFileSync(join(dir, file), "utf8");
+  if (!data.trim()) throw new Error("Empty " + file);
+  if (file.endsWith(".json")) JSON.parse(data);
+}
+const manifest = JSON.parse(readFileSync(join(dir, "agent-manifest.json"), "utf8"));
+if (manifest.llm_router.base_url !== originOf(site, "prod") + "/demo-llm/v1")
+  throw new Error("Unexpected router origin");
+// Upstream includes loopback detection and example URLs. Require a byte-identical
+// runtime instead of rewriting it. Check every other text file, including bundles.
+const changes = compareRuntime(join(dir, "runtime"));
+if (changes.length) throw new Error(changes.join(", "));
+for (const file of readdirSync(dir, { recursive: true })) {
+  const full = join(dir, file);
+  if (
+    !statSync(full).isFile() ||
+    file.split(/[\\/]/)[0] === "runtime" ||
+    /\.(woff2|png|ico)$/.test(file)
+  )
+    continue;
+  assertPublicAsset(file, readFileSync(full, "utf8"));
+}
+console.log(
+  "Verified Pages output:",
+  relative(ROOT, dir),
+  required.length,
+  "required files and unchanged runtime",
+);

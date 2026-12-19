@@ -1,0 +1,36 @@
+{
+  "name": "@bb/blood-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Blood Bridge hospital desk, the submitted agentic site.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bb/blood-rules": "workspace:*",
+    "@bb/schemas": "workspace:*",
+    "@bb/ui": "workspace:*",
+    "@hookform/resolvers": "^7.0.22",
+    "@tanstack/react-table": "^8.21.3",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@bb/agent-kit": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.4"
+  }
+}

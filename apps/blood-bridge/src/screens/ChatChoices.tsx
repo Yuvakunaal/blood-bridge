@@ -1,0 +1,91 @@
+import { chatActivity, continuePlan, postExchange, sendAsVisitor } from "@bb/agent-kit";
+import { Button } from "@bb/ui";
+import { useStore } from "zustand";
+import { conversation } from "../desk/conversation.js";
+import { desk } from "../desk/store.js";
+
+/*
+ * Just above the chat input: what is understood so far, the answers to the desk's open
+ * question, or the next steps that fit the desk's state. A clicked answer is applied in
+ * code and saves when nothing else needs asking: no model call. A next step is sent as
+ * an ordinary message. All hide while a turn runs, so nothing is sent twice.
+ */
+export function ChatChoices() {
+  const question = useStore(conversation.store, (s) => s.question);
+  const pending = useStore(conversation.store, (s) => s.pending);
+  const queued = useStore(conversation.store, (s) => s.queued);
+  const deskStatus = useStore(desk.store, (s) => s.status);
+  const { active, demo } = useStore(chatActivity);
+  // Re-render when the desk changes, so the next steps follow it.
+  useStore(desk.store, (s) => `${s.status}:${s.offers.length}`);
+  if (active) return null;
+  // The guided demo has its own buttons, and its script answers only its own steps.
+  const steps = demo ? [] : conversation.nextSteps();
+  // The second request of a two-request message, once the first is signed off.
+  const next = !question && queued && deskStatus !== "draft" ? queued : undefined;
+  if (!question && !pending && !steps.length && !next) return null;
+
+  const choose = (id: string, label: string) => {
+    const outcome = conversation.choose(id);
+    postExchange(label, outcome.message);
+    // "Draft…, sign it off and ask Northgate", stopped by this question: go on.
+    if (outcome.saved) continuePlan();
+    else if (!("ask" in outcome && outcome.ask) && !("typed" in outcome))
+      chatActivity.setState({ followUp: null });
+  };
+
+  return (
+    <div className="border-t border-line px-4 py-3">
+      {pending ? (
+        <p aria-live="polite" className="font-mono text-xs text-muted" data-testid="chat-sofar">
+          {conversation.sofar(pending)}
+        </p>
+      ) : null}
+      {question ? (
+        <div
+          role="group"
+          aria-label={`Answers: ${question.question}`}
+          className={`flex flex-wrap gap-2${pending ? " mt-2" : ""}`}
+        >
+          {question.choices.map((choice) => (
+            <Button key={choice.id} size="sm" onClick={() => choose(choice.id, choice.label)}>
+              {choice.label}
+            </Button>
+          ))}
+        </div>
+      ) : next ? (
+        <div role="group" aria-label="Waiting request" className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            data-testid="chat-queued"
+            onClick={() => {
+              const text = conversation.startQueued();
+              if (text) sendAsVisitor(text);
+            }}
+          >
+            Start the next request: {next}
+          </Button>
+        </div>
+      ) : steps.length ? (
+        <div
+          role="group"
+          aria-label="Suggested next steps"
+          data-testid="chat-chips"
+          className={`flex flex-wrap gap-2${pending ? " mt-2" : ""}`}
+        >
+          {steps.map((text) => (
+            <Button
+              key={text}
+              size="sm"
+              variant="ghost"
+              className="border border-line text-muted hover:text-fg"
+              onClick={() => sendAsVisitor(text)}
+            >
+              {text}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

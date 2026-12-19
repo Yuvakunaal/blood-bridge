@@ -1,0 +1,61 @@
+/*
+ * Entry stylesheet for both apps: self-hosted fonts (no font CDN, no third-party
+ * requests), Tailwind, then the Blood Bridge tokens. Apps import "@bb/ui/styles.css".
+ */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Scan the shared packages' components for class names, wherever the app is built
+   from: this package, and @bb/agent-kit's assistant panel. An app scans its own src. */
+@source "./";
+@source "../../agent-kit/src";
+
+/*
+ * Cursors, the same on every page and in the assistant: a pointer on anything that does
+ * something when clicked, not-allowed when it is disabled, and a text cursor in fields.
+ * Outside any layer, and important, so they also apply over Tailwind's reset and the
+ * runtime's own styles (which set cursor: default on some disabled controls).
+ */
+button,
+[role="button"],
+[role="tab"],
+[role="radio"],
+[role="checkbox"],
+[role="switch"],
+[role="menuitem"],
+summary,
+select,
+a[href],
+input[type="checkbox"],
+input[type="radio"],
+input[type="submit"],
+input[type="button"],
+input[type="date"],
+input[type="time"],
+label:has(> input[type="radio"]),
+label:has(> input[type="checkbox"]) {
+  cursor: pointer !important;
+}
+input:not([type]),
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="url"],
+input[type="email"],
+textarea {
+  cursor: text !important;
+}
+/* The control for the view already shown does nothing when clicked. */
+button[aria-pressed="true"],
+[aria-current="page"] {
+  cursor: default !important;
+}
+/* Doubled :disabled outranks the input[type=…] rules above. */
+:is(button, input, select, textarea, fieldset):disabled:disabled,
+[aria-disabled="true"][aria-disabled="true"],
+label:has(> input:disabled) {
+  cursor: not-allowed !important;
+}

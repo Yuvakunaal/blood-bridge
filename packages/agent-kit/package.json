@@ -1,0 +1,28 @@
+{
+  "name": "@bb/agent-kit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Browser and build glue shared by the agentic sites: the assistant panel, runtime boot, key gate, confirmations, and the site-actions entry for Vite.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vite": "./src/vite-site-actions.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "@bb/blood-rules": "workspace:*",
+    "@bb/ui": "workspace:*",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  }
+}

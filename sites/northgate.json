@@ -1,0 +1,23 @@
+{
+  "id": "northgate",
+  "kind": "bank",
+  "name": "Northgate Blood Centre",
+  "shortName": "Northgate",
+  "networkName": "northgate_blood_centre",
+  "address": "14 Ring Road, Northgate, Sundarpur",
+  "travelMinutes": 35,
+  "unitPrefix": "NGB",
+  "origins": { "local": "http://localhost:8081", "prod": "https://northgate-blood-centre.pages.dev" },
+  "seed": {
+    "stock": [
+      { "group": "O-", "units": 6, "expiresInDays": 9, "updatedMinutesAgo": 4 },
+      { "group": "O+", "units": 18, "expiresInDays": 12, "updatedMinutesAgo": 4 },
+      { "group": "A-", "units": 3, "expiresInDays": 6, "updatedMinutesAgo": 4 },
+      { "group": "A+", "units": 14, "expiresInDays": 15, "updatedMinutesAgo": 4 },
+      { "group": "B-", "units": 2, "expiresInDays": 4, "updatedMinutesAgo": 11 },
+      { "group": "B+", "units": 16, "expiresInDays": 10, "updatedMinutesAgo": 4 },
+      { "group": "AB-", "units": 1, "expiresInDays": 20, "updatedMinutesAgo": 11 },
+      { "group": "AB+", "units": 5, "expiresInDays": 8, "updatedMinutesAgo": 4 }
+    ]
+  }
+}

@@ -1,0 +1,1045 @@
+import {
+  ambiguousHour,
+  applyChoice,
+  atLocalTime,
+  namesDay,
+  formatGroup,
+  formatFromNow,
+  formatWhen,
+  MAX_UNITS,
+  namesUrgency,
+  nextQuestion,
+  normalizeBloodGroup,
+  resolveSpokenTime,
+  timeText,
+  type BloodGroup,
+  type Choice,
+  type ChoicePatch,
+  type Question,
+  type RequestDraft,
+  type Urgency,
+} from "@bb/blood-rules";
+import { URGENCIES } from "@bb/schemas";
+import { createStore, type StoreApi } from "zustand/vanilla";
+import { desk as sharedDesk, type DeskStore } from "./store.js";
+
+/*
+ * The conversation around the desk: what the coordinator has said so far, the one open
+ * question, and the checks they accepted (docs/chat-design.md). Code decides here; the
+ * model only turns free text into the fields below. Tab memory only, never stored, and
+ * never patient details.
+ *
+ * Every draft goes through draft(): from the assistant's draft_request action, or from a
+ * choice the coordinator clicks (choose()). Both run the same checks and save through the
+ * desk store, which still applies the hard rules.
+ */
+
+export interface ConversationState {
+  chatReset?: number;
+  /** Fields understood so far, before they are saved. Null when nothing is pending. */
+  pending: RequestDraft | null;
+  /** The one open question, with its choices. */
+  question: Question | null;
+  /** Question keys the coordinator accepted for this request. */
+  accepted: string[];
+  /** The needed-by time as the coordinator typed it, for the ambiguity check. */
+  neededByText?: string | undefined;
+
+  /** A second request from the same message ("… and 1 unit A+ for bed 7"), waiting. */
+  queued?: string | undefined;
+}
+
+/** "2 units O-", "1 unit A+", "4u O neg": one request's units and group in a message. */
+const ONE_REQUEST =
+  /\b(\d{1,2})\s*(?:units?|u|bags?|packs?|pints?)\s+(?:of\s+)?(?:prbc\s+|red cells?\s+)?((?:AB|A|B|O)\s*(?:[+\-−]|\s?(?:pos(?:itive)?|neg(?:ative)?)\b|-?ve\b|\+ve\b)?)/gi;
+
+/**
+ * Two requests in one message ("2 units O- for bed 4 and 1 unit A+ for bed 7"): the
+ * first, and the second as a message of its own, to start once the first is done.
+ */
+function splitRequests(message: string) {
+  const found = [...message.matchAll(ONE_REQUEST)]
+    .map((m) => ({ units: Number(m[1]), group: normalizeBloodGroup(m[2]) }))
+    .filter((r) => r.group.ok && r.units > 0);
+  if (found.length < 2) return;
+  const [first, second] = found as [
+    { units: number; group: { ok: true; group: BloodGroup } },
+    { units: number; group: { ok: true; group: BloodGroup } },
+  ];
+  const urgency = /\b(routine|urgent|emergency)\b/i.exec(message)?.[1]?.toLowerCase();
+  const time = timeText(message);
+  const text = [
+    `${second.units} ${second.units === 1 ? "unit" : "units"} ${formatGroup(second.group.group)}`,
+    ...(urgency ? [urgency] : []),
+    ...(time ? [time] : []),
+  ].join(", ");
+  return {
+    first: { units: first.units, group: first.group.group, urgency },
+    second: text,
+    secondUnits: second.units,
+  };
+}
+
+export interface DraftArgs {
+  group?: unknown;
+  units?: unknown;
+  component?: unknown;
+  neededBy?: unknown;
+  urgency?: unknown;
+  neededByText?: unknown;
+  confirm?: unknown;
+}
+
+/** A question for the coordinator, as the assistant and the chat show it. */
+export interface Ask {
+  id: string;
+  question: string;
+  choices: { id: string; label: string }[];
+}
+
+export type DraftOutcome =
+  | {
+      ok: true;
+      saved: true;
+      version: number;
+      status: "draft";
+      request: NonNullable<ReturnType<DeskStore["getSnapshot"]>["request"]>;
+      /** The reply, written by code. */
+      message: string;
+    }
+  | { ok: false; saved: false; reason: string; message: string; ask?: Ask; sofar?: string };
+
+export interface ConversationOptions {
+  desk?: DeskStore;
+  now?: () => Date;
+  timeZone?: string;
+}
+
+const URGENCY_LABEL: Record<Urgency, string> = {
+  routine: "Routine",
+  urgent: "Urgent",
+  emergency: "Emergency",
+};
+
+export function createConversation(options: ConversationOptions = {}) {
+  const desk = options.desk ?? sharedDesk;
+  const now = options.now ?? (() => new Date());
+  const timeZone = options.timeZone;
+  const store: StoreApi<ConversationState> = createStore<ConversationState>()(() => ({
+    pending: null,
+    question: null,
+    accepted: [],
+  }));
+
+  /** The draft the last turn left, to show what this turn changed. */
+  let shown: RequestDraft = {};
+  /**
+   * The coordinator's message this turn, as the assistant got it (patient details already
+   * taken out). Code reads the time and urgency from it, not from the model's guess.
+   */
+  let said = "";
+
+  // A new request on the page ends the old one. Its values are kept only for "same as
+  // before"; "New patient?" is not asked: New request, New chat and cancel already said so.
+  let lastRequest = desk.store.getState().request;
+  /** The request before the current one, for "same as before but O+". */
+  let previous: typeof lastRequest = null;
+  /** The saved versions of this request before the current one, newest last, for undo. */
+  let history: RequestDraft[] = [];
+  desk.store.subscribe((state, before) => {
+    if (state.request) lastRequest = state.request;
+    if (state.status === "empty" && before.status !== "empty") {
+      previous = lastRequest;
+      shown = {};
+      history = [];
+      store.setState({
+        pending: null,
+        question: null,
+        accepted: [],
+        neededByText: undefined,
+      });
+    }
+  });
+
+  const when = (iso: string) => formatWhen(iso, now(), timeZone);
+
+  /** An example needed-by that hasn't passed: "by 9 PM", or "by 9 AM tomorrow" late at night. */
+  const exampleTime = () => {
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        hour: "2-digit",
+        hourCycle: "h23",
+        ...(timeZone ? { timeZone } : {}),
+      }).format(now()),
+    );
+    if (hour >= 20 || hour < 6) return "by 9 AM tomorrow";
+    const at = Math.max(hour + 3, 9);
+    return `by ${at > 12 ? at - 12 : at} ${at >= 12 ? "PM" : "AM"}`;
+  };
+
+  /** The hour and minute of a time, in the desk's zone. */
+  const clockOf = (iso: string) => {
+    const p = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      ...(timeZone ? { timeZone } : {}),
+    }).formatToParts(new Date(iso));
+    const get = (type: string) => Number(p.find((x) => x.type === type)?.value ?? 0);
+    return { hour: get("hour"), minute: get("minute") };
+  };
+
+  /** "So far: A−, 2 units, needed by ?". */
+  const sofar = (d: RequestDraft) =>
+    "So far: " +
+    [
+      d.recipient ? formatGroup(d.recipient) : "group ?",
+      d.units === undefined ? "units ?" : `${d.units} ${d.units === 1 ? "unit" : "units"}`,
+      d.neededBy ? `needed by ${when(d.neededBy)}` : "needed by ?",
+      ...(d.urgency ? [URGENCY_LABEL[d.urgency]] : []),
+    ].join(", ");
+
+  const unitsText = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
+
+  /** "Units 2 → 3, Group A− → B+": what a correction changed. */
+  const changes = (before: RequestDraft, after: RequestDraft) => {
+    const out: string[] = [];
+    if (before.recipient && after.recipient && before.recipient !== after.recipient)
+      out.push(`Group ${formatGroup(before.recipient)} → ${formatGroup(after.recipient)}`);
+    if (before.units !== undefined && after.units !== undefined && before.units !== after.units)
+      out.push(`Units ${before.units} → ${after.units}`);
+    if (before.neededBy && after.neededBy && before.neededBy !== after.neededBy)
+      out.push(
+        `Needed by ${when(before.neededBy).replace(/ \(.*\)$/, "")} → ${when(after.neededBy).replace(/ \(.*\)$/, "")}`,
+      );
+    if (before.urgency && after.urgency && before.urgency !== after.urgency)
+      out.push(`Urgency ${URGENCY_LABEL[before.urgency]} → ${URGENCY_LABEL[after.urgency]}`);
+    return out.length ? `Changed: ${out.join(", ")}. ` : "";
+  };
+
+  /** The fields of the request on the desk, as a draft. */
+  const fromSaved = (r: {
+    recipient: BloodGroup;
+    units: number;
+    neededBy: string;
+    urgency: Urgency;
+  }) =>
+    ({
+      recipient: r.recipient,
+      units: r.units,
+      neededBy: r.neededBy,
+      urgency: r.urgency,
+    }) as RequestDraft;
+
+  const askOf = (q: Question): Ask => ({
+    id: q.id,
+    question: q.question,
+    choices: q.choices.map(({ id, label }) => ({ id, label })),
+  });
+
+  /** Run the checks on what is understood, then ask or save. */
+  const settle = (
+    draft: RequestDraft,
+    accepted: string[],
+    neededByText: string | undefined,
+    component: unknown,
+    anchor?: string,
+    asap?: boolean,
+  ): DraftOutcome => {
+    const correcting = desk.store.getState().status === "draft";
+    const question = nextQuestion({
+      draft,
+      accepted,
+      neededByText,
+
+      correcting,
+      anchor,
+      ...(asap ? { asap } : {}),
+      now: now(),
+      timeZone,
+    });
+    // What changed since the last save: a question in between doesn't hide it.
+    const changed = changes(shown, draft);
+    if (!question || !correcting) shown = { ...draft };
+    if (question) {
+      // A refused amount isn't kept as "so far": the answer sets it again.
+      const kept = question.key.startsWith("units_over:") ? { ...draft, units: undefined } : draft;
+      store.setState({ pending: kept, question, accepted, neededByText });
+      return {
+        ok: false,
+        saved: false,
+        reason: question.question,
+        // Nothing is saved while a question is open, so the change is not "Changed" yet.
+        message:
+          changed.replace(/^Changed: /, "Not saved yet: ") +
+          question.question +
+          (question.id === "time_past" && !draft.urgency ? " Urgency comes next." : ""),
+        ask: askOf(question),
+        sofar: sofar(kept),
+      };
+    }
+    // Nothing differs from the saved draft: no new version, and the reply says so.
+    const current = desk.store.getState();
+    if (
+      current.status === "draft" &&
+      current.request &&
+      component === undefined &&
+      !changes(fromSaved(current.request), draft)
+    ) {
+      store.setState({ pending: null, question: null, accepted, neededByText: undefined });
+      const r = current.request;
+      const message = `Nothing changed: draft version ${current.revision} stays as it is (${formatGroup(r.recipient)}, ${unitsText(r.units)} red cells, ${URGENCY_LABEL[r.urgency]}, needed by ${when(r.neededBy)}).`;
+      return { ok: false, saved: false, reason: message, message };
+    }
+    const was =
+      current.status === "draft" && current.request ? fromSaved(current.request) : undefined;
+    const result = desk.draftRequest({
+      group: draft.recipient,
+      units: draft.units,
+      neededBy: draft.neededBy,
+      urgency: draft.urgency,
+      ...(component === undefined ? {} : { component }),
+    });
+    if (!result.ok) {
+      // A hard rule refused it, such as more than 10 units: keep what was understood.
+      store.setState({ pending: draft, question: null, accepted, neededByText });
+      return {
+        ok: false,
+        saved: false,
+        reason: result.reason,
+        message: result.reason,
+        sofar: sofar(draft),
+      };
+    }
+    store.setState({ pending: null, question: null, accepted, neededByText: undefined });
+    if (was) history.push(was);
+    const r = result.request;
+    return {
+      ...result,
+      saved: true,
+      message: `${changed}Draft saved (version ${result.revision}): ${formatGroup(r.recipient)}, ${r.units} ${r.units === 1 ? "unit" : "units"} red cells, ${URGENCY_LABEL[r.urgency]}, needed by ${when(r.neededBy)}. Review it before sign-off.`,
+    };
+  };
+
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso));
+  const clock = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(iso));
+
+  /**
+   * Answers written by code from the desk, for questions with one right answer: the
+   * status, the next step, what the assistant can do, and why a bank ranks first. The
+   * assistant relays them as they are, so nothing is left out or invented.
+   */
+  const answersFor = (d: ReturnType<DeskStore["getSnapshot"]>, requestLine: string) => {
+    const r = d.request;
+    const { question, pending } = store.getState();
+    const ranked = d.status === "signed_off" && d.offers.length ? desk.rankOffers() : undefined;
+    const top = ranked?.ok ? ranked.ranked[0] : undefined;
+
+    let next: string;
+    if (question) next = `Answer the open question: ${question.question}`;
+    else if (pending) next = `Finish the request. ${sofar(pending)}.`;
+    else if (!r)
+      next = `Tell me the request: blood group, units, needed-by time and urgency. For example: 2 units O neg ${exampleTime()}, urgent.`;
+    else if (d.status === "draft")
+      next = `Get draft version ${d.revision} signed off by a doctor. Say "sign it off" or press Sign off.`;
+    else if (!d.offers.length)
+      next = `Ask Northgate for compatible units. Needed by ${when(r.neededBy)}.`;
+    else if (!top)
+      next = "No offer met the request. Check the exclusions on the desk, or start a new request.";
+    else {
+      const o = top.offer;
+      const take = Math.min(o.unitsAvailable, r.units);
+      next = `Holds aren't available yet; contact ${o.bankName.replace(/ Blood Centre$/, "")} directly. Needed: ${unitsText(take)} of ${formatGroup(o.group)} (ranked first, ${o.travelMinutes} min away). Needed by ${when(r.neededBy)}.${top.coversAll ? "" : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`}`;
+    }
+
+    // "Will the patient get blood in time?": what the stock covers, never a promise.
+    let time: string;
+    if (!r) time = "There's no request yet, so there's nothing to time.";
+    else if (d.status !== "signed_off" || !d.offers.length)
+      time = `I can't tell yet: ${d.status === "signed_off" ? "Northgate hasn't been asked for stock" : "the request isn't signed off and Northgate hasn't been asked"}. It's needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`;
+    else if (!top) time = "No offer met the request, so nothing covers it yet.";
+    else {
+      const o = top.offer;
+      const left = (new Date(r.neededBy).getTime() - now().getTime()) / 60_000;
+      const supply = top.coversAll
+        ? `**${o.bankName}'s stock covers it:** ${unitsText(o.unitsAvailable)} of ${formatGroup(o.group)} for the ${unitsText(r.units)} needed`
+        : `**${o.bankName}'s stock covers only part of it:** ${o.unitsAvailable} of the ${r.units} units needed`;
+      const travel =
+        left < o.travelMinutes
+          ? ` It's ${o.travelMinutes} min away, but it's needed ${formatFromNow(new Date(r.neededBy), now())}, so time is short.`
+          : `, ${o.travelMinutes} min away, and it's needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`;
+      time = `${supply}${travel} **But nothing is reserved yet:** holds aren't available, so contact ${o.bankName.replace(/ Blood Centre$/, "")} directly. Needed: the units.`;
+    }
+
+    let status: string;
+    if (!r) status = `**No request yet.**${pending ? ` ${sofar(pending)}.` : ""}`;
+    else if (d.status === "draft")
+      status = `**Draft version ${d.revision}**, not signed off yet: ${requestLine}.`;
+    else {
+      status = `**Signed off**${d.signedOffAt ? ` at ${clock(d.signedOffAt)}` : ""}: ${requestLine}.`;
+      if (!d.offers.length) status += "\n\n**Offers:** none yet. Northgate has not been asked.";
+      else {
+        const banks = [...new Set(d.offers.map((o) => o.bankName))];
+        status += `\n\n**Offers:** ${d.offers.length} ${d.offers.length === 1 ? "group" : "groups"} offered by ${banks.join(", ")}.`;
+        status += top
+          ? ` **Ranked first:** ${top.offer.bankName}, ${unitsText(top.offer.unitsAvailable)} of ${formatGroup(top.offer.group)} (${top.exactMatch ? "exact match" : "compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock may be out of date" : "fresh stock"}, ${top.offer.travelMinutes} min away).`
+          : " No offer met the request.";
+      }
+    }
+    status += `\n\n**Next:** ${next}`;
+
+    const help = [
+      "I run this red cell request desk with you, one step at a time:",
+      "1. **Draft.** Tell me the group, units, needed-by time and urgency in your own words. I check every value and ask about anything missing or unusual.",
+      "2. **Sign-off.** A doctor confirms the request in a dialog. Group and units are then locked.",
+      "3. **Ask Northgate.** Only after sign-off, and only when you press Allow on the consent card. Patient name and record number never leave this page.",
+      "4. **Rank.** Code ranks the offers, not the AI: exact group first, full supply, fresh stock, travel time, then expiry.",
+      "",
+      "You can also ask who can donate to a group, what Northgate has (most, fewest, expiring first, low, total), the status, or why a bank ranks first. Say wait, cancel or start over at any time.",
+      "",
+      `**Now:** ${next}`,
+    ].join("\n");
+
+    let why: string;
+    if (!r || d.status !== "signed_off" || !d.offers.length)
+      why = `No bank has been ranked yet. ${r && d.status === "signed_off" ? "Ask Northgate for compatible units first." : "A request has to be signed off and Northgate asked first."}`;
+    else if (!top) why = "No offer met the request, so no bank ranks first.";
+    else {
+      const o = top.offer;
+      const reasons = top.reasons.map((x) =>
+        x.replace(
+          /Earliest expiry (\d{4}-\d{2}-\d{2})\./,
+          (_, iso: string) => `Earliest expiry ${day(iso)}.`,
+        ),
+      );
+      const second = ranked?.ok ? ranked.ranked[1] : undefined;
+      why = [
+        `**${o.bankName} ranks first** with ${unitsText(o.unitsAvailable)} of ${formatGroup(o.group)}, decided by code from the ranking rules:`,
+        ...reasons.map((x) => `- ${x}`),
+        ...(second && top.aboveNext
+          ? [
+              "",
+              `Ahead of ${second.offer.bankName} (${formatGroup(second.offer.group)}): ${top.aboveNext.text}`,
+            ]
+          : []),
+      ].join("\n");
+    }
+    // "How much time is left?": the time, first.
+    const left = r
+      ? `Needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`
+      : pending?.neededBy
+        ? `Needed ${formatFromNow(new Date(pending.neededBy), now())} (${when(pending.neededBy).replace(/ \(.*\)$/, "")}), but nothing is saved yet.`
+        : "There's no request yet, so there's no deadline.";
+    return { status, next: `**Next:** ${next}`, help, why, time, left };
+  };
+
+  return {
+    store,
+
+    /** Merge the assistant's fields into what is understood, then ask or save. */
+    draft(args: DraftArgs, second = false): DraftOutcome {
+      const deskState = desk.store.getState();
+      const state = store.getState();
+      const saved = deskState.request;
+      const locked = deskState.status === "signed_off";
+      const draft: RequestDraft =
+        state.pending && !locked ? { ...state.pending } : saved ? fromSaved(saved) : {};
+      if (!state.pending || locked) shown = { ...draft };
+      // Only a saved draft's time keeps its day; an answer to an open question does not.
+      const prior = saved && !locked && !state.pending ? saved.neededBy : undefined;
+
+      // Two requests in one message: draft the first, keep the second waiting.
+      const split = !second && said && !saved && !state.pending ? splitRequests(said) : undefined;
+      if (split) {
+        args = {
+          ...args,
+          group: split.first.group,
+          units: split.first.units,
+          ...(split.first.urgency ? { urgency: split.first.urgency } : {}),
+        };
+        if (split.secondUnits > MAX_UNITS) {
+          const out = this.draft(args, true);
+          return {
+            ...out,
+            message: `There are two requests. The second exceeds the ${MAX_UNITS}-unit limit and was not queued.\n\n${out.message}`,
+          };
+        }
+        store.setState({ queued: split.second });
+        const out = this.draft(args, true);
+        const lead = `There are two requests in that message. Drafting the first now (${formatGroup(split.first.group)}, ${unitsText(split.first.units)}). The second (${split.second}) waits: start it with the button once this one is signed off.`;
+        return { ...out, message: `${lead}\n\n${out.message}` };
+      }
+
+      // A model can echo old fields even after a reset. Only accept evidence
+      // from the current message when starting a request.
+      if (said && !saved && !state.pending && !second && !(/\bsame\b/i.test(said) && previous)) {
+        args = { ...args };
+        const quantity =
+          /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)\s*(?:units?|u|bags?|packs?|pints?|prbc|red cells?|(?:ab|a|b|o)\b)/i;
+        if (
+          !quantity.test(said) &&
+          !/(?:\b(?:units?|quantity|x)|×)\s*[:=]?\s*\d+|^\s*\d+\s*$/i.test(said)
+        )
+          delete args.units;
+        if (
+          !/\b(?:ab|[abo])\s*(?:[+−-]|pos|neg|plus|minus)|\b(?:ab|[bo])\b|\b(?:group|type) a\b|\bA\s+\d+\s*units?/i.test(
+            said,
+          )
+        )
+          delete args.group;
+        if (
+          !timeText(said) &&
+          !/\b(?:midnight|later|soon|next|baje|hours?|minutes?|hrs?)\b/i.test(said)
+        ) {
+          delete args.neededBy;
+          delete args.neededByText;
+        }
+      }
+      if (typeof args.units === "number" && Number.isInteger(args.units) && args.units >= 0)
+        draft.units = args.units;
+      if (typeof args.neededBy === "string" && !Number.isNaN(Date.parse(args.neededBy))) {
+        draft.neededBy = new Date(args.neededBy).toISOString();
+      }
+      // An urgency the coordinator didn't give is not filled from an earlier request: the
+      // model may carry one over from the chat, so only a message that names one sets it.
+      if (
+        typeof args.urgency === "string" &&
+        (URGENCIES as readonly string[]).includes(args.urgency) &&
+        (!said || namesUrgency(said) || /\bsame\b/i.test(said))
+      ) {
+        draft.urgency = args.urgency as Urgency;
+      }
+      let neededByText = state.neededByText;
+      if (typeof args.neededByText === "string" && args.neededByText.trim())
+        neededByText = args.neededByText.trim().slice(0, 60);
+      else if (args.neededBy !== undefined) neededByText = undefined;
+      // The time as typed, read by code: "6 AM today" stays today, even when it has passed.
+      const phrase = said ? timeText(said) : undefined;
+      const spoken = phrase ? resolveSpokenTime(phrase, now(), timeZone, prior) : undefined;
+      let asap = false;
+      let rolled = "";
+      if (phrase && spoken && "at" in spoken) {
+        draft.neededBy = spoken.at.toISOString();
+        neededByText = phrase;
+        // "5 PM" after 17:00, with no day: tomorrow, and the reply says so.
+        if (spoken.rolled)
+          rolled = `${clockOf(draft.neededBy).hour.toString().padStart(2, "0")}:${clockOf(draft.neededBy).minute.toString().padStart(2, "0")} today has passed, so I took tomorrow. `;
+      } else if (spoken && "now" in spoken) {
+        // "stat", "ASAP", "now": Emergency, with a short window to choose. Never "already
+        // passed": the model's "now" is not a needed-by time.
+        delete draft.neededBy;
+        draft.urgency = "emergency";
+        neededByText = undefined;
+        asap = true;
+      } else if (phrase && !spoken) neededByText = phrase;
+      // "change the time to 9": a time alone keeps the request's day. The model may have
+      // put the new time on today; code moves it back to the day the request had.
+      let anchor: string | undefined;
+      const bare = phrase && /^today\s/i.test(phrase) ? ambiguousHour(phrase) : undefined;
+      if (bare) {
+        anchor = now().toISOString();
+        draft.neededBy = atLocalTime(
+          now(),
+          (bare.hour % 12) + 12,
+          bare.minute,
+          timeZone,
+        ).toISOString();
+      }
+      if (
+        !bare &&
+        !(spoken && "at" in spoken) &&
+        prior &&
+        typeof args.neededByText === "string" &&
+        args.neededByText.trim() &&
+        !namesDay(args.neededByText)
+      ) {
+        anchor = prior;
+        if (draft.neededBy && draft.neededBy !== prior) {
+          const t = clockOf(draft.neededBy);
+          draft.neededBy = atLocalTime(new Date(prior), t.hour, t.minute, timeZone).toISOString();
+        }
+      }
+
+      if (
+        !locked &&
+        draft.units !== undefined &&
+        draft.units > MAX_UNITS &&
+        !normalizeBloodGroup(args.group).ok
+      )
+        return settle(draft, [], undefined, args.component);
+      if (!second && /\bab\b(?!\s*(?:[+−-]|positive|negative|pos\b|neg\b|plus|minus))/i.test(said))
+        args = { ...args, group: "AB" };
+      // A rare group in the message ("Bombay group patient") is refused even when the
+      // model sends no group: blood-rules never maps it to a standard group.
+      const rare = /\b(?:para-?)?bombay\b|\bOh (?:group|phenotype|blood)\b|\bhh phenotype\b/i.exec(
+        said,
+      );
+      if (rare && (args.group === undefined || args.group === ""))
+        args = { ...args, group: rare[0] };
+      if (args.group !== undefined && args.group !== "") {
+        const group = normalizeBloodGroup(args.group);
+        if (!group.ok && group.code === "rare") {
+          // Out of scope: refused outright, with nothing kept to ask about.
+          store.setState({ pending: null, question: null, neededByText: undefined });
+          shown = {};
+          const message = `${group.reason} ${group.question} Nothing was saved.`;
+          return { ok: false, saved: false, reason: message, message };
+        }
+        if (!group.ok) {
+          // "AB" with no Rh sign: the two groups it can be, as answers.
+          const abo =
+            group.code === "missing_rh"
+              ? /^\s*(?:(?:blood )?(?:group|type)\s*:?\s*)?(ab|a|b|o)\b/i
+                  .exec(String(args.group))?.[1]
+                  ?.toUpperCase()
+              : undefined;
+          const rh: Choice[] = abo
+            ? (["+", "-"] as const).map((sign) => {
+                const g = `${abo}${sign}` as BloodGroup;
+                return {
+                  id: sign === "+" ? "rh_positive" : "rh_negative",
+                  label: formatGroup(g),
+                  patch: { recipient: g },
+                };
+              })
+            : [];
+          const question: Question = {
+            id: "missing_group",
+            key: "missing_group",
+            question: `${group.reason} ${group.question}`,
+            choices: [...rh, { id: "type_group", label: "Type the group", type: group.question }],
+          };
+          store.setState({ pending: draft, question, neededByText });
+          return {
+            ok: false,
+            saved: false,
+            reason: question.question,
+            message: question.question,
+            ask: askOf(question),
+            sofar: sofar(draft),
+          };
+        }
+        draft.recipient = group.group;
+      }
+      if (
+        locked &&
+        state.question?.id === "locked" &&
+        Array.isArray(args.confirm) &&
+        args.confirm.includes("locked")
+      ) {
+        return this.choose("new_with_changes");
+      }
+      if (locked && saved) {
+        // Signed off: nothing changes. Offer a new request that carries the changes.
+        const changed = changes(fromSaved(saved), draft);
+        const reason = `The request is signed off and locked, so it can't be changed${changed ? ` (asked: ${changed.replace(/^Changed: |\. $/g, "")})` : ""}.`;
+        if (!changed) return { ok: false, saved: false, reason, message: reason };
+        // A new request is offered only with values one request can have.
+        if (draft.units !== undefined && (draft.units < 1 || draft.units > MAX_UNITS)) {
+          const message = `${reason} ${draft.units} units is more than one request can hold (1 to ${MAX_UNITS}), so no new request was started.`;
+          return { ok: false, saved: false, reason: message, message };
+        }
+        const differentGroup = draft.recipient !== saved.recipient;
+        const question: Question = {
+          id: "locked",
+          key: "locked",
+          question: `${reason} ${differentGroup ? "New patient?" : "Start a new request with these changes?"}`,
+          choices: [
+            {
+              id: "new_with_changes",
+              label: "Start a new request with these changes",
+              patch: Object.fromEntries(
+                Object.entries(draft).filter(([, v]) => v !== undefined),
+              ) as ChoicePatch,
+            },
+            { id: "keep_signed", label: "Keep the signed-off request" },
+          ],
+        };
+        store.setState({ pending: null, question, neededByText });
+        return {
+          ok: false,
+          saved: false,
+          reason,
+          message: question.question,
+          ask: askOf(question),
+        };
+      }
+      // A typed "yes" to the open question: the assistant passes its id back.
+      const accepted = [...state.accepted];
+      if (
+        Array.isArray(args.confirm) &&
+        state.question &&
+        args.confirm.includes(state.question.id)
+      ) {
+        accepted.push(state.question.key);
+      }
+      const out = settle(draft, accepted, neededByText, args.component, anchor, asap);
+      return rolled ? { ...out, message: rolled + out.message } : out;
+    },
+
+    /** The coordinator clicked a choice: apply it in code, then ask or save. */
+    choose(
+      choiceId: string,
+    ): DraftOutcome | { ok: false; saved: false; typed: true; reason: string; message: string } {
+      const state = store.getState();
+      const choice: Choice | undefined = state.question?.choices.find((c) => c.id === choiceId);
+      if (!state.question || !choice) {
+        const reason = "That question has already been answered.";
+        return { ok: false, saved: false, reason, message: reason };
+      }
+      if (state.question.id === "cancel_request") {
+        store.setState({ question: null, pending: null });
+        if (choice.id !== "confirm_cancel") {
+          const message = "Kept the signed-off request. Nothing changed.";
+          return { ok: false, saved: false, reason: message, message };
+        }
+        const cancelled = desk.cancelRequest();
+        if (!cancelled.ok)
+          return { ok: false, saved: false, reason: cancelled.reason, message: cancelled.reason };
+        shown = {};
+        store.setState({ accepted: [], neededByText: undefined });
+        previous = null;
+        const c = cancelled.request;
+        const message = `Cancelled the signed-off request (${formatGroup(c.recipient)}, ${unitsText(c.units)}). Nothing more will be sent to Northgate. Tell me the new request when you're ready.`;
+        return { ok: false, saved: false, reason: message, message };
+      }
+      if (state.question.id === "locked") {
+        if (choice.id !== "new_with_changes" || !choice.patch) {
+          store.setState({ question: null, pending: null });
+          const message = "Kept the signed-off request as it is. Nothing changed.";
+          return { ok: false, saved: false, reason: message, message };
+        }
+        // A new request, with the old one's values and the asked changes.
+        // The coordinator asked for the change, so a new group is not asked about again.
+        const carry = { ...choice.patch };
+        const from = desk.store.getState().request?.recipient;
+        desk.newRequest();
+        shown = {};
+        return settle(
+          carry,
+          [`group_changed:${from}:${carry.recipient}`],
+          state.neededByText,
+          undefined,
+        );
+      }
+      if (choice.type) {
+        // Nothing to apply: the coordinator types the value next.
+        return { ok: false, saved: false, typed: true, reason: choice.type, message: choice.type };
+      }
+      const base: RequestDraft = state.pending ?? {};
+      const next = applyChoice(base, state.accepted, choice);
+      // A clicked answer for a request not saved yet is not a change to report.
+      if (desk.store.getState().status !== "draft") shown = { ...next.draft };
+      return settle(
+        next.draft,
+        next.accepted,
+        choice.patch?.neededBy ? undefined : state.neededByText,
+        undefined,
+      );
+    },
+
+    /**
+     * Wait, cancel or start over, decided in code. The reply says what was and wasn't
+     * done. Nothing here contacts anyone or signs anything.
+     */
+    stop(
+      mode: unknown,
+    ):
+      | { ok: true; mode: string; message: string; ask?: Ask }
+      | { ok: false; reason: string; message: string } {
+      const d = desk.store.getState();
+      const { pending, question } = store.getState();
+      const r = d.request;
+      const what = r ? `${formatGroup(r.recipient)}, ${unitsText(r.units)}` : "";
+      const sent = d.offers.length
+        ? "Northgate was already asked."
+        : "Nothing was sent to Northgate.";
+      const kept =
+        d.status === "signed_off"
+          ? `The signed-off request (${what}) stays as it is.`
+          : d.status === "draft"
+            ? `Draft version ${d.revision} (${what}) stays saved, not signed off.`
+            : "Nothing was saved.";
+      if (mode === "wait") {
+        const message = `Paused. ${kept} ${sent} Say when to go on.`;
+        return { ok: true, mode, message };
+      }
+      if (mode === "undo") {
+        // Undo reverts the last saved change; it never cancels the request.
+        if (pending || question) {
+          store.setState({ pending: null, question: null, neededByText: undefined });
+          shown = {};
+          const message = `Dropped the change that wasn't saved. ${kept}`;
+          return { ok: true, mode, message };
+        }
+        if (d.status === "signed_off") {
+          const message = `The request is signed off, so its changes can't be undone. ${kept} Say "cancel the request" to cancel it.`;
+          return { ok: true, mode, message };
+        }
+        if (d.status === "empty" || !r)
+          return { ok: true, mode, message: "There's nothing to undo." };
+        const back = history.at(-1);
+        if (!back) {
+          const message = `Nothing to undo: draft version ${d.revision} (${what}) is this request's first version. Say "cancel the request" to cancel it.`;
+          return { ok: true, mode, message };
+        }
+        const restored = desk.draftRequest({
+          group: back.recipient,
+          units: back.units,
+          neededBy: back.neededBy,
+          urgency: back.urgency,
+        });
+        if (!restored.ok) return { ok: false, reason: restored.reason, message: restored.reason };
+        history.pop();
+        shown = { ...back };
+        const undone = changes(fromSaved(r), back)
+          .replace(/^Changed: /, "")
+          .replace(/\. $/, "");
+        const b = restored.request;
+        const message = `Undid the last change (${undone}). Draft saved (version ${restored.revision}): ${formatGroup(b.recipient)}, ${unitsText(b.units)} red cells, ${URGENCY_LABEL[b.urgency]}, needed by ${when(b.neededBy)}.`;
+        return { ok: true, mode, message };
+      }
+      if (mode === "cancel") {
+        // An open question or unsaved changes are cancelled first; the request stays.
+        if ((pending || question) && d.status !== "empty") {
+          store.setState({ pending: null, question: null, neededByText: undefined });
+          shown = {};
+          const message = `Stopped. The unsaved changes were dropped. ${kept} Say "cancel the request" to cancel the request itself.`;
+          return { ok: true, mode, message };
+        }
+        if (d.status === "empty") {
+          store.setState({ pending: null, question: null, neededByText: undefined });
+          shown = {};
+          const message = pending
+            ? "Stopped. Nothing was saved. Nothing was sent to Northgate."
+            : "There's no request to cancel.";
+          return { ok: true, mode, message };
+        }
+        if (d.status === "draft") {
+          const draftNo = d.revision;
+          const cancelled = desk.cancelRequest();
+          if (!cancelled.ok)
+            return { ok: false, reason: cancelled.reason, message: cancelled.reason };
+          store.setState({
+            pending: null,
+            question: null,
+            accepted: [],
+            neededByText: undefined,
+          });
+          shown = {};
+          previous = null;
+          const message = `Cancelled draft version ${draftNo} (${what}). It was never signed off, and nothing was sent to Northgate.`;
+          return { ok: true, mode, message };
+        }
+        // Signed off: a doctor approved it, so cancelling is confirmed first.
+        const ask: Question = {
+          id: "cancel_request",
+          key: "cancel_request",
+          question: `Cancel the signed-off request (${what}, needed by ${when(r!.neededBy)})? ${d.offers.length ? "Northgate was already asked; nothing more will be sent." : "Nothing has been sent to Northgate."}`,
+          choices: [
+            { id: "confirm_cancel", label: "Cancel the request" },
+            { id: "keep_request", label: "Keep it" },
+          ],
+        };
+        store.setState({ pending: null, question: ask, neededByText: undefined });
+        return { ok: true, mode, message: ask.question, ask: askOf(ask) };
+      }
+      if (mode === "start_over") {
+        const cleared =
+          d.status === "signed_off"
+            ? `Closed the signed-off request (${what}).`
+            : d.status === "draft"
+              ? `Cleared draft version ${d.revision} (${what}); it was not signed off.`
+              : pending
+                ? "Cleared what was typed so far; nothing had been saved."
+                : "";
+        if (d.status !== "empty") desk.newRequest();
+        // They said this is a new request, so its group is not asked about again.
+        store.setState({
+          pending: null,
+          question: null,
+          accepted: [],
+          neededByText: undefined,
+        });
+        shown = {};
+        // Nothing on the desk: just invite the request, with an example.
+        const message =
+          d.status === "empty" && !pending
+            ? `Ready for a new request. Tell me the blood group, units, needed-by time and urgency, for example: 2 units O neg ${exampleTime()}, urgent.`
+            : `Started over. ${cleared} ${sent} Tell me the new request.`;
+        return { ok: true, mode, message };
+      }
+      const reason = "Say wait, cancel or start over.";
+      return { ok: false, reason, message: reason };
+    },
+
+    /** The coordinator's message for this turn; empty between turns. */
+    heard(text: string) {
+      said = text;
+    },
+
+    /**
+     * New request or New chat: forget everything not saved on the desk, so no value from
+     * an earlier or abandoned request is used again. New chat also forgets the previous
+     * request.
+     */
+    clear(options: { chat?: boolean } = {}) {
+      shown = {};
+      said = "";
+      history = [];
+      if (options.chat) previous = null;
+      store.setState({
+        pending: null,
+        question: null,
+        accepted: [],
+        neededByText: undefined,
+        ...(options.chat ? { chatReset: (store.getState().chatReset ?? 0) + 1 } : {}),
+        queued: undefined,
+      });
+    },
+
+    /**
+     * Start the request that waited from a two-request message: the current one is closed
+     * on the desk, and the waiting one is returned, to send as the coordinator's message.
+     */
+    startQueued(): string | undefined {
+      const text = store.getState().queued;
+      if (!text) return;
+      if (desk.store.getState().status !== "empty") desk.newRequest();
+      this.clear();
+      store.setState({ queued: undefined });
+      return text;
+    },
+
+    /** Forget everything, including the previous group: the guided demo starts clean. */
+    reset() {
+      previous = null;
+      store.setState({
+        pending: null,
+        question: null,
+        accepted: [],
+        neededByText: undefined,
+      });
+    },
+
+    /** What the assistant reads with the desk state. */
+    view() {
+      const { pending, question } = store.getState();
+      return {
+        ...(question ? { question: askOf(question) } : {}),
+        ...(pending ? { sofar: sofar(pending) } : {}),
+      };
+    },
+
+    sofar,
+
+    /** The one line before a sign-off dialog, written by code from the saved request. */
+    readBack(r: { recipient: BloodGroup; units: number; urgency: Urgency; neededBy: string }) {
+      return `Signing off: ${formatGroup(r.recipient)}, ${r.units} ${r.units === 1 ? "unit" : "units"} red cells, ${URGENCY_LABEL[r.urgency]}, needed by ${when(r.neededBy)}. Patient details stay on this page.`;
+    },
+
+    /**
+     * The desk in words, written by code, for follow-up questions: status, how long until
+     * it's needed, the previous request, and the ranking with its real reasons.
+     */
+    brief() {
+      const d = desk.store.getState();
+      const r = d.request;
+      const line = (x: NonNullable<typeof r>) =>
+        `${formatGroup(x.recipient)}, ${unitsText(x.units)} red cells, ${URGENCY_LABEL[x.urgency]}, needed by ${when(x.neededBy)}`;
+      const { pending } = store.getState();
+      let summary: string;
+      if (!r) summary = "No request yet." + (pending ? ` ${sofar(pending)}.` : "");
+      else if (d.status === "draft")
+        summary = `Draft version ${d.revision}: ${line(r)}. Not signed off yet.`;
+      else summary = `Signed off: ${line(r)}.`;
+      let ranking: unknown;
+      if (d.status === "signed_off" && r) {
+        if (!d.offers.length) summary += " Northgate has not been asked yet.";
+        else {
+          const ranked = desk.rankOffers();
+          if (ranked.ok) {
+            const top = ranked.ranked[0];
+            summary += top
+              ? ` ${d.offers.length} ${d.offers.length === 1 ? "offer" : "offers"} recorded; ranked first: ${top.offer.bankName} (${formatGroup(top.offer.group)}, ${unitsText(top.offer.unitsAvailable)}).`
+              : " No offer met the request.";
+            ranking = {
+              ranked: ranked.ranked.map((x) => ({
+                place: x.rank,
+                bank: x.offer.bankName,
+                group: formatGroup(x.offer.group),
+                units: x.offer.unitsAvailable,
+                reasons: x.reasons,
+                ...(x.aboveNext ? { aboveNext: x.aboveNext.text } : {}),
+              })),
+              excluded: ranked.excluded.map((x) => ({
+                bank: x.offer.bankName,
+                group: formatGroup(x.offer.group),
+                reason: x.reason,
+              })),
+            };
+          }
+        }
+      }
+      const answers = answersFor(d, r ? line(r) : "");
+      return {
+        summary,
+        ...(r ? { neededIn: formatFromNow(new Date(r.neededBy), now()) } : {}),
+        ...(previous && /\bsame\b/i.test(said)
+          ? {
+              previous: {
+                text: line(previous),
+                group: previous.recipient,
+                units: previous.units,
+                urgency: previous.urgency,
+              },
+            }
+          : {}),
+        ...(ranking ? { ranking } : {}),
+        answers,
+      };
+    },
+
+    /**
+     * 1 to 3 next steps for the chips, from the desk's state: never one the desk would
+     * refuse now. A chip sends its text as an ordinary message.
+     */
+    nextSteps(): string[] {
+      const d = desk.store.getState();
+      const { question, pending } = store.getState();
+      if (question) return [];
+      if (pending) return ["Start over"];
+      if (d.status === "empty")
+        return previous
+          ? ["Same as before", `Who can donate to ${formatGroup(previous.recipient)}?`]
+          : ["Who can donate to O−?", "What can you help with?"];
+      if (d.status === "draft") return ["Sign off", "Change something"];
+      if (!d.offers.length)
+        return [
+          "Ask Northgate for compatible units",
+          "What does Northgate have?",
+          "What's the status?",
+        ];
+      return ["Why this bank?", "What does Northgate have?", "Start a new request"];
+    },
+
+    /** A time in the chat's one format: "Sun 20 Dec, 21:04 (in 47 h)". */
+    when,
+  };
+}
+
+export type Conversation = ReturnType<typeof createConversation>;
+
+/** The page's one conversation, beside the page's one desk. */
+export const conversation = createConversation();

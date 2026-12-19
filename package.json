@@ -1,0 +1,46 @@
+{
+  "name": "blood-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:desk": "pnpm --filter @bb/blood-bridge dev",
+    "dev:bank": "pnpm --filter @bb/blood-bank dev",
+    "lint": "eslint --no-error-on-unmatched-pattern apps packages scripts test \"*.{js,ts}\"",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "format": "prettier --no-error-on-unmatched-pattern --write apps packages scripts sites \"*.{json,js,ts,yaml}\"",
+    "format:check": "prettier --no-error-on-unmatched-pattern --check apps packages scripts sites \"*.{json,js,ts,yaml}\"",
+    "agent:build": "node scripts/agent-build.mjs --env local",
+    "agent:build:prod": "node scripts/agent-build.mjs --env prod",
+    "agent:check": "node scripts/agent-check.mjs",
+    "serve:local": "node scripts/serve-local.mjs",
+    "build:local": "pnpm agent:build && pnpm --filter @bb/blood-bridge build && pnpm --filter @bb/blood-bank build:northgate",
+    "build:prod": "pnpm build:pages:bridge && pnpm build:pages:northgate",
+    "build:pages:bridge": "node scripts/build-pages.mjs blood-bridge",
+    "build:pages:northgate": "node scripts/build-pages.mjs northgate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^4.0.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

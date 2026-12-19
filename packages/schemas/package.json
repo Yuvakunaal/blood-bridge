@@ -1,0 +1,17 @@
+{
+  "name": "@bb/schemas",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zod schemas shared by the apps: requests, offers, stock rows and site config.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bb/blood-rules": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

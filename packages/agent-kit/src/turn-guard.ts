@@ -1,0 +1,406 @@
+import { formatWhen } from "@bb/blood-rules";
+import { TurnPlan, type ModelInput } from "./continuation.js";
+import { CANCELLED, retryModel, type Countdown, type Composition } from "./provider.js";
+import { chatActivity, continuePlan, postNote } from "./chat.js";
+import { Outcomes, type Receipt } from "./outcomes.js";
+export const MODEL_TIMEOUT_MS = 45_000;
+import type { RuntimeEngine } from "./runtime-types.js";
+
+import { DENIED, NETWORK, OVERLOADED, RATE_LIMITED, TIMEOUT } from "./provider-messages.js";
+/** A rate limit: the usual reason a provider refuses, said plainly. */
+export const BUSY = RATE_LIMITED;
+const RETRY = "The assistant could not complete the request. Please try again.";
+
+export function failureMessage(error: unknown) {
+  const { status, code, message } = (error ?? {}) as {
+    status?: number;
+    code?: string;
+    message?: string;
+  };
+  if (status === 429) return RATE_LIMITED;
+  if (status === 503) return OVERLOADED;
+  if (status === 401 || status === 403) return DENIED;
+  if (
+    code === "LLM_NETWORK_ERROR" ||
+    /cors|network|failed to fetch|load failed/i.test(message ?? "")
+  )
+    return NETWORK;
+  if (
+    (error instanceof Error && error.name === "TimeoutError") ||
+    /timed out|timeout|did not finish within/i.test(message ?? "")
+  )
+    return TIMEOUT;
+  // Nested partner calls can wrap a previously sanitised failure.
+  for (const safe of [RATE_LIMITED, OVERLOADED, CANCELLED, DENIED]) {
+    if (message === safe || message?.endsWith(": " + safe)) return safe;
+  }
+  return RETRY;
+}
+// Only format the final visible answer. Tool arguments and partner data retain offsets.
+/** Tool names as plain words: replies never name tools. */
+const TOOL_WORDS: Record<string, string> = {
+  draft_request: "the draft",
+  stop_request: "the desk",
+  get_desk_state: "the desk",
+  compatible_groups: "the compatibility rules",
+  record_offer: "the offers",
+  rank_offers: "the ranking",
+  sign_off_request: "the sign-off",
+  get_stock: "the stock list",
+  request_signoff: "the sign-off",
+  northgate_blood_centre: "Northgate",
+};
+
+/** No tool names, call ids or "As an AI" in what the visitor reads. */
+export function scrubReply(text: string) {
+  return text
+    .replace(/^\s*As an AI(?: language model| assistant)?\b[^.!?\n]*[.!?]\s*/i, "")
+    .replace(
+      /`?\b(?:website_)?(draft_request|stop_request|get_desk_state|compatible_groups|record_offer|rank_offers|sign_off_request|get_stock|request_signoff|northgate_blood_centre)\b`?/g,
+      (_, name: string) => TOOL_WORDS[name] ?? name,
+    )
+    .replace(
+      /\s*\(?\b(?:call_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi,
+      "",
+    );
+}
+
+/** Every instant in the chat's one format, "Sun 20 Dec, 21:04 (in 47 h)"; dates as "27 Dec". */
+export function localReply(text: string, now = new Date(), timeZone?: string) {
+  return scrubReply(text)
+    .replace(/ *— */g, ", ")
+    .replace(
+      /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}| UTC)?)?\b/g,
+      (value) => {
+        const dateOnly = value.length === 10;
+        const at = new Date(
+          dateOnly ? value + "T00:00:00" : value.replace(" UTC", "Z").replace(" ", "T"),
+        );
+        if (Number.isNaN(at.getTime())) return value;
+        const day = at.toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+        });
+        if (dateOnly) return day;
+        return formatWhen(at.toISOString(), now, timeZone);
+      },
+    );
+}
+type AsyncCall = (...args: unknown[]) => Promise<unknown>;
+interface Context {
+  isTop?: boolean;
+  maxSteps?: number;
+  composition?: Composition;
+  actions?: { execute: (...args: unknown[]) => Promise<Receipt[]> };
+
+  llm: { chat: (input: ModelInput) => Promise<unknown> };
+  resolveRemote: (...args: unknown[]) => Promise<{ invoke: AsyncCall }>;
+}
+
+async function bounded<T>(task: (signal: AbortSignal) => Promise<T>, ms = MODEL_TIMEOUT_MS) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error("Assistant call timed out"));
+          controller.abort();
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function withDeadline<T>(task: Promise<T>, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let abort: () => void = () => {};
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+      }),
+    ]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * The runtime has no way to stop a turn, so Cancel lives here: one controller per turn,
+ * joined into every model and partner call. Calls still waiting stop; nothing new runs.
+ */
+let turnCancel = new AbortController();
+let turnRunning = false;
+const TURN_CANCELLED = "The coordinator cancelled this turn.";
+
+/** Stop the running turn. Returns false when no turn runs. */
+export function cancelTurn() {
+  if (!turnRunning || turnCancel.signal.aborted) return false;
+  turnCancel.abort(new Error(TURN_CANCELLED));
+  return true;
+}
+
+export interface TurnGuardOptions {
+  /** Told each turn's message as the model gets it, then "" when the turn ends. */
+  onTurn?: (text: string) => void;
+  /** Takes patient details out of a message before the model, history or log see it. */
+  redact?: (text: string) => string;
+}
+
+/** Said when a message had patient details taken out before it was sent. */
+export const REDACTED_NOTE = "Patient details stay in the form, not the chat.";
+
+// Adapt the runtime's per-agent context, including nested partner agents. Never
+// time out a coordinator reading the consent card or a doctor reviewing a draft.
+export function installTurnGuard(
+  engine: RuntimeEngine & {
+    trace?: {
+      spans: Map<string, { kind: string }>;
+      update: (id: string, fields?: Record<string, unknown>) => void;
+      fail: (id: string, error: unknown) => void;
+    };
+    _makeCtx?: (...args: unknown[]) => Context;
+  },
+  countdown?: Countdown,
+  mount?: HTMLElement,
+  options: TurnGuardOptions = {},
+) {
+  // The runtime also renders and exports trace events. Strip the provider
+  // body before the first event, retaining the HTTP status for diagnostics.
+  const trace = engine.trace;
+  if (trace) {
+    const update = trace.update.bind(trace);
+    const fail = trace.fail.bind(trace);
+    trace.update = (id, fields = {}) => {
+      if (trace.spans.get(id)?.kind !== "model_call") return update(id, fields);
+      const { responseText: _responseText, ...safe } = fields;
+
+      update(id, safe);
+    };
+    trace.fail = (id, error) =>
+      fail(
+        id,
+        trace.spans.get(id)?.kind === "model_call" ? new Error(failureMessage(error)) : error,
+      );
+  }
+  let outcomes = new Outcomes();
+  let plan = new TurnPlan();
+  const make = engine._makeCtx?.bind(engine);
+  if (make)
+    engine._makeCtx = (...args) => {
+      const ctx = make(...args);
+      const current = outcomes;
+      const turn = plan;
+      // Bound agent loops independently of retries, which are transport attempts.
+      if (!engine.mockLLM) {
+        const limit = turn.combined && ctx.isTop ? 12 : 8;
+        ctx.maxSteps = Math.min(ctx.maxSteps || limit, limit);
+      }
+      const actions = ctx.actions;
+      if (actions) {
+        // Each context delegates to the original registry. Observe completed
+        // receipts without changing the confirmation path or retaining arguments.
+        ctx.actions = Object.assign(Object.create(actions), {
+          execute: async (...args: unknown[]) => {
+            const receipts = await actions.execute(...args);
+            current.record(receipts ?? []);
+            turn.observe(receipts ?? []);
+            return receipts;
+          },
+        });
+      }
+      const client = ctx.llm;
+      const remote = ctx.resolveRemote;
+      let failed: Error | undefined;
+      const fail = (error: unknown): never => {
+        failed = new Error(failureMessage(error));
+
+        throw failed;
+      };
+      // A partner error would otherwise become tool text sent back to the model.
+      ctx.resolveRemote = async (...params) => {
+        try {
+          const session = await bounded(() => remote(...params));
+          return {
+            invoke: async (...input) => {
+              try {
+                // The shared turn clock pauses for backoff. Avoid a second
+                // fixed wall-clock limit that could expire during a countdown.
+                const cancel = turnCancel.signal;
+                const deadline = ctx.composition?.clock.signal;
+                if (!deadline)
+                  return await bounded(() => withDeadline(session.invoke(...input), cancel), 90000);
+                return await withDeadline(
+                  session.invoke(...input),
+                  AbortSignal.any([deadline, cancel]),
+                );
+              } catch (error) {
+                return fail(error);
+              }
+            },
+          };
+        } catch (error) {
+          return fail(error);
+        }
+      };
+      ctx.llm = {
+        chat: async (input) => {
+          if (failed) throw failed;
+          const cancel = turnCancel.signal;
+          cancel.throwIfAborted();
+          const outer = input.signal ? AbortSignal.any([input.signal, cancel]) : cancel;
+          try {
+            const summary = () =>
+              current.describe("I skipped a repeated action. Check the page before trying again.");
+            if (!engine.mockLLM) {
+              const local = turn.next(input, ctx.isTop === false);
+              if (local) return turn.protect(local, summary);
+            }
+            const response = await retryModel(
+              (track) =>
+                bounded((signal) => {
+                  const combined = AbortSignal.any([outer, signal]);
+                  track(combined);
+                  turn.attempts++;
+                  return client.chat({
+                    ...(engine.mockLLM ? input : turn.scope(input)),
+                    signal: combined,
+                  });
+                }),
+              outer,
+              countdown,
+              ctx.composition,
+            );
+            return engine.mockLLM ? response : turn.protect(response, summary);
+          } catch (error) {
+            if (cancel.aborted) throw cancel.reason;
+            if (input.signal?.aborted) throw error;
+            return fail(error);
+          }
+        },
+      };
+      return ctx;
+    };
+  const log = (turn: TurnPlan, reason: string) => {
+    if ((import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV)
+      console.debug("[Blood Bridge] Model calls this turn", turn.attempts, reason);
+  };
+  // The runtime can remove an apparently nonempty reply after stripping protocol
+  // envelopes. Check after it finishes rendering, scoped to this user message.
+  const bar = mount?.querySelector<HTMLElement>(".ns-inputbar");
+  const chat = mount?.querySelector<HTMLElement>("#ns-msgs");
+  if (bar && chat) {
+    new MutationObserver(() => {
+      if (bar.dataset.turnActive !== "false") return;
+      const user = chat.querySelectorAll(".ns-msg.user");
+      const last = user.item(user.length - 1);
+      if (!last) return;
+      for (let node = last.nextElementSibling; node; node = node.nextElementSibling)
+        if (node.matches(".ns-msg.bot") && node.textContent?.trim()) return;
+      const bubble = document.createElement("div");
+      bubble.className = "ns-msg bot";
+      bubble.textContent = outcomes.missingReply();
+      chat.append(bubble);
+      chat.scrollTop = chat.scrollHeight;
+      log(plan, "fallback: no rendered assistant text");
+    }).observe(bar, { attributes: true, attributeFilter: ["data-turn-active"] });
+  }
+  const run = engine.runTurn.bind(engine);
+  engine.runTurn = async (...args) => {
+    // Patient details never reach the model, its history or the Activity log: the
+    // runtime records the message it is given, so it is given the redacted one.
+    if (typeof args[0] === "string" && options.redact) {
+      const redact = options.redact;
+      if (engine.history)
+        engine.history = engine.history.map((m) =>
+          m.role === "user" ? { ...m, content: redact(m.content) } : m,
+        );
+      const redacted = redact(args[0]);
+      if (redacted !== args[0]) {
+        args[0] = redacted;
+        const shown = mount?.querySelectorAll(".ns-msg.user");
+        const bubble = shown?.item(shown.length - 1);
+        if (bubble) bubble.textContent = redacted;
+        chatActivity.setState({ redacted: true });
+        postNote(REDACTED_NOTE);
+      }
+    }
+    chatActivity.setState({ active: true });
+    turnCancel = new AbortController();
+    turnRunning = true;
+    const cancel = turnCancel.signal;
+    const current = (outcomes = new Outcomes());
+    const turn = (plan = new TurnPlan(typeof args[0] === "string" ? args[0] : ""));
+    options.onTurn?.(typeof args[0] === "string" ? args[0] : "");
+    // A message with several steps gets the plan first; each step stops at its card.
+    const steps = engine.mockLLM ? [] : turn.steps;
+    if (steps.length > 1)
+      postNote(`${steps.length} steps: ${steps.join(", ")}. I'll stop at each confirmation.`);
+    let reason = "completed";
+    try {
+      const result = (await run(...args)) as { text?: string } | undefined;
+      if (cancel.aborted) {
+        reason = "cancelled";
+        return { text: current.cancelled() };
+      }
+      const failure = !engine.mockLLM && turn.draftFailure(result?.text);
+      if (failure) {
+        reason = "fallback: draft not confirmed";
+        const question = result?.text?.trim().match(/(?:^|[.!]\s+)([^.!?]+\?)$/)?.[1];
+        return { text: question ? failure + " " + localReply(question) : failure };
+      }
+      if (result?.text?.replace(/```cruse-ui[\s\S]*/gi, "").trim()) {
+        // The runtime can end a turn with a provider failure as its text: say what it
+        // means for the step that was running.
+        const plain = result.text.trim();
+        if ([RATE_LIMITED, OVERLOADED, DENIED, NETWORK].includes(plain))
+          return { ...result, text: turn.explainFailure(plain) };
+        return { ...result, text: localReply(result.text) };
+      }
+      reason = result?.text?.trim() ? "fallback: widget-only reply" : "fallback: empty reply";
+      return { text: current.missingReply() };
+    } catch (error) {
+      if (cancel.aborted) {
+        reason = "cancelled";
+        return { text: current.cancelled() };
+      }
+      reason = "fallback: turn failed";
+      const failure = !engine.mockLLM && turn.draftFailure();
+      return {
+        text: [failure, current.describe(turn.explainFailure(failureMessage(error)))]
+          .filter(Boolean)
+          .join(" "),
+      };
+    } finally {
+      // Nothing to cancel once the turn has ended; later calls start unaborted.
+      turnRunning = false;
+      options.onTurn?.("");
+      turnCancel = new AbortController();
+      // A multi-step message a question stopped goes on once its draft is saved.
+      const follow = engine.mockLLM || cancel.aborted ? undefined : turn.followUp();
+      const queued = chatActivity.getState().followUp;
+      chatActivity.setState({
+        active: false,
+        followUp: follow ?? (queued && !cancel.aborted && turn.stillDrafting ? queued : null),
+      });
+      if (
+        !follow &&
+        queued &&
+        !turn.steps.includes("sign-off") &&
+        turn.savedDraft &&
+        !cancel.aborted
+      ) {
+        chatActivity.setState({ followUp: queued });
+        continuePlan();
+      }
+      log(turn, reason);
+    }
+  };
+}

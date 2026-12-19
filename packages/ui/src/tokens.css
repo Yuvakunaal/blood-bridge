@@ -1,0 +1,218 @@
+/*
+ * Blood Bridge design tokens (docs/design.md).
+ *
+ * Calm, neutral and dense. Colour is used only for meaning: urgent, available, low,
+ * none and info (in progress). The default Tailwind palette is removed, so a screen can
+ * only use these names. No gradients, glow, blur or decorative shadows.
+ * `static` keeps every variable on :root, so plain CSS such as runtime-skin.css can use it.
+ */
+@theme static {
+  --color-*: initial;
+
+  /* Neutrals */
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-canvas: #f5f5f4; /* page background */
+  --color-surface: #ffffff; /* panels, tables, dialogs */
+  --color-subtle: #fafaf9; /* table header, row hover */
+  --color-hover: #efefed; /* a control under the pointer */
+  --color-line: #e4e4e2; /* borders, dividers */
+  --color-line-strong: #c9c9c6; /* inputs, emphasised borders */
+  --color-fg: #1c1c1a; /* body text */
+  --color-muted: #57574f; /* secondary text, 7:1 on white */
+  --color-faint: #73736b; /* hints, 4.7:1 on white */
+
+  /* Actions: one dark primary, white text at 14:1 */
+  --color-primary: #24292f;
+  --color-primary-hover: #3a4048;
+  --color-on-primary: #ffffff; /* text and icons on --color-primary */
+  --color-overlay: rgb(0 0 0 / 0.4); /* behind a dialog */
+  --color-focus: #1d4ed8;
+
+  /* Meaning colours. Each fg passes 4.5:1 on its bg and on white. */
+  --color-urgent: #b42318;
+  --color-urgent-bg: #fef3f2;
+  --color-urgent-line: #fecdca;
+  --color-available: #067647;
+  --color-available-bg: #ecfdf3;
+  --color-available-line: #abefc6;
+  --color-low: #b54708;
+  --color-low-bg: #fffaeb;
+  --color-low-line: #fedf89;
+  --color-none: #52525b;
+  --color-none-bg: #f4f4f5;
+  --color-none-line: #e4e4e7;
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff4ff;
+  --color-info-line: #c7d7fe;
+
+  /* Type: Geist for text, Geist Mono for numbers, groups, units, IDs and times. */
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* A modest, dense scale: body 14px, headings at most 16px. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Only dialogs float above the page. */
+  --shadow-dialog: 0 8px 24px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.08);
+
+  /* Short, one-shot transitions only: a dialog opening or closing, a row that changed. */
+  --animate-dialog-in: bb-dialog-in 140ms ease-out;
+  --animate-dialog-out: bb-dialog-out 100ms ease-in;
+  --animate-overlay-in: bb-fade-in 140ms ease-out;
+  --animate-overlay-out: bb-fade-out 100ms ease-in;
+  --animate-row-changed: bb-row-changed 1600ms ease-out 1;
+}
+
+:root {
+  color-scheme: light;
+}
+
+/*
+ * Dark theme: the same names, so every screen and the assistant follow without their own
+ * rules. Warm neutral greys like the light theme, surfaces a step lighter than the canvas
+ * instead of shadows, and the primary turns light with dark text. Every text colour is at
+ * least 4.5:1 on canvas, surface and subtle, and each meaning colour on its own bg.
+ * The page sets data-theme before first paint (index.html) from the visitor's choice.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #111110;
+  --color-surface: #1a1a18;
+  --color-subtle: #222220;
+  --color-hover: #2b2b28;
+  --color-line: #2f2f2c;
+  --color-line-strong: #4f4f4a;
+  --color-fg: #ededea; /* 14.9:1 on surface */
+  --color-muted: #aeaea6; /* 7.8:1 */
+  --color-faint: #8f8f87; /* 5.4:1 */
+
+  --color-primary: #ededea;
+  --color-primary-hover: #d6d6d2;
+  --color-on-primary: #161615; /* 15.4:1 */
+  --color-focus: #7ea6ff;
+  --color-overlay: rgb(0 0 0 / 0.6);
+
+  --color-urgent: #ff8f85;
+  --color-urgent-bg: #2c1715;
+  --color-urgent-line: #5e2a24;
+  --color-available: #5fd394;
+  --color-available-bg: #11261b;
+  --color-available-line: #1f5034;
+  --color-low: #f3a64e;
+  --color-low-bg: #2b1f0e;
+  --color-low-line: #5c4115;
+  --color-none: #a9a9b1;
+  --color-none-bg: #232326;
+  --color-none-line: #3a3a40;
+  --color-info: #93b4ff;
+  --color-info-bg: #151e37;
+  --color-info-line: #2a3f73;
+
+  --shadow-dialog: 0 12px 32px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+@keyframes bb-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes bb-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.98);
+  }
+}
+
+@keyframes bb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bb-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A brief tint on a row whose data just changed, then back to normal. */
+@keyframes bb-row-changed {
+  from {
+    background-color: var(--color-info-bg);
+  }
+}
+
+/* Numbers that line up: groups, unit counts, IDs, times. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  /* Date and time fields: the browser's picker button sits invisibly over the field's
+     Lucide Calendar or Clock icon (@bb/ui Input), so it still opens the picker. */
+  .bb-picker {
+    position: relative;
+  }
+  .bb-picker::-webkit-calendar-picker-indicator {
+    position: absolute;
+    right: 0.625rem;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* A visible focus ring on everything that takes keyboard focus. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

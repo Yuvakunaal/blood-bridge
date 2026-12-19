@@ -1,0 +1,177 @@
+import { it, expect, vi, afterEach } from "vitest";
+import { BUSY, localReply, failureMessage, installTurnGuard } from "../src/turn-guard.js";
+import type { RuntimeEngine } from "../src/runtime-types.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+it("replaces failed and empty replies", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const engine = {
+    runTurn: vi
+      .fn()
+      .mockRejectedValueOnce(new Error("429 organisation details"))
+      .mockResolvedValue({ text: " " }),
+  } as unknown as RuntimeEngine;
+  installTurnGuard(engine);
+  for (let i = 0; i < 2; i++)
+    expect(await engine.runTurn()).toEqual({
+      text: expect.stringMatching(/could not complete|couldn.t finish/),
+    });
+});
+it("bounds hung model calls and stops after partner failure", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const chat = vi.fn((_input: unknown) => new Promise<never>(() => {}));
+  const engine = Object.assign({ runTurn: vi.fn() } as unknown as RuntimeEngine, {
+    _makeCtx: () => ({
+      llm: { chat },
+      resolveRemote: async () => ({
+        invoke: async () => {
+          throw new Error("partner failure");
+        },
+      }),
+    }),
+  });
+  installTurnGuard(engine);
+  const hung = expect(engine._makeCtx().llm.chat({})).rejects.toThrow("timed out");
+  await vi.advanceTimersByTimeAsync(45001);
+  await hung;
+  const ctx = engine._makeCtx();
+  await expect((await ctx.resolveRemote()).invoke()).rejects.toThrow("could not complete");
+  await expect(ctx.llm.chat({})).rejects.toThrow("could not complete");
+  expect(chat).toHaveBeenCalledTimes(1);
+});
+
+it("distinguishes network failures from rate limits without exposing details", () => {
+  expect(failureMessage({ status: 429 })).toBe(BUSY);
+  expect(failureMessage({ status: 429 })).toMatch(/^AI provider rate limit reached \(HTTP 429\)/);
+  expect(failureMessage({ status: 503 })).toMatch(/^AI provider overloaded \(HTTP 503\)/);
+  expect(failureMessage({ status: 401 })).toMatch(/^AI provider denied access/);
+  for (const status of [400, 500, 502]) expect(failureMessage({ status })).not.toBe(BUSY);
+  expect(failureMessage({ code: "LLM_NETWORK_ERROR" })).toContain("CORS");
+  expect(failureMessage(new TypeError("Failed to fetch"))).toContain("Network");
+});
+
+it("formats instants in browser time and keeps calendar dates intact", () => {
+  const now = new Date(2026, 11, 18, 22);
+  expect(localReply(now.toISOString() + " — expiry 2026-12-27", now)).toBe(
+    "Fri 18 Dec, 22:00 (now), expiry 27 Dec",
+  );
+  const later = new Date(now.getTime() + 47 * 3_600_000 + 4 * 60_000);
+  expect(localReply(`Needed by ${later.toISOString()}.`, now)).toBe(
+    "Needed by Sun 20 Dec, 21:04 (in 47 h).",
+  );
+});
+
+it("reports only confirmed work from the current turn after a timeout", async () => {
+  const { Outcomes } = await import("../src/outcomes.js");
+  const turn = new Outcomes();
+  turn.record([
+    { action: "desk#draft_request", status: "succeeded", result: { version: 3, ok: true } },
+    { action: "desk#sign_off_request", status: "cancelled" },
+    { action: "desk#record_offer", status: "succeeded", result: { ok: false } },
+  ]);
+  const reply = turn.describe(failureMessage(new DOMException("Deadline", "TimeoutError")));
+  expect(reply).toContain("draft request is filled in (version 3)");
+  expect(reply).toContain("finish my reply");
+  expect(reply).not.toMatch(/signed off|offer was recorded/);
+  expect(new Outcomes().describe("timeout")).toBe("timeout");
+});
+
+it.each(["draft_request", "sign_off_request"])(
+  "runs %s once when a follow-up hits 429 and regenerates the action",
+  async (action) => {
+    vi.useFakeTimers();
+    const reply = (id: string) => ({
+      toolCalls: [{ id, function: { name: "website_" + action, arguments: "{}" } }],
+    });
+    const chat = vi
+      .fn()
+      .mockResolvedValueOnce(reply("first"))
+      .mockRejectedValueOnce({ status: 429 })
+      .mockResolvedValueOnce(reply("new-id"));
+    const execute = vi.fn(async () => [
+      { action: "desk#" + action, status: "succeeded", result: { ok: true, version: 3 } },
+    ]);
+    const engine = { runTurn: vi.fn(), _makeCtx: () => ({ llm: { chat }, actions: { execute } }) };
+    installTurnGuard(engine as unknown as RuntimeEngine);
+    const ctx = engine._makeCtx();
+    async function step() {
+      const response = await ctx.llm.chat({ messages: [{ role: "user", content: "Continue" }] });
+      for (const call of response.toolCalls) {
+        expect(call.function.name).toBe("website_" + action);
+        await ctx.actions.execute();
+      }
+      return response;
+    }
+    await step();
+    const followup = step();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await followup).content).toContain("version 3");
+    expect(chat).toHaveBeenCalledTimes(3);
+    expect(execute).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("permits a corrected draft only after the desk explicitly refused the first attempt", async () => {
+  const { TurnPlan } = await import("../src/continuation.js");
+  const plan = new TurnPlan();
+  const proposal = {
+    toolCalls: [{ function: { name: "website_draft_request", arguments: "{}" } }],
+  };
+  expect(plan.protect(proposal, () => "blocked")).toEqual(proposal);
+  plan.observe([{ action: "desk#draft_request", status: "succeeded", result: { ok: false } }]);
+  expect(plan.protect(proposal, () => "blocked")).toEqual(proposal);
+  plan.observe([{ action: "desk#draft_request", status: "unknown" }]);
+  expect(plan.protect(proposal, () => "blocked")).toMatchObject({ content: "blocked" });
+});
+
+it("rejects a model's unsupported claim of saving a draft", async () => {
+  const engine = { runTurn: vi.fn().mockResolvedValue({ text: "Saved successfully." }) };
+  installTurnGuard(engine as unknown as RuntimeEngine);
+  expect(await engine.runTurn("need 2 units A neg by 11pm")).toEqual({
+    text: "I didn't save a draft. Please try again.",
+  });
+});
+
+it("never names tools or call ids, and never says it is an AI", async () => {
+  const { scrubReply } = await import("../src/turn-guard.js");
+  expect(
+    scrubReply(
+      "As an AI, I can't see the ward. I called `website_draft_request` (call_0f8fad5b-d9cb-469f-a165-70867728950e) and website_rank_offers.",
+    ),
+  ).toBe("I called the draft and the ranking.");
+  expect(scrubReply("Northgate was asked through northgate_blood_centre.")).toBe(
+    "Northgate was asked through Northgate.",
+  );
+  expect(scrubReply("O− red cells: 6 units.")).toBe("O− red cells: 6 units.");
+});
+
+it("Cancel stops a waiting model call and says nothing was changed", async () => {
+  const { cancelTurn } = await import("../src/turn-guard.js");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const chat = vi.fn(
+    (input: { signal?: AbortSignal }) =>
+      new Promise((_, reject) =>
+        input.signal?.addEventListener("abort", () => reject(input.signal!.reason)),
+      ),
+  );
+  const engine = Object.assign({ mockLLM: false } as unknown as RuntimeEngine, {
+    _makeCtx: () => ({ llm: { chat }, resolveRemote: async () => ({ invoke: async () => ({}) }) }),
+  });
+  engine.runTurn = async () => {
+    const ctx = (
+      engine as unknown as { _makeCtx: () => { llm: { chat: (i: object) => Promise<unknown> } } }
+    )._makeCtx();
+    await ctx.llm.chat({});
+    return { text: "never" };
+  };
+  installTurnGuard(engine);
+  const turn = engine.runTurn("what's the status?");
+  await new Promise((r) => setTimeout(r, 10));
+  expect(cancelTurn()).toBe(true);
+  await expect(turn).resolves.toEqual({ text: "Cancelled. Nothing was changed." });
+  expect(cancelTurn()).toBe(false); // nothing runs any more
+});

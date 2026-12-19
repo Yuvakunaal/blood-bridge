@@ -1,0 +1,5 @@
+agentic-web
+dist
+node_modules
+pnpm-lock.yaml
+docs

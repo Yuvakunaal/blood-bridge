@@ -1,0 +1,23 @@
+# Cloudflare Pages headers (agentify-website, bundle_and_hosting.md "Static hosting").
+# CORS only on the public agent files, never on business endpoints. bridge/ gets no
+# X-Frame-Options or frame-ancestors: other agent sites load it in a hidden frame.
+/agent-manifest.json
+  Access-Control-Allow-Origin: *
+/@@NETWORK@@.network.json
+  Access-Control-Allow-Origin: *
+/links.json
+  Access-Control-Allow-Origin: *
+/agent-mcp.json
+  Access-Control-Allow-Origin: *
+/.well-known/nsdeploy.json
+  Access-Control-Allow-Origin: *
+/.well-known/nsdeploy-agent.json
+  Access-Control-Allow-Origin: *
+/runtime/sandbox-worker.js
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
+/
+  Content-Security-Policy: @@PAGE_POLICY@@
+  Referrer-Policy: no-referrer
+/index.html
+  Content-Security-Policy: @@PAGE_POLICY@@
+  Referrer-Policy: no-referrer

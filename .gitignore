@@ -1,0 +1,31 @@
+node_modules
+dist
+coverage
+.DS_Store
+.env*
+# Generated agent files and copied runtime: rebuilt by `pnpm agent:build`.
+# Each app's public/ is fully generated; committed static files live in static/.
+apps/*/public/
+__pycache__/
+*.pyc
+
+# Project snapshots
+zip_versions/
+
+# Local copies of the docs as PDF (they carry personal metadata; the .md files are the source)
+docs/*.pdf
+
+# Local tool state, logs and scratch output
+.claude/
+CLAUDE.md
+.vscode/
+.idea/
+*.log
+*.tsbuildinfo
+test-results/
+playwright-report/
+.wrangler/
+.dev.vars
+*.local
+scratch/
+tmp/

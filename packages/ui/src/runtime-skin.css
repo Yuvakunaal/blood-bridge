@@ -1,0 +1,856 @@
+/*
+ * Skin for the agentic-web runtime's own chat UI (runtime/ui.js), mounted in #agent-app
+ * by @bb/agent-kit's AgentPanel.
+ *
+ * The runtime is copied unchanged and never edited, so everything here is CSS: its
+ * --ns-* variables, then overrides scoped under #agent-app that win over the runtime's
+ * own class rules. Built to docs/design.md with the site's tokens: one spacing scale
+ * (4, 8, 12, 16 px), one small text size, one control height, border and radius, and
+ * Lucide icons (same paths as lucide-react, 16 px, 1.75 stroke) in place of the
+ * runtime's text glyphs.
+ */
+
+#agent-app {
+  --ns-font: var(--font-sans);
+  --ns-bg: var(--color-surface);
+  --ns-fg: var(--color-fg);
+  /* --color-on-primary sits on --ns-primary and --ns-accent: 14:1 or more in both themes. */
+  /* Important: the runtime also sets the manifest's theme.primary (the light value) inline
+     on this element, and the dark theme needs its own. */
+  --ns-primary: var(--color-primary) !important;
+  --ns-accent: var(--color-primary);
+  --ns-border: var(--color-line);
+  --ns-panelbg: var(--color-surface);
+  /* Keep different from --ns-bg, or bot replies lose their bubble. */
+  --ns-msgbg: var(--color-canvas);
+  --ns-muted: var(--color-muted);
+  --ns-radius: var(--radius-md);
+  --ns-header-bg: var(--color-surface);
+  --ns-header-fg: var(--color-fg);
+  --ns-user-bg: var(--color-primary);
+  --ns-user-fg: var(--color-on-primary);
+
+  /* Lucide ChevronRight and ChevronDown as masks, drawn in currentColor-like tokens. */
+  --bb-icon-chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --bb-icon-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  /* Lucide Settings and ChevronDown as images, stroked in --color-muted (#57574f). */
+  --bb-img-settings: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357574f' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --bb-img-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357574f' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+
+:root[data-theme="dark"] #agent-app {
+  /* The same icons, stroked in the dark theme's --color-muted (#aeaea6). */
+  --bb-img-settings: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeaea6' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --bb-img-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeaea6' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Settings and chat stay in the panel. The drawer owns the agent and developer slots. */
+#agent-app.ns-composed-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+#agent-app.ns-composed-app [data-ns-slot="settings"] {
+  order: 1;
+}
+#agent-app.ns-composed-app [data-ns-slot="chat"] {
+  order: 2;
+  height: 30rem;
+}
+/* On laptop and desktop widths the chat takes the screen's height, so long replies such
+   as the stock table need less scrolling, while the input bar and New chat stay on screen
+   when the page is at the top: the transcript is about 510 px at 1440 x 900, up from
+   380 px. */
+@media (min-width: 1024px) {
+  /* One column (1024 to 1279 px): the assistant sits under the desk, so it can be tall. */
+  #agent-app.ns-composed-app [data-ns-slot="chat"] {
+    height: clamp(30rem, calc(100dvh - 10rem), 52rem);
+  }
+}
+@media (min-width: 1280px) {
+  /* Two columns: the assistant is beside the desk, from the top of the page. */
+  #agent-app.ns-composed-app [data-ns-slot="chat"] {
+    height: clamp(24rem, calc(100dvh - 15rem), 52rem);
+  }
+}
+#agent-app #assistant-activity {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  color: var(--color-fg);
+  background: var(--color-surface);
+}
+#agent-app #assistant-activity[open] {
+  display: flex;
+  flex-direction: column;
+}
+#assistant-activity::backdrop {
+  background: var(--color-overlay);
+}
+body:has(#assistant-activity[open]) {
+  overflow: hidden;
+}
+#agent-app [data-ns-slot="header"] {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-line);
+}
+
+#agent-app .ns-header {
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#agent-app .ns-title,
+#agent-app .ns-llmbadge,
+#agent-app .ns-breadcrumb {
+  display: none;
+}
+#agent-app .ns-devtoggle {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 0; /* hides the runtime's "⚙ Developer"; ::after gives the label */
+}
+#agent-app .ns-devtoggle::after {
+  content: "Show execution log";
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+#agent-app .ns-devtoggle.on::after {
+  content: "Hide execution log";
+}
+#agent-app .ns-devtoggle:hover {
+  background: var(--color-hover);
+  color: var(--color-fg);
+}
+#agent-app .ns-devtoggle.on {
+  background: transparent;
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+/* ---- Disclosure rows (AI model settings, Advanced settings, website actions): Lucide
+   chevrons in place of the browser's triangles. ---- */
+
+#agent-app summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+#agent-app summary:hover {
+  background-color: var(--color-hover);
+  color: var(--color-fg);
+}
+#agent-app summary:active {
+  background-color: var(--color-line);
+}
+#agent-app summary::-webkit-details-marker {
+  display: none;
+}
+#agent-app summary::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--color-muted);
+  mask: var(--bb-icon-chevron-right) center / 16px no-repeat;
+}
+#agent-app details[open] > summary::before {
+  mask-image: var(--bb-icon-chevron-down);
+}
+
+/* ---- AI model settings: a 44 px row, like a panel header, collapsed by default. ---- */
+
+#agent-app .ns-settings {
+  border-top: 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--text-base);
+}
+#agent-app .ns-settings > summary {
+  /* The hidden "⚙" text is still a flex item, so no gap: the chevron keeps its own margin. */
+  gap: 0;
+  height: 44px;
+  padding: 0 16px;
+  color: var(--color-fg);
+  font-size: 0; /* hides the runtime's "⚙ AI model settings"; ::after gives the label */
+}
+#agent-app .ns-settings > summary::before {
+  margin-right: 8px;
+}
+#agent-app .ns-settings > summary::after {
+  content: "AI model settings";
+  padding-left: 24px;
+  background: var(--bb-img-settings) left center / 16px no-repeat;
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: var(--text-base--line-height);
+}
+
+#agent-app .ns-settings-body {
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+#agent-app .ns-settings-body label {
+  gap: 4px;
+  margin: 0;
+  color: var(--color-fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--text-sm--line-height);
+}
+
+/* One control style, as on the page: 32 px, the strong border, the same radius. */
+#agent-app .ns-settings-body input[type="text"],
+#agent-app .ns-settings-body input[type="password"],
+#agent-app .ns-settings-body input:not([type]),
+#agent-app .ns-settings-body select,
+#agent-app .ns-inputbar input,
+#agent-app .ns-inputbar textarea {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-fg);
+  font: 400 var(--text-base) / var(--text-base--line-height) var(--font-sans);
+}
+#agent-app .ns-settings-body select,
+#agent-app .ns-settings-body #ns-model {
+  appearance: none;
+  padding-right: 32px;
+  background: var(--color-surface) var(--bb-img-chevron-down) right 10px center / 16px no-repeat;
+}
+
+/* Retain the native datalist hit target without a second browser arrow. */
+#agent-app #ns-model::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  margin-right: -22px;
+  cursor: pointer;
+}
+
+/* Buttons: Save and start (and Send) are the main actions; everything else is secondary. */
+#agent-app .ns-settings-body button,
+#agent-app .ns-inputbar button {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font: 500 var(--text-base) / 1 var(--font-sans);
+}
+#agent-app .ns-settings-body button,
+#agent-app .ns-settings-body button.ghost,
+#agent-app .ns-inputbar #ns-newchat {
+  border: 1px solid var(--color-line-strong) !important;
+  background: var(--color-surface) !important;
+  color: var(--color-fg) !important;
+}
+#agent-app .ns-settings-body button:hover,
+#agent-app .ns-inputbar #ns-newchat:hover {
+  background: var(--color-hover) !important;
+}
+#agent-app #ns-apply,
+#agent-app .ns-inputbar #ns-send {
+  border: 1px solid var(--color-primary) !important;
+  background: var(--color-primary) !important;
+  color: var(--color-on-primary) !important;
+}
+#agent-app #ns-apply:hover,
+#agent-app .ns-inputbar #ns-send:hover {
+  background: var(--color-primary-hover) !important;
+}
+
+/* Save and start on its own line, the remaining sign-in option on one line under it.
+   Otari's free credits have run out, so its button and note are hidden, and so are
+   the "or" separators. */
+#agent-app .ns-start-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+#agent-app .ns-start-actions button {
+  align-self: flex-start;
+}
+#agent-app .ns-or,
+#agent-app #ns-connect-otari,
+#agent-app .ns-start-actions:has(#ns-connect-otari) + .ns-hint {
+  display: none;
+}
+
+/* The Provider URL help would describe the scripted demo router: hidden. AgentPanel
+   also clears the field while it holds that address, so it shows its placeholder. */
+#agent-app #ns-router-hint {
+  display: none;
+}
+
+/* One small, muted text style for every helper line. */
+#agent-app .ns-hint,
+#agent-app #ns-profile-hint,
+#agent-app .ns-key-help p,
+#agent-app .ns-in-use {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--text-sm--line-height);
+}
+#agent-app #ns-profile-hint:empty,
+#agent-app .ns-in-use:empty {
+  display: none;
+}
+#agent-app .ns-in-use {
+  color: var(--color-fg);
+}
+#agent-app .ns-settings-advanced {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#agent-app .ns-settings-advanced[open] > summary {
+  display: none;
+}
+#agent-app .ns-settings-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+#agent-app .ns-profile-actions {
+  gap: 8px;
+}
+
+/* ---- Chat: flush in the panel, no box inside the box. The runtime gives the chat a
+   480 px minimum height; it fills the slot instead. ---- */
+
+#agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-surface);
+}
+#agent-app .ns-msgs {
+  gap: 12px;
+  padding: 16px;
+}
+#agent-app .ns-msg {
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+  overflow-wrap: break-word;
+}
+
+/* "6 website actions connected": a row with the panel's own padding and divider. The
+   runtime sets its size inline, so these need !important. */
+#agent-app .ns-action-status {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: none !important;
+  margin: 0;
+  padding: 12px 16px !important;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm) !important;
+  line-height: var(--text-sm--line-height);
+}
+#agent-app .ns-action-status > summary {
+  color: var(--color-fg);
+  font-weight: 500;
+}
+#agent-app .ns-action-status p {
+  margin: 8px 0 0;
+}
+
+#agent-app .ns-inputbar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-line);
+}
+#agent-app .ns-inputbar input,
+#agent-app .ns-inputbar textarea {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* The page's textarea in place of the runtime's input: it grows with the text. */
+#agent-app .ns-inputbar textarea {
+  padding: 5px 10px;
+  max-height: 138px;
+  resize: none;
+  overflow-y: auto;
+  cursor: text;
+}
+#agent-app .ns-inputbar {
+  align-items: flex-end;
+}
+#agent-app #bb-input-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Cancel, shown only while a turn runs. */
+#agent-app .ns-inputbar .bb-cancel {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  cursor: pointer;
+}
+#agent-app .ns-inputbar .bb-cancel:hover {
+  background: var(--color-hover);
+}
+#agent-app .ns-inputbar .bb-cancel[hidden] {
+  display: none;
+}
+#agent-app .ns-inputbar #ns-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Shown when a message arrives while the coordinator reads further up. */
+#agent-app .bb-new-message {
+  position: sticky;
+  bottom: 8px;
+  align-self: center;
+  margin: -40px auto 8px;
+  z-index: 2;
+  display: block;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-fg);
+  font: 500 var(--text-sm) / 1 var(--font-sans);
+  cursor: pointer;
+}
+#agent-app .bb-new-message:hover {
+  background: var(--color-hover);
+}
+#agent-app .bb-new-message[hidden] {
+  display: none;
+}
+
+/* The live map remains visible independently of the runtime's technical log. */
+#agent-app #assistant-activity .ns-agents,
+#agent-app #assistant-activity .ns-graph h3,
+#agent-app #assistant-activity .ns-ticon,
+#agent-app[data-dev="false"] .ns-log {
+  display: none;
+}
+#agent-app #assistant-activity .ns-dev {
+  display: flex;
+  height: auto;
+  overflow: visible;
+}
+#agent-app .ns-graph,
+#agent-app .ns-log {
+  padding: 0;
+  border: 0;
+}
+#agent-app .ns-tbox {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+#agent-app .ns-tbox.leaf {
+  background: var(--color-subtle);
+  border-style: solid;
+}
+#agent-app .ns-tbox.active {
+  border-color: var(--color-info-line);
+  background: var(--color-info-bg);
+  box-shadow: none;
+}
+#agent-app .ns-tbox.active .ns-tdot {
+  animation: none;
+  background: var(--color-info);
+}
+#agent-app .ns-log {
+  flex: auto;
+  max-height: 40dvh;
+  overflow-wrap: anywhere;
+}
+#agent-app .ns-toolbar {
+  flex-wrap: wrap;
+}
+#agent-app .ns-log h3 {
+  color: var(--color-fg);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* ---- The key gate (@bb/agent-kit, key-gate.ts). Until a key is saved or the guided
+   demo starts, the page's own key block replaces the input bar. The chat shrinks to the
+   greeting, and blocks that do not apply yet are hidden. ---- */
+
+.bb-agent[data-key-gate="locked"] #agent-app.ns-composed-app [data-ns-slot="chat"] {
+  height: auto;
+}
+.bb-agent[data-key-gate="locked"] .ns-msgs {
+  flex: none;
+  overflow: visible;
+}
+.bb-agent[data-key-gate="locked"] .ns-inputbar,
+.bb-agent[data-key-gate="locked"] .ns-action-status,
+.bb-agent[data-key-gate="locked"] .ns-in-use {
+  display: none;
+}
+
+/* ---- Widgets the agent puts in the chat, protected from site-wide rules. ---- */
+
+#agent-app input[type="checkbox"],
+#agent-app input[type="radio"] {
+  width: auto;
+}
+#agent-app .ns-w-label {
+  font-family: inherit;
+}
+#agent-app .ns-widget label {
+  margin: 0;
+}
+#agent-app .ns-w-radio label,
+#agent-app .ns-w-multi label,
+#agent-app .ns-w-toggle {
+  font-weight: 400;
+}
+#agent-app .ns-w-toggle {
+  font-size: var(--text-sm);
+}
+#agent-app button {
+  margin: 0;
+}
+#agent-app .ns-w-choice {
+  color: var(--ns-fg);
+}
+
+/* Numbers, groups and times in the chat line up like the rest of the page. */
+#agent-app code,
+#agent-app pre {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Consent card: it needs the visitor's attention, the "low" meaning colour. ---- */
+
+#agent-app .ns-consent {
+  background: var(--color-low-bg);
+  border: 1px solid var(--color-low-line);
+}
+/* While a consent card waits, the status line already says "Contacting", though nothing
+   has been sent. Hide it until the visitor answers. */
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status {
+  display: none;
+}
+/* The runtime's title is "🔗 Contact <b>label</b> on your behalf?". Its own text is
+   hidden and the same words are drawn around the label, without the emoji. */
+#agent-app .ns-consent-title {
+  /* The hidden text keeps no line height of its own, or it stretches each line. */
+  font-size: 0;
+  line-height: 0;
+  /* Room for the focus ring the page puts on the title while the card waits. */
+  margin-bottom: 8px;
+}
+#agent-app .ns-consent-title b,
+#agent-app .ns-consent-title::before,
+#agent-app .ns-consent-title::after {
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+#agent-app .ns-consent-title::before {
+  content: "Contact ";
+}
+#agent-app .ns-consent-title::after {
+  content: " on your behalf?";
+}
+#agent-app .ns-consent-sub,
+#agent-app .ns-consent-req {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+/* The whole message the partner receives (page code adds it; the runtime quotes only
+   its first 140 characters, so that quote is hidden when the full one is there). */
+#agent-app .ns-consent:has(.bb-consent-exact) .ns-consent-req {
+  display: none;
+}
+#agent-app .bb-consent-exact {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+#agent-app .bb-consent-label {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+#agent-app .bb-consent-text {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--color-low-line);
+  background: var(--color-surface);
+  font: var(--text-sm) / var(--text-sm--line-height) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* One main action: Allow. Always allow and Decline are secondary. */
+#agent-app .ns-consent-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#agent-app .ns-consent-actions button {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font: 500 var(--text-base) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+/* The runtime draws its main buttons in white text on --ns-primary: on-primary instead,
+   which is white on the light theme's dark primary and dark on the dark theme's. */
+#agent-app .ns-consent-actions button[data-d="allow"] {
+  color: var(--color-on-primary);
+}
+#agent-app .ns-consent-actions button[data-d="always"],
+#agent-app .ns-consent-actions button[data-d="decline"] {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+
+/* The runtime's own confirmation dialog (for actions the site does not review itself)
+   is added to <body>, outside #agent-app. */
+body > dialog {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-fg);
+  font: var(--text-base) / var(--text-base--line-height) var(--font-sans);
+}
+body > dialog h2 {
+  margin: 0 0 12px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+body > dialog button {
+  margin-right: 8px;
+}
+
+/* Save and start persists the full profile. Keep the saved setup selector,
+   editable provider fields and runtime validation warnings available. */
+#agent-app .ns-settings .ns-profile-actions,
+#agent-app .ns-settings #ns-profile-hint:not(.warn),
+#agent-app .ns-settings #ns-connect-openrouter,
+#agent-app .ns-settings .ns-start-actions ~ .ns-hint:not(#ns-profile-hint) {
+  display: none;
+}
+
+/* The page presents a short status instead of exposing internal tool names. */
+#agent-app .ns-turn-status,
+#agent-app .bb-progress:empty,
+#agent-app .ns-msgs:has(.ns-consent-actions) ~ .bb-progress {
+  display: none;
+}
+#agent-app .bb-progress {
+  flex: none;
+  min-width: 0;
+  padding: 8px 16px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  color: var(--color-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#agent-app .bb-progress button {
+  background: transparent;
+  color: var(--color-info);
+  border: 0;
+  padding: 0 0 0 8px;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Usage limits, added by the page at the end of AI model settings. */
+#agent-app .bb-usage-limits {
+  margin: 8px 0 0;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  display: grid;
+  gap: 8px;
+}
+#agent-app .bb-usage-limits legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--color-fg);
+}
+#agent-app .bb-usage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+#agent-app .bb-usage-row label {
+  flex: 1 1 120px;
+}
+#agent-app .bb-usage-limits input[type="number"] {
+  box-sizing: border-box;
+  height: 32px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: 400 var(--text-base) / 1 var(--font-mono);
+  cursor: text;
+}
+#agent-app .bb-usage-saved {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* The transcript can take keyboard focus to scroll; show where focus is. */
+#agent-app #ns-msgs:focus-visible {
+  outline: 2px solid var(--color-focus, var(--color-primary));
+  outline-offset: -2px;
+}
+
+/* Pressed: the runtime's buttons darken a step, like the page's. */
+#agent-app .ns-inputbar button:not(:disabled):active,
+#agent-app .ns-settings-body button:not(:disabled):active,
+#agent-app .ns-consent-actions button:active,
+#agent-app .bb-new-message:active {
+  filter: brightness(0.92);
+}
+
+/* Lists in replies (help, reasons): markers back, which Tailwind's reset removes. */
+#agent-app .ns-msg :is(ul, ol) {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+#agent-app .ns-msg ul {
+  list-style: disc;
+}
+#agent-app .ns-msg ol {
+  list-style: decimal;
+}
+#agent-app .ns-msg li + li {
+  margin-top: 2px;
+}
+#agent-app .ns-msg li::marker {
+  color: var(--color-muted);
+}
+
+/* Tables in replies, such as a bank's stock: a framed table on the surface colour inside
+   the bubble, with column lines, like the page's own tables. One line per cell, group and
+   count in mono, and scrolled sideways inside the frame if it ever does not fit. */
+#agent-app .ns-msg .ns-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  width: fit-content;
+  margin: 10px 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+#agent-app .ns-msg table {
+  width: auto;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  font-variant-numeric: tabular-nums;
+}
+#agent-app .ns-msg :is(th, td) {
+  padding: 6px 8px;
+  border-right: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  white-space: nowrap;
+  vertical-align: middle;
+  background: transparent;
+}
+#agent-app .ns-msg :is(th, td):first-child {
+  padding-left: 10px;
+}
+#agent-app .ns-msg :is(th, td):last-child {
+  padding-right: 10px;
+  border-right: 0;
+}
+#agent-app .ns-msg tbody tr:last-child td {
+  border-bottom: 0;
+}
+#agent-app .ns-msg th {
+  background: var(--color-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+#agent-app .ns-msg tbody tr:hover td {
+  background: var(--color-subtle);
+}
+/* The first two columns (a group and a count in the stock table) line up in mono. The
+   model may write its own tables here too, so nothing else depends on a column's place. */
+#agent-app .ns-msg td:is(:nth-child(1), :nth-child(2)) {
+  font-family: var(--font-mono);
+}
+#agent-app .ns-msg td:first-child {
+  font-weight: 600;
+}
+/* "For O− patient": yes in the available colour, no in muted grey. */
+#agent-app .ns-msg td strong {
+  color: var(--color-available);
+  font-weight: 600;
+}
+#agent-app .ns-msg td em {
+  color: var(--color-faint);
+  font-style: normal;
+}
+/* On a phone the table fits without scrolling: closer cells, and the last column wraps. */
+@media (max-width: 480px) {
+  #agent-app .ns-msg :is(th, td) {
+    padding-inline: 6px;
+  }
+  #agent-app .ns-msg :is(th, td):last-child {
+    white-space: normal;
+  }
+}
+/* A reply with a table may use the full width of the chat. */
+#agent-app .ns-msg.bot:has(table) {
+  max-width: 100%;
+}

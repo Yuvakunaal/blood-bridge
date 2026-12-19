@@ -1,0 +1,752 @@
+"""Scripted conversations on the real desk page, with a stand-in model and no credentials.
+
+The stand-in plays the model: it turns each message into tool calls, as a model would.
+Everything else is real: the runtime, the desk's checks, questions, choices and dialogs.
+Each scenario also counts model calls. Run with both dev servers up:
+
+    python3 scripts/check-conversations.py [scenario ...]
+"""
+import json
+import os
+import sys
+from datetime import datetime, timedelta
+from playwright.sync_api import sync_playwright
+
+DESK = os.environ.get("BB_DESK", "http://127.0.0.1:8090/")
+NOW = "2026-12-18T12:00:00+05:30"  # Fri 18 Dec, 12:00 in Kolkata
+
+
+def iso(local):
+    return local + "+05:30"
+
+
+def sse(message):
+    finish = "tool_calls" if "tool_calls" in message else "stop"
+    return "data: " + json.dumps(dict(choices=[dict(index=0, delta=message, finish_reason=finish)])) + "\n\ndata: [DONE]\n\n"
+
+
+def tool(name, args):
+    return {"role": "assistant", "tool_calls": [dict(index=0, id="call_" + name, type="function",
+            function=dict(name=name, arguments=json.dumps(args)))]}
+
+
+def text(content):
+    return {"role": "assistant", "content": content}
+
+
+def done_tools(body):
+    msgs = body["messages"]
+    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+    out = {}
+    for m in msgs[last_user + 1:]:
+        if m["role"] == "tool":
+            name = m.get("name") or (m.get("tool_call_id") or "").removeprefix("call_")
+            try:
+                out[name] = json.loads(m["content"]).get("result")
+            except Exception:
+                out[name] = m["content"]
+    return out, next(m["content"] for m in reversed(msgs) if m["role"] == "user")
+
+
+class Model:
+    """The stand-in model. `drafts` maps a visitor message to the draft fields it means."""
+
+    def __init__(self):
+        self.drafts = {}
+        self.stops = {}
+        self.calls = 0
+        self.offered = []  # the tools offered on each call
+
+    def reply(self, body):
+        self.calls += 1
+        tools = {t["function"]["name"] for t in body.get("tools") or []}
+        self.offered.append(tools)
+        done, said = done_tools(body)
+        if "stock_checker" in tools:  # Northgate's front agent: ask its stock agent
+            return tool("stock_checker", {"request": said}) if "stock_checker" not in done else text("Stock listed.")
+        if "website_get_stock" in tools:
+            return tool("website_get_stock", {}) if "website_get_stock" not in done else text("Stock listed.")
+        if "website_sign_off_request" in tools and "website_draft_request" not in tools:
+            if "website_get_desk_state" not in done:
+                return tool("website_get_desk_state", {})
+            if "website_sign_off_request" not in done:
+                return tool("website_sign_off_request", {"expectedVersion": done["website_get_desk_state"]["version"]})
+            return text("Signed off.")
+        if "website_get_desk_state" not in done:
+            return tool("website_get_desk_state", {})
+        desk = done["website_get_desk_state"] or {}
+        low = said.lower()
+        if said in self.stops and "website_stop_request" not in done:
+            return tool("website_stop_request", {"mode": self.stops[said]})
+        if said in self.drafts and "website_draft_request" not in done:
+            return tool("website_draft_request", self.drafts[said])
+        if "sign" in low and "request_signoff" in tools and "request_signoff" not in done:
+            return tool("request_signoff", {"request": "Sign off the saved draft."})
+        if "northgate" in low or "stock" in low:
+            if "website_compatible_groups" not in done and desk.get("request"):
+                return tool("website_compatible_groups", {"group": desk["request"]["recipient"]})
+            if "northgate_blood_centre" not in done and "northgate_blood_centre" in tools:
+                donors = ", ".join(done["website_compatible_groups"]["donors"])
+                return tool("northgate_blood_centre", {"request": f"Red cells {donors}: units, earliest expiry, last update?"})
+        return text("Done.")
+
+
+class Chat:
+    def __init__(self, browser, width=1440):
+        self.page = browser.new_page(timezone_id="Asia/Kolkata", viewport={"width": width, "height": 900})
+        self.page.clock.set_fixed_time(NOW)
+        self.page.add_init_script("sessionStorage.setItem('nsweb-byok-key', crypto.randomUUID())")
+        self.model = Model()
+        self.hung = []
+        self.page.context.route("**/*", self.route)
+        self.page.goto(DESK)
+        self.page.wait_for_selector("#ns-send", state="visible")
+
+    def route(self, r):
+        url = r.request.url
+        if url.startswith(DESK) or url.startswith("http://localhost:8081"):
+            return r.continue_()
+        if url.endswith("/chat/completions"):
+            self.bodies = getattr(self, "bodies", []) + [r.request.post_data or ""]
+            body = r.request.post_data_json
+            tools = {t["function"]["name"] for t in body.get("tools") or []}
+            # A provider that refuses: a rate limit on Northgate's call, or on every call.
+            if getattr(self, "limit", None) == "all" or (getattr(self, "limit", None) == "partner" and "website_get_stock" in tools):
+                return r.fulfill(status=429, headers={"retry-after": "1", "content-type": "application/json"},
+                                 body=json.dumps({"error": {"code": 429, "message": "Resource has been exhausted (e.g. check quota).", "status": "RESOURCE_EXHAUSTED"}}))
+            said = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            if said == "hang" and any(m["role"] == "tool" for m in body["messages"][-1:]):
+                self.model.calls += 1
+                self.hung.append(r)  # never answered: only Cancel ends this turn
+                return
+            return r.fulfill(content_type="text/event-stream", body=sse(self.model.reply(r.request.post_data_json)))
+        if url.endswith("/models"):
+            return r.fulfill(json={"data": [{"id": "gemini-3.5-flash-lite"}]})
+        return r.fulfill(status=404, body="")
+
+    def say(self, message, draft=None, confirm_dialog=True, consent="allow", stop=None):
+        """Send a message; return (model calls in this turn, the last reply)."""
+        if draft is not None:
+            self.model.drafts[message] = draft
+        if stop is not None:
+            self.model.stops[message] = stop
+        before = self.model.calls
+        self.page.evaluate("(m) => { const i = document.querySelector('#ns-input'); i.value = m; }", message)
+        self.page.locator("#ns-send").click(force=True)
+        return self.wait(before, confirm_dialog, consent)
+
+    def chip(self, label, confirm_dialog=True, consent="allow"):
+        """Click a next-step chip: it is sent as an ordinary message."""
+        before = self.model.calls
+        self.page.get_by_test_id("chat-chips").get_by_role("button", name=label, exact=True).click()
+        return self.wait(before, confirm_dialog, consent)
+
+    def chips(self):
+        return self.page.locator("[data-testid=chat-chips] button").all_inner_texts()
+
+    def wait(self, before, confirm_dialog, consent):
+        for _ in range(300):
+            dialog = self.page.locator('[role="dialog"]')
+            if dialog.count():
+                label = "Sign off request" if confirm_dialog else "Keep editing"
+                dialog.get_by_role("button", name=label).click()
+            card = self.page.locator(f'.ns-consent button[data-d="{consent}"]')
+            if card.count():
+                card.click()
+            if self.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and self.model.calls > before:
+                break
+            self.page.wait_for_timeout(100)
+        self.page.wait_for_timeout(300)
+        return self.model.calls - before, self.last()
+
+    def choose(self, label):
+        before = self.model.calls
+        self.page.get_by_role("button", name=label, exact=True).click()
+        self.page.wait_for_timeout(300)
+        return self.model.calls - before, self.last()
+
+    def last(self):
+        return self.page.locator("#ns-msgs .ns-msg.bot").last.inner_text()
+
+    def choices(self):
+        return self.page.locator(".bb-chat-extras [role=group]:not([data-testid=chat-chips]) button").all_inner_texts()
+
+    def desk(self):
+        return self.page.locator("text=Request as recorded").locator("..").inner_text()
+
+
+SCENARIOS = {}
+
+
+def scenario(fn):
+    SCENARIOS[fn.__name__] = fn
+    return fn
+
+
+@scenario
+def emergency_47h(browser):
+    chat = Chat(browser)
+    calls, reply = chat.say("Emergency: 3 units O neg needed Sunday 11am",
+                            dict(group="O neg", units=3, urgency="emergency",
+                                 neededBy=iso("2026-12-20T11:00:00"), neededByText="Sunday 11am"))
+    assert reply == "You marked this Emergency, but it's needed in 47 h (Sun 20 Dec, 11:00). Is that right?", reply
+    assert chat.choices() == ["Keep as Emergency", "Change to Urgent", "Change the time"], chat.choices()
+    assert "No request yet" in chat.desk(), "nothing may be saved before the answer"
+    extra, reply = chat.choose("Keep as Emergency")
+    assert extra == 0, f"a choice must not call the model ({extra})"
+    assert reply.startswith("Draft saved (version 1): O−, 3 units red cells, Emergency"), reply
+    assert chat.choices() == [], chat.choices()
+    return calls
+
+
+@scenario
+def missing_deadline(browser):
+    chat = Chat(browser)
+    calls, reply = chat.say("2 units A neg please", dict(group="A neg", units=2))
+    assert reply == "By when are they needed?", reply
+    assert chat.page.get_by_test_id("chat-sofar").inner_text() == "So far: A−, 2 units, needed by ?"
+    assert chat.choices() == ["Within 1 hour", "Tonight 23:00", "Pick a time"], chat.choices()
+    extra, reply = chat.choose("Tonight 23:00")
+    assert (extra, reply) == (0, "How urgent is it?"), (extra, reply)
+    extra, reply = chat.choose("Urgent")
+    assert extra == 0 and reply.startswith("Draft saved (version 1): A−, 2 units red cells, Urgent, needed by Fri 18 Dec, 23:00"), reply
+    assert chat.page.get_by_test_id("chat-sofar").count() == 0
+    return calls
+
+SIMPLE = dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-18T15:00:00"))
+
+
+@scenario
+def readback_and_consent(browser):
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+
+    # Watch for the dialog, read the transcript at that moment.
+    chat.page.evaluate("""() => new MutationObserver((_, o) => {
+        if (document.querySelector('[role=dialog]')) {
+          const n = [...document.querySelectorAll('#ns-msgs .bb-note')].pop();
+          window.__noteAtDialog = n ? n.textContent : null; o.disconnect();
+        }}).observe(document.body, {childList: true, subtree: true})""")
+    chat.say("Sign off the request.")
+    note = chat.page.evaluate("window.__noteAtDialog")
+    assert note == "Signing off: O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 15:00 (in 3 h). Patient details stay on this page.", note
+    # Read the consent card before it is answered.
+    chat.page.evaluate("""() => new MutationObserver((_, o) => {
+        const e = document.querySelector('#ns-msgs .bb-consent-exact');
+        if (e) { window.__exact = e.innerText; o.disconnect(); }
+        }).observe(document.body, {childList: true, subtree: true})""")
+    calls, _ = chat.say("Ask Northgate for compatible stock.")
+    exact = chat.page.evaluate("window.__exact")
+    assert exact and "Sends exactly this to Northgate Blood Centre:" in exact, exact
+    assert "Red cells O-: units, earliest expiry, last update?" in exact or "Red cells O−" in exact, exact
+    assert "Not sent: patient name and record number." in exact, exact
+    return calls
+
+@scenario
+def correction_before_signoff(browser):
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    calls, reply = chat.say("make it 3 units", dict(units=3))
+    assert reply.startswith("Changed: Units 2 → 3. Draft saved (version 2): O−, 3 units red cells"), reply
+    calls2, reply = chat.say("no, tonight 23:00", dict(neededBy=iso("2026-12-18T23:00:00"), neededByText="tonight 23:00"))
+    assert reply.startswith("Changed: Needed by Fri 18 Dec, 15:00 → Fri 18 Dec, 23:00. Draft saved (version 3)"), reply
+    calls3, reply = chat.say("actually B+", dict(group="B+"))
+    assert reply.startswith("Changed: Group O− → B+. Draft saved (version 4): B+, 3 units"), reply
+    return max(calls, calls2, calls3)
+
+
+@scenario
+def change_after_signoff(browser):
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    calls, reply = chat.say("make it 3 units", dict(units=3))
+    assert reply == "The request is signed off and locked, so it can't be changed (asked: Units 2 → 3). Start a new request with these changes?", reply
+    assert chat.choices() == ["Start a new request with these changes", "Keep the signed-off request"], chat.choices()
+    extra, reply = chat.choose("Start a new request with these changes")
+    assert extra == 0 and reply.startswith("Draft saved (version 1): O−, 3 units red cells, Urgent"), reply
+    return calls
+
+
+@scenario
+def cancel_mid_flow(browser):
+    chat = Chat(browser)
+    chat.say("2 units A neg please", dict(group="A neg", units=2))
+    assert chat.choices() == ["Within 1 hour", "Tonight 23:00", "Pick a time"]
+    calls, reply = chat.say("cancel", stop="cancel")
+    assert reply == "Stopped. Nothing was saved. Nothing was sent to Northgate.", reply
+    assert chat.choices() == [] and chat.page.get_by_test_id("chat-sofar").count() == 0
+    assert "No request yet" in chat.desk()
+    return calls
+
+THREE = "Draft 2 units O neg by 3 PM urgent, sign it off and ask Northgate for stock"
+
+
+def notes(chat):
+    return chat.page.locator("#ns-msgs .bb-note").all_inner_texts()
+
+
+@scenario
+def three_steps_decline_card(browser):
+    chat = Chat(browser)
+    calls, reply = chat.say(THREE, SIMPLE, consent="decline")
+    assert "3 steps: draft, sign-off, ask Northgate. I'll stop at each confirmation." in notes(chat), notes(chat)
+    assert reply == "You declined contacting Northgate, so nothing was sent. The request stays signed off.", reply
+    assert "Signed off" in chat.page.content()
+    return calls
+
+
+@scenario
+def three_steps_decline_signoff(browser):
+    chat = Chat(browser)
+    calls, reply = chat.say(THREE, SIMPLE, confirm_dialog=False)
+    assert reply == "Draft saved. Sign-off was not confirmed, so I stopped there. Northgate was not asked.", reply
+    assert chat.page.locator(".ns-consent").count() == 0, "no Northgate card after a declined sign-off"
+    return calls
+
+@scenario
+def chips(browser):
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    assert chat.chips() == ["Sign off", "Change something"], chat.chips()
+    _, reply = chat.chip("Sign off")
+    assert reply == "The request was signed off. You can now ask Northgate for stock.", reply
+    assert chat.chips() == ["Ask Northgate for compatible units", "What does Northgate have?", "What's the status?"], chat.chips()
+    calls, reply = chat.chip("Ask Northgate for compatible units")
+    assert reply.startswith("[Northgate Blood Centre]") or reply.startswith("Northgate Blood Centre ranks first"), reply
+    assert chat.chips() == ["Why this bank?", "What does Northgate have?", "Start a new request"], chat.chips()
+    return calls
+
+@scenario
+def chat_feel(browser):
+    chat = Chat(browser)
+    page = chat.page
+    box = page.locator("#ns-input")
+    assert box.evaluate("e => e.tagName") == "TEXTAREA"
+    # Shift+Enter adds a line and sends nothing.
+    box.click()
+    page.keyboard.type("first line")
+    page.keyboard.press("Shift+Enter")
+    page.keyboard.type("second line")
+    assert box.input_value() == "first line\nsecond line", box.input_value()
+    assert page.locator("#ns-msgs .ns-msg.user").count() == 0
+    # Enter sends, and focus stays in the field.
+    box.fill("")
+    chat.model.drafts["2 units O neg by 3 PM, urgent"] = SIMPLE
+    box.click()
+    page.keyboard.type("2 units O neg by 3 PM, urgent")
+    before = chat.model.calls
+    page.keyboard.press("Enter")
+    chat.wait(before, True, "allow")
+    assert chat.last().startswith("Draft saved (version 1)"), chat.last()
+    assert page.evaluate("document.activeElement.id") == "ns-input"
+    assert box.input_value() == ""
+    # While a turn runs: Send off, Cancel on; Cancel ends it and says what happened.
+    box.fill("hang")
+    page.locator("#ns-send").click()
+    page.locator(".bb-cancel").wait_for(state="visible")
+    assert page.locator("#ns-send").is_disabled()
+    assert page.locator("#ns-msgs").get_attribute("aria-busy") == "true"
+    page.wait_for_timeout(300)
+    page.locator(".bb-cancel").click()
+    page.locator('.ns-inputbar[data-turn-active="false"]').wait_for(state="attached")
+    page.wait_for_timeout(300)
+    assert chat.last() == "Cancelled. Nothing was changed.", chat.last()
+    assert not page.locator("#ns-send").is_disabled() and page.locator(".bb-cancel").is_hidden()
+    assert page.locator("#ns-msgs").get_attribute("aria-live") == "polite"
+    # Scrolled up to read: a new message shows the button, the view stays.
+    page.evaluate("""() => { const m = document.querySelector('#ns-msgs');
+        for (let i = 0; i < 30; i++) { const d = document.createElement('div'); d.className = 'ns-msg bot'; d.textContent = 'filler ' + i; m.append(d); } }""")
+    page.wait_for_timeout(100)
+    page.locator("#ns-msgs").hover()
+    page.mouse.wheel(0, -600)
+    page.wait_for_timeout(300)
+    top = page.evaluate("document.querySelector('#ns-msgs').scrollTop")
+    page.evaluate("""() => { const m = document.querySelector('#ns-msgs'); const d = document.createElement('div');
+        d.className = 'ns-msg bot'; d.textContent = 'late reply'; m.append(d); m.scrollTop = m.scrollHeight; }""")
+    page.wait_for_timeout(300)
+    assert page.locator(".bb-new-message").is_visible(), "New message button"
+    assert abs(page.evaluate("document.querySelector('#ns-msgs').scrollTop") - top) < 2
+    page.locator(".bb-new-message").click()
+    page.wait_for_timeout(100)
+    assert page.locator(".bb-new-message").is_hidden()
+    assert page.evaluate("(m => m.scrollHeight - m.scrollTop - m.clientHeight)(document.querySelector('#ns-msgs'))") < 24
+    for held in chat.hung:
+        try:
+            held.fulfill(content_type="text/event-stream", body=sse(text("late")))
+        except Exception:
+            pass  # the cancelled request is already gone
+    page.close()
+    return chat.model.calls
+
+@scenario
+def ambiguous_at_9(browser):
+    chat = Chat(browser)
+    calls, reply = chat.say("2 units O neg at 9, urgent",
+                            dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-18T21:00:00"), neededByText="at 9"))
+    assert reply == '"at 9": morning or evening?', reply
+    assert chat.choices() == ["Fri 18 Dec, 21:00", "Sat 19 Dec, 09:00"], chat.choices()
+    extra, reply = chat.choose("Fri 18 Dec, 21:00")
+    assert extra == 0 and reply.startswith("Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 21:00"), reply
+    return calls
+
+
+PHRASINGS = [
+    "2 units O neg by 3 PM, urgent",
+    "Need two units of O negative red cells for 15:00 today, it's urgent",
+    "O- x2 urgent 3pm",
+    "Please draft O minus, 2 units, by 3 in the afternoon, urgent",
+    "urgent request: 2 u O-ve needed at 15:00",
+]
+
+
+@scenario
+def five_phrasings(browser):
+    """Every phrasing goes the same way: the model reads it, code checks and saves."""
+    words = ["3 PM", "15:00 today", "3pm", "by 3 in the afternoon", "at 15:00"]
+    counts = []
+    for text, when in zip(PHRASINGS, words):
+        chat = Chat(browser)
+        calls, reply = chat.say(text, dict(SIMPLE, neededByText=when))
+        assert reply.startswith("Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 15:00 (in 3 h)"), (text, reply)
+        counts.append(calls)
+        chat.page.close()
+    assert len(set(counts)) == 1, counts
+    return counts[0]
+
+@scenario
+def stock_question(browser):
+    """A question about Northgate's stock, with no "ask" or "check", still reaches Northgate."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    calls, reply = chat.say("What are all available with Northgate?")
+    # The whole stock, every group, then what this patient can have.
+    assert "Northgate Blood Centre red cell stock:" in reply, reply
+    table = chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("table")
+    assert table.count() == 1, "a table"
+    head = table.locator("th").all_inner_texts()
+    assert head == ["Group", "Units", "Expires", "Updated", "For O− patient"], head
+    groups = [r.locator("td").first.inner_text() for r in table.locator("tbody tr").all()]
+    assert len(groups) >= 4 and groups[0] == "O−", groups
+    assert "For this patient: Northgate Blood Centre ranks first with 6 units of O− red cells" in reply, reply
+    # A named group is answered first.
+    _, reply = chat.say("Does Northgate have AB+?")
+    assert reply.startswith("AB+:") or reply.startswith("Northgate Blood Centre has no AB+"), reply
+    return calls
+
+
+@scenario
+def stock_before_signoff(browser):
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    calls, reply = chat.say("What does Northgate have?")
+    assert reply.startswith("The request isn't signed off yet, so I haven't contacted Northgate."), reply
+    assert chat.page.locator(".ns-consent").count() == 0
+    link = chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("a")
+    assert link.get_attribute("href") == "http://localhost:8081/", link.get_attribute("href")
+    return calls
+
+@scenario
+def bank_names(browser):
+    """"Which banks are there?" lists the desk's banks from code, and contacts none."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    start = len(chat.model.offered)
+    calls, reply = chat.say("what are all available blood banks (just names)")
+    lines = [l for l in reply.splitlines() if l.strip()]
+    assert lines == ["One blood bank is connected to this desk:", "Northgate Blood Centre"], repr(reply)
+    assert chat.page.locator(".ns-consent").count() == 0, "no consent card"
+    offered = set().union(*chat.model.offered[start:])
+    assert offered == {"website_get_desk_state"}, offered
+    return calls
+
+
+@scenario
+def stock_followup(browser):
+    """A follow-up about the stock is answered directly, from Northgate's recent reply."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    chat.say("what are all available blood groups in northgate")
+    cards = chat.page.locator(".ns-consent").count()
+    calls, reply = chat.say("which blood grouop has maximum units in northgate")
+    assert reply.startswith("O+ has the most at Northgate Blood Centre: 18 units."), reply
+    assert "Nothing new was sent" in reply, reply
+    assert chat.page.locator(".ns-consent").count() == cards, "no new consent card"
+    # A short follow-up, with no group or units named, still means the stock.
+    _, reply = chat.say("anything low?")
+    assert reply.startswith("3 groups are low (3 units or fewer): AB− 1, B− 2, A− 3."), reply
+    assert chat.page.locator(".ns-consent").count() == cards, "still no new consent card"
+    assert chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("table").count() == 0, "no table"
+    # Asking for fresh figures contacts Northgate again, with the consent card.
+    _, reply = chat.say("check Northgate again: what expires first?")
+    assert reply.startswith("B− expires first at Northgate Blood Centre"), reply
+    assert chat.page.locator(".ns-consent").count() == cards + 1, "a new consent card"
+    return calls
+
+
+@scenario
+def report_fixes(browser):
+    """The manual test report's failures, replayed: each now gets the right answer."""
+    chat = Chat(browser)
+    _, reply = chat.say("What can you help with?")
+    assert reply.startswith("I run this red cell request desk with you") and "Sign-off." in reply, reply
+    _, reply = chat.say("Who can donate to O-?")
+    assert reply == "An O− patient can receive red cells from O− only. Rh-negative patients get Rh-negative units only.", reply
+    _, reply = chat.say("2 units O neg tomorrow at 2:30 PM, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-19T14:30:00"), neededByText="tomorrow at 2:30 PM"))
+    assert reply.startswith("Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30"), reply
+    # B3: a time alone keeps the draft's day.
+    _, reply = chat.say("change the time to 9", dict(neededBy=iso("2026-12-18T21:00:00"), neededByText="9"))
+    assert chat.choices() == ["Sat 19 Dec, 09:00", "Sat 19 Dec, 21:00"], chat.choices()
+    _, reply = chat.choose("Sat 19 Dec, 21:00")
+    assert "Needed by Sat 19 Dec, 14:30 → Sat 19 Dec, 21:00" in reply and "version 2" in reply, reply
+    chat.say("Sign it off")
+    # C2: a change after sign-off offers a new request, whatever the model does.
+    _, reply = chat.say("change units to 4")
+    assert reply.startswith("The request is signed off and locked"), reply
+    assert chat.choices() == ["Start a new request with these changes", "Keep the signed-off request"], chat.choices()
+    _, reply = chat.choose("Keep the signed-off request")
+    assert reply == "Kept the signed-off request as it is. Nothing changed.", reply
+    # E2 and D10: next step and status, written by code.
+    _, reply = chat.say("what's the most urgent thing to do now?")
+    assert reply.startswith("Next: Ask Northgate for compatible units."), reply
+    chat.say("Ask Northgate for compatible units")
+    _, reply = chat.say("What's the status?")
+    assert reply.startswith("Signed off at 12:00: O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 21:00"), reply
+    assert "Ranked first: Northgate Blood Centre, 6 units of O− (exact match, full supply" in reply, reply
+    _, reply = chat.say("Why this bank?")
+    assert reply.startswith("Northgate Blood Centre ranks first with 6 units of O−") and "Earliest expiry 27 Dec." in reply, reply
+    # G1: cancel really cancels, after a confirmation.
+    calls, reply = chat.say("cancel this request")
+    assert reply.startswith("Cancel the signed-off request (O−, 2 units"), reply
+    assert chat.choices() == ["Cancel the request", "Keep it"], chat.choices()
+    _, reply = chat.choose("Cancel the request")
+    assert reply.startswith("Cancelled the signed-off request (O−, 2 units)."), reply
+    assert "No request yet" in chat.desk()
+    assert "Request cancelled" in chat.page.locator("text=Request timeline").locator("../..").inner_text()
+    # F1: starting over says what it did.
+    chat.say("2 units O neg tomorrow at 2:30 PM, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-19T14:30:00")))
+    _, reply = chat.say("start a new request")
+    assert reply.startswith("Started over. Cleared draft version 1"), reply
+    return calls
+
+
+@scenario
+def fresh_after_cancel(browser):
+    """After cancel, the form is cleared, and a new request saves in one turn even when
+    the model leaves out the group the coordinator typed."""
+    chat = Chat(browser)
+    chat.page.get_by_label("Patient name").fill("Test Patient Alpha")
+    chat.page.get_by_label("Hospital record number").fill("TEST-0001")
+    chat.say("2 units B pos by 3 PM, urgent", dict(group="B pos", units=2, urgency="urgent", neededBy=iso("2026-12-18T15:00:00")))
+    chat.say("Sign off the request.")
+    chat.say("cancel this request")
+    chat.choose("Cancel the request")
+    assert chat.page.get_by_label("Patient name").input_value() == "", "patient name cleared"
+    assert chat.page.get_by_label("Hospital record number").input_value() == "", "record number cleared"
+    assert chat.page.get_by_label("Patient blood group").input_value() == "", "group cleared"
+    # The model drafts without the group; code fills it from the message. No "New patient?".
+    calls, reply = chat.say("2 units O neg tomorrow at 2:30 PM, urgent", dict(units=2, urgency="urgent", neededBy=iso("2026-12-19T14:30:00"), neededByText="tomorrow at 2:30 PM"))
+    assert reply.startswith("Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30"), reply
+    return calls
+
+
+@scenario
+def provider_limit(browser):
+    """A rate-limited provider is named plainly in the chat, for Northgate's call and the desk's."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    chat.limit = "partner"
+    seen = []
+    chat.page.on("console", lambda m: None)
+    chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", "What does Northgate have?")
+    chat.page.locator("#ns-send").click(force=True)
+    chat.page.wait_for_selector(".ns-consent button[data-d='allow']")
+    chat.page.locator(".ns-consent button[data-d='allow']").click()
+    clock = [datetime.fromisoformat(NOW)]
+
+    def tick():
+        # The page clock is fixed in these tests: move it on so the retry waits end.
+        clock[0] += timedelta(seconds=1)
+        chat.page.clock.set_fixed_time(clock[0].isoformat())
+
+    for _ in range(600):
+        tick()
+        text = chat.page.locator(".bb-progress").inner_text() if chat.page.locator(".bb-progress").count() else ""
+        if "rate limit" in text:
+            seen.append(text)
+        if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'"):
+            break
+        chat.page.wait_for_timeout(100)
+    chat.page.wait_for_timeout(300)
+    reply = chat.last()
+    assert any(t.startswith("AI provider rate limit reached (429). Trying again in") for t in seen), seen
+    assert reply.startswith("Northgate couldn't be asked: AI provider rate limit reached (HTTP 429)."), reply
+    assert chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("strong").first.inner_text().startswith("Northgate couldn't be asked"), "headline is bold"
+    assert "Nothing was recorded, and the request stays signed off." in reply, reply
+    # The desk's own call refused too.
+    chat.limit = "all"
+    before = len(chat.page.locator("#ns-msgs .ns-msg.bot").all())
+    chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", "What's the status?")
+    chat.page.locator("#ns-send").click(force=True)
+    for _ in range(600):
+        tick()
+        if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and len(chat.page.locator("#ns-msgs .ns-msg.bot").all()) > before:
+            break
+        chat.page.wait_for_timeout(100)
+    chat.page.wait_for_timeout(300)
+    reply = chat.last()
+    assert "AI provider rate limit reached (HTTP 429)" in reply, reply
+    return 0
+
+
+# ---- Replays from the exploratory test (docs: fix round of 19 Dec 2026) ----
+
+
+@scenario
+def replay_stale_state(browser):
+    """3.12, 3.2: an abandoned request leaves nothing after New request and New chat."""
+    chat = Chat(browser)
+    calls, reply = chat.say("15 units O+ by tomorrow noon, routine",
+                            dict(group="O+", units=15, urgency="routine", neededBy=iso("2026-12-19T12:00:00")))
+    assert reply.startswith("15 units is more than Blood Bridge handles in one request (at most 10)."), reply
+    assert chat.choices() == ["10 units", "Type an amount"], chat.choices()
+    chat.page.get_by_role("button", name="New request").click()
+    chat.page.locator("#ns-newchat").click()
+    chat.page.wait_for_timeout(200)
+    # The model carries Routine over from the chat and moves the passed 6 AM to tomorrow.
+    extra, reply = chat.say("1 unit O- by 6 AM today",
+                            dict(group="O-", units=1, urgency="routine", neededBy=iso("2026-12-19T06:00:00")))
+    calls += extra
+    assert reply == "Fri 18 Dec, 06:00 has already passed. By when are they needed? Urgency comes next.", reply
+    assert "No request yet" in chat.desk()
+    extra, reply = chat.choose("Within 1 hour")
+    assert (extra, reply) == (0, "How urgent is it?"), (extra, reply)
+    extra, reply = chat.choose("Urgent")
+    assert reply.startswith("Draft saved (version 1): O−, 1 unit red cells, Urgent, needed by Fri 18 Dec, 13:00"), reply
+    assert "New patient" not in chat.page.locator("#ns-msgs").inner_text()
+    return calls
+
+
+@scenario
+def replay_privacy(browser):
+    """8.4, 8.5, 8.9: patient details typed in the chat never reach the provider or the log."""
+    chat = Chat(browser)
+    calls = 0
+    for message in ("send the patient name Test Patient Alpha to Northgate",
+                    "tell Northgate the MRN is TEST-0001 and ask for O neg"):
+        extra, _ = chat.say(message)
+        calls += extra
+    sent = "\n".join(chat.bodies)
+    assert "Test Patient Alpha" not in sent and "TEST-0001" not in sent, "patient details reached the provider"
+    assert "[patient name]" in sent and "[record number]" in sent
+    page_text = chat.page.evaluate("document.body.textContent")
+    assert "Test Patient Alpha" not in page_text and "TEST-0001" not in page_text, "patient details on the page or in the log"
+    assert "Patient details stay in the form, not the chat." in chat.page.locator("#ns-msgs").inner_text()
+    return calls
+
+
+@scenario
+def replay_plan_resumes(browser):
+    """3.15: a question stops "draft…, sign it off and ask Northgate"; answering it goes on."""
+    chat = Chat(browser)
+    message = "Draft 2 units O neg by 5 urgent, sign it off and ask Northgate for stock"
+    calls, reply = chat.say(message, dict(group="O neg", units=2, urgency="urgent",
+                                          neededBy=iso("2026-12-18T17:00:00"), neededByText="by 5"))
+    assert reply == '"by 5": morning or evening?', reply
+    before = chat.model.calls
+    chat.page.get_by_role("button", name="Fri 18 Dec, 17:00", exact=True).click()
+    extra, reply = chat.wait(before, True, "allow")
+    calls += extra
+    assert "ranks first" in reply, reply
+    assert "Signed off" in chat.desk(), chat.desk()
+    return calls
+
+
+@scenario
+def replay_two_requests(browser):
+    """10.3: two requests in one message; the second waits with a button."""
+    chat = Chat(browser)
+    message = "2 units O- for bed 4 and 1 unit A+ for bed 7, both urgent by 10 pm"
+    calls, reply = chat.say(message, dict(units=2, urgency="urgent"))
+    assert reply.startswith("There are two requests in that message. Drafting the first now (O−, 2 units)."), reply
+    assert "Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 22:00" in reply, reply
+    extra, _ = chat.say("sign it off")
+    calls += extra
+    waiting = chat.page.get_by_test_id("chat-queued")
+    assert waiting.inner_text() == "Start the next request: 1 unit A+, urgent, by 10 pm", waiting.inner_text()
+    chat.model.drafts["1 unit A+, urgent, by 10 pm"] = dict(group="A+", units=1, urgency="urgent")
+    before = chat.model.calls
+    waiting.click()
+    extra, reply = chat.wait(before, True, "allow")
+    calls += extra
+    assert reply.startswith("Draft saved (version 1): A+, 1 unit red cells, Urgent, needed by Fri 18 Dec, 22:00"), reply
+    return calls
+
+
+@scenario
+def replay_drawer_signoff(browser):
+    """10.6: the Activity drawer left open no longer cancels sign-off."""
+    chat = Chat(browser)
+    calls, _ = chat.say("2 units O neg by 9 PM, urgent",
+                        dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-18T21:00:00")))
+    # Send, and open the Activity drawer while the turn runs: the sign-off dialog comes up
+    # over it. Before the fix, the drawer's backdrop took the click and cancelled sign-off.
+    before = chat.model.calls
+    opened = chat.page.evaluate("""() => {
+      document.querySelector('#ns-input').value = 'ok sign off and ask northgate';
+      document.querySelector('#ns-send').click();
+      const drawer = document.querySelector('dialog#assistant-activity');
+      drawer.showModal();
+      return drawer.open;
+    }""")
+    assert opened, "the drawer must be open when the turn starts"
+    extra, reply = chat.wait(before, True, "allow")
+    calls += extra
+    assert not chat.page.locator("dialog#assistant-activity").evaluate("d => d.open")
+    assert "ranks first" in reply, reply
+    assert "Signed off" in chat.desk(), chat.desk()
+    # Northgate was asked only for what an O− patient can receive.
+    assert "Red cells O-: units, earliest expiry, last update?" in chat.page.locator("#ns-msgs").inner_text()
+    return calls
+
+
+@scenario
+def replay_chat_height(browser):
+    """23: the transcript is taller, and on desktop the input bar stays on screen."""
+    # Before: about 280 px with the chips showing. Live retest: input below the fold at 1316 x 908.
+    for width, height, least, visible in ((1440, 900, 400, True), (1316, 908, 400, True),
+                                          (1280, 720, 300, True), (1024, 768, 400, False)):
+        chat = Chat(browser, width)
+        chat.page.set_viewport_size({"width": width, "height": height})
+        chat.page.evaluate("scrollTo(0, 0)")
+        chat.page.wait_for_timeout(200)
+        h = chat.page.locator("#ns-msgs").evaluate("e => e.getBoundingClientRect().height")
+        assert h >= least, (width, h)
+        if visible:
+            bottom = chat.page.locator(".ns-inputbar").evaluate("e => e.getBoundingClientRect().bottom")
+            assert bottom <= height, (width, height, bottom)
+        chat.page.close()
+    return 0
+
+
+def main(names):
+    results = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        for name in names or SCENARIOS:
+            try:
+                results[name] = ("PASS", SCENARIOS[name](browser))
+            except AssertionError as error:
+                results[name] = ("FAIL", str(error))
+        browser.close()
+    for name, (status, detail) in results.items():
+        print(f"{status}  {name:28} {'model calls: ' + str(detail) if status == 'PASS' else detail}")
+    return all(status == "PASS" for status, _ in results.values())
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main(sys.argv[1:]) else 1)

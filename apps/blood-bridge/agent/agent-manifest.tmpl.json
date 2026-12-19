@@ -1,0 +1,77 @@
+{
+  "brand": "Blood Bridge Assistant",
+  "networks": [
+    {
+      "name": "blood_bridge",
+      "front_man": "bridge_desk",
+      "hocon": "./blood_bridge.network.json",
+      "description": "Find compatible red cell units across blood banks: I structure your request, a doctor signs it off, and I ask each bank you approve and rank the offers by code. Sample data, not for clinical use.",
+      "tags": ["agentified-website", "healthcare", "blood-bank"],
+      "sample_queries": [
+        "2 units of O negative red cells, needed by 2:30 PM today, urgent.",
+        "Which donor groups can an A+ patient receive?",
+        "Sign off the request.",
+        "Ask Northgate for compatible stock and rank the offers.",
+        "Can you arrange transport for the units?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "@@DEMO_ROUTER@@",
+    "mock": true,
+    "byok_router": "https://generativelanguage.googleapis.com/v1beta/openai/"
+  },
+  "allowed_peers": "@@ALLOWED_PEERS@@",
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the blood banks in allowed_peers, after the visitor agrees on a consent card, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "blood_bridge",
+    "front_man": "bridge_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#24292f"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "blood_bridge",
+        "front_man": "bridge_desk",
+        "aliases": ["blood_bridge", "bridge_desk"],
+        "url": "blood_bridge"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk_state",
+      "draft_request",
+      "stop_request",
+      "compatible_groups",
+      "sign_off_request",
+      "record_offer",
+      "rank_offers"
+    ]
+  }
+}

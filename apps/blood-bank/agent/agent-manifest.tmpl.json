@@ -1,0 +1,68 @@
+{
+  "brand": "@@BANK_NAME@@ Assistant",
+  "networks": [
+    {
+      "name": "@@NETWORK@@",
+      "front_man": "bank_desk",
+      "hocon": "./@@NETWORK@@.network.json",
+      "description": "Ask about @@BANK_NAME@@'s red cell stock: units by blood group, earliest expiry and when the stock was last updated. Sample data from a fictional blood bank.",
+      "tags": ["agentified-website", "healthcare", "blood-bank"],
+      "sample_queries": [
+        "How many O negative units do you have?",
+        "Which groups are low on stock?",
+        "When does your earliest B+ unit expire?",
+        "Can you reserve 2 units of O+ for me?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "@@DEMO_ROUTER@@",
+    "mock": true,
+    "byok_router": "https://generativelanguage.googleapis.com/v1beta/openai/"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. Shares get_stock with the hospital desk through its action bridge."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "@@NETWORK@@",
+    "front_man": "bank_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#24292f"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "@@NETWORK@@",
+        "front_man": "bank_desk",
+        "aliases": ["@@NETWORK@@", "bank_desk"],
+        "url": "@@NETWORK@@"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_stock"]
+  }
+}

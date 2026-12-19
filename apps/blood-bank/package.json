@@ -1,0 +1,33 @@
+{
+  "name": "@bb/blood-bank",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Blood bank site, built once per bank from sites/<bank>.json.",
+  "scripts": {
+    "dev": "vite --mode northgate",
+    "build:northgate": "vite build --mode northgate",
+    "preview": "vite preview --mode northgate",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bb/blood-rules": "workspace:*",
+    "@bb/schemas": "workspace:*",
+    "@bb/ui": "workspace:*",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@bb/agent-kit": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,80 @@
+import { AgentPanel, installReview } from "@bb/agent-kit";
+import { toast } from "@bb/ui";
+import { useStore } from "zustand";
+import { reviewSignOff, signOffReviews } from "../agent/review.js";
+import { conversation } from "../desk/conversation.js";
+import { redactPatient } from "../desk/private.js";
+import { desk } from "../desk/store.js";
+import { NORTHGATE } from "../sites.js";
+import { ChatChoices } from "./ChatChoices.js";
+import { SignOffDialog } from "./SignOffDialog.js";
+
+const GREETING =
+  `I can structure a red cell request, have a doctor sign it off, ask ${NORTHGATE.name} for compatible stock once you approve, and rank the offers by code. ` +
+  "For example: 2 units of O negative red cells, needed within 2 hours, urgent.";
+
+/** The desk's assistant, and the dialog its sign-off opens. */
+export function AssistantPanel() {
+  const step = useStore(desk.store, (s) =>
+    s.status === "empty" ? 0 : s.status === "draft" ? 1 : s.offers.length ? 3 : 2,
+  );
+  return (
+    <>
+      <AgentPanel
+        greeting={GREETING}
+        chatExtras={<ChatChoices />}
+        consentNotSent="Not sent: patient name and record number. They stay on this page."
+        onTurn={(text) => conversation.heard(text)}
+        redact={redactPatient}
+        onNewChat={() => conversation.clear({ chat: true })}
+        demo={{
+          start: () => {
+            desk.beginDemo();
+            conversation.reset();
+          },
+          step,
+          showResult: () => {
+            const results = document.getElementById("desk-offers");
+            results?.focus({ preventScroll: true });
+            results?.scrollIntoView({ block: "center" });
+          },
+        }}
+        onBoot={(engine) => {
+          installReview(engine, { sign_off_request: reviewSignOff });
+          const consent = engine.onConsent.bind(engine);
+          engine.onConsent = async (info) => {
+            const before = desk.store.getState();
+            if (!before.request || before.status !== "signed_off" || !before.signedOffAt)
+              return "decline";
+            const decision = await consent(info);
+            return desk.store.getState().version === before.version ? decision : "decline";
+          };
+        }}
+      />
+      <AgentSignOff />
+    </>
+  );
+}
+
+/** The sign-off dialog, opened by the assistant's sign_off_request. */
+function AgentSignOff() {
+  const pending = useStore(signOffReviews, (s) => s.pending);
+  return (
+    <SignOffDialog
+      open={pending !== null}
+      request={pending?.request ?? null}
+      technical={pending?.technical}
+      onConfirm={() => {
+        pending?.resolve(true);
+        if (desk.getSnapshot().status === "signed_off") {
+          toast.success("Request signed off", {
+            description: "Group and units are locked. Banks can now be contacted.",
+          });
+        }
+      }}
+      onOpenChange={(open) => {
+        if (!open) pending?.resolve(false);
+      }}
+    />
+  );
+}

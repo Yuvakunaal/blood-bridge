@@ -1,0 +1,13 @@
+{
+  "name": "@bb/blood-rules",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Red-cell compatibility, blood group normalising and offer ranking. Pure TypeScript, no dependencies.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

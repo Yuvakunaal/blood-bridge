@@ -1,0 +1,443 @@
+import { Badge, Button, Icon, Panel, StatusBadge, cn } from "@bb/ui";
+import { ActivityDrawer, TraceContext, type ActivityTrace } from "./ActivityDrawer.js";
+import {
+  Activity,
+  KeyRound,
+  MessagesSquare,
+  Play,
+  LogOut,
+  ListOrdered,
+  ClipboardList,
+  Signature,
+  Warehouse,
+} from "lucide-react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { attachChat, chatActivity, resetChatContext } from "./chat.js";
+import { installChatFeel } from "./chat-input.js";
+import { UsageLimitsFields, UsagePill } from "./UsagePill.js";
+import { startWorker, removeDemo } from "./demo-model/lifecycle.js";
+import { steps, offScript, prefix } from "./demo-model/protocol.js";
+import { installProgress } from "./progress.js";
+import { installTurnGuard } from "./turn-guard.js";
+import { bootRuntime } from "./boot-runtime.js";
+import { installKeyGate, type KeyGate } from "./key-gate.js";
+import { installConsentFocus } from "./review.js";
+import type { RuntimeEngine } from "./runtime-types.js";
+
+/*
+ * The assistant panel: the agentic-web runtime's own chat, settings and agents views,
+ * mounted in #agent-app with the four slots the runtime fills (agentify-website,
+ * bundle_and_hosting.md, "Mounting"), and styled through runtime-skin.css.
+ *
+ * React renders the mount once and never again, so it never touches the runtime's DOM.
+ * The page keeps working when the assistant fails to load.
+ */
+
+/** What the locked panel asks for, in place of the chat input. */
+export const KEY_PROMPT = "Add your AI provider key to use the assistant";
+
+export interface AgentPanelProps {
+  /** The folder that holds agent-manifest.json. Defaults to this page's folder. */
+  siteBase?: string;
+  /** The first chat message: what the assistant can do here. */
+  greeting: string;
+  /** Install the site's own hooks, such as its confirmation dialogs. Runs once. */
+  onBoot?: (engine: RuntimeEngine, gate: KeyGate) => void;
+  demo?: { start: () => void; step: number; showResult: () => void };
+  /** The site's own chat controls, such as answer choices, shown just above the input. */
+  chatExtras?: React.ReactNode;
+  /** One line on the consent card: what this site never sends to a partner. */
+  consentNotSent?: string;
+  /** One more line under the key notice, such as why another site's key isn't used. */
+  keyNote?: string;
+  /** Told each message as the model gets it, then "" when its turn ends. */
+  onTurn?: (text: string) => void;
+  /** Takes patient details out of a message before the model sees it. */
+  redact?: (text: string) => string;
+  /** The coordinator pressed New chat: the runtime has cleared its history. */
+  onNewChat?: () => void;
+  className?: string;
+}
+
+type Status = "loading" | "ready" | "failed";
+
+/** The mount the runtime fills. Memoized with no props, so React never re-renders it. */
+const RuntimeMount = memo(function RuntimeMount({
+  mountRef,
+}: {
+  mountRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <div id="agent-app" ref={mountRef}>
+      <div data-ns-slot="settings" />
+      <div data-ns-slot="chat" />
+      <ActivityDrawer />
+    </div>
+  );
+});
+
+const NO_GATE = { locked: true, subscribe: () => () => {} };
+
+/** Each mount's key gate. The boot is cached per mount, so its gate is too. */
+const gates = new WeakMap<HTMLElement, KeyGate>();
+const extrasHosts = new WeakMap<HTMLElement, HTMLElement>();
+const limitHosts = new WeakMap<HTMLElement, HTMLElement>();
+
+export function AgentPanel({
+  siteBase,
+  greeting,
+  onBoot,
+  demo,
+  chatExtras,
+  consentNotSent,
+  keyNote,
+  onTurn,
+  onNewChat,
+  redact,
+  className,
+}: AgentPanelProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const [extrasHost, setExtrasHost] = useState<HTMLElement | null>(null);
+  const [limitsHost, setLimitsHost] = useState<HTMLElement | null>(null);
+  const [trace, setTrace] = useState<ActivityTrace>();
+  const [status, setStatus] = useState<Status>("loading");
+  const [gate, setGate] = useState<KeyGate | null>(null);
+  const [mode, setMode] = useState<"idle" | "starting" | "active" | "failed">("idle");
+  const demoRouter = useRef(false);
+  const currentStep = useRef<number | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const running = mode === "active";
+  const source = gate ?? NO_GATE;
+  const locked = useSyncExternalStore(source.subscribe, () => source.locked);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    let active = true;
+    const base = siteBase ?? new URL("./", location.href).href;
+    bootRuntime(mount, {
+      siteBase: base,
+      onBoot: ({ engine, trace }) => {
+        const countdown = installProgress(mount, trace);
+        // The runtime has its own Google preset. Replace only that autofill,
+        // leaving saved profiles and manually selected models alone.
+        const model = mount.querySelector<HTMLInputElement>("#ns-model");
+        const router = mount.querySelector<HTMLInputElement>("#ns-router");
+        let previousModel = model?.value;
+        model?.addEventListener("input", () => {
+          previousModel = model.value;
+        });
+        mount.querySelector("#ns-key")?.addEventListener("input", () => {
+          if (
+            model &&
+            model.value !== previousModel &&
+            model.value === "models/gemini-3.8-flash" &&
+            router?.value === "https://generativelanguage.googleapis.com/v1beta/openai"
+          ) {
+            model.value = "gemini-3.5-flash-lite";
+          }
+          previousModel = model?.value;
+        });
+        installTurnGuard(engine, countdown, mount, {
+          ...(onTurn ? { onTurn } : {}),
+          ...(redact ? { redact } : {}),
+        });
+        mount.querySelector("#ns-newchat")?.addEventListener("click", () => {
+          resetChatContext();
+          onNewChat?.();
+        });
+        attachChat(engine);
+        installChatFeel(mount);
+        // A slot we own, just above the input bar: the runtime never renders into it.
+        const host = document.createElement("div");
+        host.className = "bb-chat-extras";
+        mount.querySelector(".ns-inputbar")?.before(host);
+        extrasHosts.set(mount, host);
+        // Usage limits, at the end of AI model settings.
+        const limits = document.createElement("div");
+        limits.className = "bb-usage-settings";
+        mount.querySelector(".ns-settings-body")?.append(limits);
+        limitHosts.set(mount, limits);
+        if (demo && navigator.serviceWorker?.controller) void removeDemo().catch(() => {});
+        if (demo && engine.mockLLM) {
+          demoRouter.current = true;
+          const run = engine.runTurn.bind(engine);
+          engine.runTurn = async (...args) => {
+            const step = currentStep.current;
+            if (step === undefined) return run(...args);
+            if (!steps[step] || args[0] !== steps[step]) return { text: offScript };
+            setBusy(true);
+            const inputbar = mount.querySelector<HTMLElement>(".ns-inputbar");
+            if (inputbar) inputbar.inert = true;
+            try {
+              const result = (await run(...args)) as { text: string };
+              if (!result.text.startsWith(prefix))
+                return { text: prefix + "This step failed. Try again or exit the demo." };
+              return result;
+            } finally {
+              if (inputbar) inputbar.inert = false;
+              setBusy(false);
+            }
+          };
+        }
+        const keyGate = installKeyGate(engine);
+        // Save and start reloads the document. Override restored disclosure state once.
+        const settings = mount.querySelector<HTMLDetailsElement>(".ns-settings");
+        if (!keyGate.locked && settings) settings.open = false;
+        // Keep the original inputs and listeners, with the same visual and Tab order.
+        const fields = settings?.querySelector<HTMLDetailsElement>(".ns-settings-advanced");
+        const actions = settings?.querySelector(".ns-start-actions");
+        if (fields && actions) {
+          fields.open = true;
+          actions.before(fields);
+        }
+        installConsentFocus(engine, consentNotSent);
+        onBoot?.(engine, keyGate);
+        gates.set(mount, keyGate);
+      },
+    })
+      .then((result) => {
+        if (!active) return;
+        setTrace(result.trace);
+        setGate(gates.get(mount) ?? null);
+        setExtrasHost(extrasHosts.get(mount) ?? null);
+        setLimitsHost(limitHosts.get(mount) ?? null);
+        setStatus("ready");
+      })
+      .catch((error: unknown) => {
+        console.error("Assistant startup failed", error);
+        if (active) setStatus("failed");
+      });
+    return () => {
+      active = false;
+    };
+    // Boot once: the runtime owns the mount from here on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // While locked, nothing can be typed or sent: the input bar is hidden and inert, and a
+  // key press or click that still reaches it (from a script) stops here, before the
+  // runtime's own handlers.
+  useEffect(() => {
+    if (status !== "ready") return;
+    const mount = mountRef.current!;
+    const inputbar = mount.querySelector<HTMLElement>(".ns-inputbar");
+    if (inputbar) inputbar.inert = locked;
+    const stop = (event: Event) => {
+      if (!locked) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    inputbar?.addEventListener("keydown", stop, true);
+    inputbar?.addEventListener("click", stop, true);
+    // The site's greeting replaces the runtime's generic first message.
+    const first = mount.querySelector<HTMLElement>("#ns-msgs .ns-msg.bot");
+    if (first)
+      first.textContent = running
+        ? prefix + "Follow the three steps below. You decide whether to sign and contact Northgate."
+        : greeting;
+    // The Provider URL field shows the scripted demo router until a key brings its own;
+    // the runtime then uses byok_router or the key's provider. Clear it, so the field
+    // shows its neutral placeholder. This changes a value, not the runtime.
+    const router = mount.querySelector<HTMLInputElement>("#ns-router");
+    if (router && /\/demo-llm\/v1\/?$/.test(router.value)) router.value = "";
+    return () => {
+      inputbar?.removeEventListener("keydown", stop, true);
+      inputbar?.removeEventListener("click", stop, true);
+    };
+  }, [status, locked, greeting, running]);
+
+  useEffect(() => {
+    if (running && demo) currentStep.current = demo.step;
+  }, [running, demo]);
+  useEffect(() => {
+    chatActivity.setState({ demo: running });
+  }, [running]);
+
+  const startDemo = async () => {
+    if (!gate?.locked || !demo || mode === "starting") return;
+    if (!demoRouter.current) {
+      setMode("failed");
+      return;
+    }
+    setMode("starting");
+    try {
+      await startWorker();
+      const settings = mountRef.current?.querySelector<HTMLDetailsElement>(".ns-settings");
+      if (settings) settings.open = false;
+      currentStep.current = 0;
+      demo.start();
+      gate.unlockForDemo();
+      setMode("active");
+    } catch {
+      setMode("failed");
+    }
+  };
+  const sendStep = () => {
+    const input = mountRef.current?.querySelector<HTMLInputElement>("#ns-input");
+    const prompt = demo && steps[demo.step];
+    if (!input || !prompt || busy) return;
+    input.value = prompt;
+    mountRef.current?.querySelector<HTMLButtonElement>("#ns-send")?.click();
+  };
+  const exitDemo = async () => {
+    try {
+      await removeDemo();
+    } finally {
+      location.reload();
+    }
+  };
+  const editLimits = () => {
+    const settings = mountRef.current?.querySelector<HTMLDetailsElement>(".ns-settings");
+    if (!settings) return;
+    settings.open = true;
+    const field = mountRef.current?.querySelector<HTMLInputElement>("#bb-limit-minute");
+    field?.scrollIntoView({ block: "nearest" });
+    // After the popover returns focus to its button.
+    setTimeout(() => field?.focus(), 0);
+  };
+  const openSettings = () => {
+    const settings = mountRef.current?.querySelector<HTMLDetailsElement>(".ns-settings");
+    if (!settings) return;
+    settings.open = true;
+    settings.scrollIntoView({ block: "nearest" });
+    mountRef.current?.querySelector<HTMLInputElement>("#ns-key")?.focus();
+  };
+
+  return (
+    <Panel
+      title="Assistant"
+      icon={MessagesSquare}
+      actions={
+        status === "ready" && (
+          <>
+            <UsagePill onEditLimits={editLimits} />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Activity}
+              className="px-1"
+              aria-label="Activity"
+              title="Activity"
+              aria-haspopup="dialog"
+              aria-controls="assistant-activity"
+              onClick={() =>
+                mountRef.current
+                  ?.querySelector<HTMLDialogElement>("#assistant-activity")
+                  ?.showModal()
+              }
+            >
+              <span className="max-[479px]:sr-only">Activity</span>
+            </Button>
+          </>
+        )
+      }
+      badges={
+        running ? (
+          <Badge icon={Play} tone="info">
+            Guided demo
+          </Badge>
+        ) : status === "ready" ? (
+          <StatusBadge status={locked ? "needs_key" : "ready"} />
+        ) : status === "failed" ? (
+          <StatusBadge status="not_loaded" />
+        ) : null
+      }
+      className={cn("[&>header]:gap-x-1 [&>header]:px-3 [&>header>div]:gap-1", className)}
+      bodyClassName="p-0"
+      busy={status === "loading"}
+    >
+      {running || (status === "ready" && locked) ? null : (
+        <p
+          id="assistant-status"
+          role="status"
+          className="border-b border-line px-4 py-3 text-sm text-muted"
+        >
+          {status === "loading"
+            ? "Loading the assistant…"
+            : status === "failed"
+              ? "The assistant could not load. You can still use the page directly."
+              : "Connected to this page. It asks before anything that cannot be undone, and before contacting a blood bank."}
+        </p>
+      )}
+      <div
+        className={cn("bb-agent", status === "failed" && "hidden")}
+        data-key-gate={locked ? "locked" : "open"}
+      >
+        <TraceContext.Provider value={trace}>
+          <RuntimeMount mountRef={mountRef} />
+        </TraceContext.Provider>
+      </div>
+      {extrasHost && chatExtras && !locked ? createPortal(chatExtras, extrasHost) : null}
+      {limitsHost ? createPortal(<UsageLimitsFields />, limitsHost) : null}
+      {running && demo && (
+        <div className="flex flex-col gap-2 border-t border-line bg-subtle px-4 py-3">
+          <p role="status" className="text-sm text-muted">
+            {busy
+              ? "Follow the assistant’s prompts above."
+              : demo.step === 3
+                ? "Demo complete. Review the ranked offer on the desk."
+                : `Step ${demo.step + 1} of 3. ${steps[demo.step]}`}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {demo.step < 3 && (
+              <Button
+                disabled={busy}
+                variant="primary"
+                size="sm"
+                icon={demo.step === 0 ? ClipboardList : demo.step === 1 ? Signature : Warehouse}
+                onClick={sendStep}
+              >
+                {["Draft request", "Sign off", "Ask Northgate"][demo.step]}
+              </Button>
+            )}
+            {demo.step === 3 && !busy && (
+              <Button size="sm" icon={ListOrdered} onClick={demo.showResult}>
+                View offer
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" icon={LogOut} onClick={exitDemo}>
+              Exit demo
+            </Button>
+          </div>
+        </div>
+      )}
+      {status === "ready" && locked ? (
+        <div role="note" className="flex items-start gap-3 border-t border-line px-4 py-3">
+          {/* The icon box is one text line tall, so the icon centres on the first line. */}
+          <span className="flex h-5 items-center">
+            <Icon icon={KeyRound} className="text-low" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <p className="text-base font-medium">{KEY_PROMPT}</p>
+            <p className="text-sm text-muted">
+              It runs in this browser, and your key goes only to your AI provider.
+            </p>
+            {keyNote ? <p className="text-sm text-muted">{keyNote}</p> : null}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" icon={KeyRound} onClick={openSettings}>
+                Add key
+              </Button>
+              {demo && (
+                <Button size="sm" icon={Play} onClick={startDemo} disabled={mode === "starting"}>
+                  {mode === "starting" ? "Starting…" : "Guided demo"}
+                </Button>
+              )}
+            </div>
+            {demo && (
+              <p className="text-sm text-muted">
+                The scripted demo uses a temporary desk. Exit reloads your saved request.
+              </p>
+            )}
+            {mode === "failed" && (
+              <p role="alert" className="text-sm text-urgent">
+                The demo could not start. Enable service workers and try again.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}

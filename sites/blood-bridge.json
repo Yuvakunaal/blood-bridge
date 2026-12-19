@@ -1,0 +1,9 @@
+{
+  "id": "blood-bridge",
+  "kind": "desk",
+  "name": "Blood Bridge",
+  "shortName": "Blood Bridge",
+  "networkName": "blood_bridge",
+  "hospital": "Sundarpur City Hospital",
+  "origins": { "local": "http://127.0.0.1:8090", "prod": "https://blood-bridge.pages.dev" }
+}
