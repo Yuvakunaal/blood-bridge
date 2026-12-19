@@ -1,7 +1,8 @@
 export interface Receipt {
   action: string;
   status: string;
-  result?: { ok?: boolean; version?: number; status?: string };
+  result?: { ok?: boolean; version?: number; status?: string; reason?: string };
+  error?: string;
 }
 
 export class Outcomes {
@@ -29,6 +30,12 @@ export class Outcomes {
           break;
         case "get_stock":
           this.done.add("Northgate stock was checked.");
+          break;
+        case "request_hold":
+          this.done.add("Northgate saved a pending hold.");
+          break;
+        case "get_hold_status":
+          this.done.add("The hold status was checked.");
           break;
         case "compatible_groups":
           this.done.add("Compatible groups were checked.");

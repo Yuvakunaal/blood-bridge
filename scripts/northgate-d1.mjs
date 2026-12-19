@@ -2,13 +2,16 @@
 // Cloudflare account: everything runs with --local in apps/blood-bank/.wrangler/state.
 //
 //   node scripts/northgate-d1.mjs migrate   apply apps/blood-bank/migrations (idempotent)
-//   node scripts/northgate-d1.mjs reset     delete the local database, then migrate
+//   node scripts/northgate-d1.mjs reset     clear holds and put the seed stock back; safe while
+//                                           pnpm local is running
 //   node scripts/northgate-d1.mjs api       migrate, then serve the API on :8788 for the
 //                                           Vite dev server's /api proxy (pnpm dev:bank)
 import { spawn, spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { ROOT } from "./lib/sites.mjs";
+import { seedSql } from "./northgate-seed.mjs";
 
 export const BANK_DIR = path.join(ROOT, "apps", "blood-bank");
 export const WRANGLER = path.join(BANK_DIR, "node_modules", ".bin", "wrangler");
@@ -38,9 +41,46 @@ export function migrateLocal() {
   if (result.status !== 0) throw new Error("Local D1 migration failed.");
 }
 
+/**
+ * Back to the seed: no holds, no audit rows, the seed stock and stock version 1. Runs SQL
+ * on the local database, so it is safe while wrangler pages dev has it open.
+ */
 export function resetLocal() {
-  rmSync(path.join(BANK_DIR, PERSIST, "v3", "d1"), { recursive: true, force: true });
   migrateLocal();
+  const site = JSON.parse(readFileSync(path.join(ROOT, "sites", "northgate.json"), "utf8"));
+  const dir = mkdtempSync(path.join(tmpdir(), "northgate-reset-"));
+  const file = path.join(dir, "reset.sql");
+  writeFileSync(
+    file,
+    [
+      "DELETE FROM holds;",
+      "DELETE FROM audit;",
+      "DELETE FROM stock;",
+      "UPDATE meta SET value = 1 WHERE key = 'stock_version';",
+      seedSql(site),
+    ].join("\n"),
+  );
+  try {
+    const result = spawnSync(
+      WRANGLER,
+      [
+        "d1",
+        "execute",
+        DATABASE,
+        "--local",
+        "-c",
+        "wrangler.dev.jsonc",
+        "--persist-to",
+        PERSIST,
+        "--file",
+        file,
+      ],
+      { cwd: BANK_DIR, stdio: "inherit", env: { ...process.env, CI: "1" } },
+    );
+    if (result.status !== 0) throw new Error("Local D1 reset failed.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** wrangler pages dev for Northgate: its static files, its Functions and the local D1. */

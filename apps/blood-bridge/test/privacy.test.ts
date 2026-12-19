@@ -33,7 +33,17 @@ describe("patient details", () => {
 
   it("never appear in any desk result or snapshot, even when passed in by mistake", () => {
     patientPrivate.set({ name: NAME, mrn: MRN });
-    const desk = createDeskStore({ now: () => new Date("2026-12-18T08:00:00Z") });
+    const desk = createDeskStore({
+      now: () => new Date("2026-12-18T08:00:00Z"),
+      holdBanks: [
+        {
+          bankId: "northgate",
+          bankName: "Northgate Blood Centre",
+          shortName: "Northgate",
+          tool: "northgate_blood_centre",
+        },
+      ],
+    });
     const smuggled = { patientName: NAME, mrn: MRN, ward: WARD, phone: PHONE };
     const results: unknown[] = [
       desk.draftRequest({
@@ -57,6 +67,9 @@ describe("patient details", () => {
         ...smuggled,
       }),
       desk.rankOffers(),
+      // The text Northgate gets for a hold: group, units, needed-by and the reference.
+      desk.prepareHold({ purpose: "reserve", ...smuggled }),
+      desk.prepareHold({ purpose: "reserve" }),
       desk.getSnapshot(),
     ];
     const text = JSON.stringify(results);

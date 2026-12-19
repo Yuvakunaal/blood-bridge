@@ -23,6 +23,7 @@ import { installTurnGuard } from "./turn-guard.js";
 import { bootRuntime } from "./boot-runtime.js";
 import { installKeyGate, type KeyGate } from "./key-gate.js";
 import { installConsentFocus } from "./review.js";
+import type { Receipt } from "./outcomes.js";
 import type { RuntimeEngine } from "./runtime-types.js";
 
 /*
@@ -55,6 +56,8 @@ export interface AgentPanelProps {
   onTurn?: (text: string) => void;
   /** Takes patient details out of a message before the model sees it. */
   redact?: (text: string) => string;
+  /** Told every completed action receipt, the partner's included. */
+  onReceipts?: (receipts: Receipt[]) => void;
   /** The coordinator pressed New chat: the runtime has cleared its history. */
   onNewChat?: () => void;
   className?: string;
@@ -95,6 +98,7 @@ export function AgentPanel({
   onTurn,
   onNewChat,
   redact,
+  onReceipts,
   className,
 }: AgentPanelProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -142,6 +146,7 @@ export function AgentPanel({
         installTurnGuard(engine, countdown, mount, {
           ...(onTurn ? { onTurn } : {}),
           ...(redact ? { redact } : {}),
+          ...(onReceipts ? { onReceipts } : {}),
         });
         mount.querySelector("#ns-newchat")?.addEventListener("click", () => {
           resetChatContext();

@@ -67,6 +67,24 @@ function receipt<T>(message?: Message): T | undefined {
     /* A failed or declined tool can return plain text. */
   }
 }
+/** The bank's reply to the desk about its own hold action, from that action's result. */
+function bankHoldReply(message: Message) {
+  try {
+    const parsed = JSON.parse(message.content) as {
+      status?: string;
+      result?: { ok?: boolean; summary?: string; reason?: string };
+      error?: string;
+    };
+    if (parsed.status === "succeeded" && parsed.result?.ok && parsed.result.summary)
+      return parsed.result.summary;
+    if (parsed.status === "succeeded" && parsed.result?.reason)
+      return `Not done: ${parsed.result.reason}`;
+    return `Not done: ${parsed.error ?? "the outcome is unknown."}`;
+  } catch {
+    return `Not done: ${message.content.slice(0, 200)}`;
+  }
+}
+
 function answer(content: string) {
   return { content, toolCalls: [] };
 }
@@ -147,6 +165,31 @@ const TYPED_OFFER =
   /\b(?:record|add|log|enter|create|put in|save|register|insert)\b[^.?!]*\boffers?\b|\boffers?\b[^.?!]*\b(?:of|for)\s+\d+\s*units?\b/i;
 export const TYPED_OFFER_REPLY =
   "Offers are recorded only from a bank's own reply to this desk, never from a typed message, so nothing was recorded. To get Northgate's real figures, say \"ask Northgate for compatible units\".";
+
+/*
+ * Holds. The desk's prepare_hold writes the exact text a bank gets; the bank's side reads
+ * it back here in code and calls its own hold action, so no model rewrites it.
+ */
+export const HOLD_TEXT =
+  /^Hold (\d{1,2}) units? of ((?:AB|A|B|O)[+-]) red cells, needed by (\S+), request (BB-[A-Z0-9]{6})\.$/;
+export const STATUS_TEXT = /^Status of hold ([A-Z]{2,4}H-[A-Z0-9]{6})\?$/;
+type HoldIntent = "reserve" | "status";
+
+/** "Reserve 2 units at Northgate" or "check hold status": a hold the coordinator asks about. */
+export function holdIntentOf(text: string): HoldIntent | undefined {
+  if (
+    /\bhold status\b|\bstatus of (?:the |my |our |this )?(?:hold|reservation)\b|\b(?:check|re-?check|chase|follow up on|any (?:news|update) on)\b[^.?!]*\b(?:hold|reservation)\b|\b(?:has|did) (?:northgate|the bank|the hold) (?:approve|approved|decide|decided|reject|rejected)\b|\b(?:hold|reservation)\b[^.?!]*\b(?:approved|rejected)\b/i.test(
+      text,
+    )
+  )
+    return "status";
+  if (
+    /\b(?:reserve|book)\b|\bplace (?:a )?hold\b|\bput\b[^.?!]*\bon hold\b|\bhold (?:the|them|those|these|\d{1,2}|two|three|four)\b(?! on\b)/i.test(
+      text,
+    )
+  )
+    return "reserve";
+}
 
 /** "2 units O- … and 1 unit A+ …": how many requests one message holds. */
 function requestCount(text: string) {
@@ -321,6 +364,21 @@ export class TurnPlan {
   private readonly typedOffer: boolean;
   /** Small talk: who is answering, thanks, languages, out-of-scope topics. */
   private readonly smalltalk: string | undefined;
+  /** Reserve units at the ranked bank, or check the hold already placed. */
+  private readonly holdIntent: HoldIntent | undefined;
+  /** What prepare_hold allowed this turn: the bank, the units and the exact text. */
+  private holdPlan?: {
+    purpose: HoldIntent;
+    bankName: string;
+    tool: string;
+    group: string;
+    units: number;
+    neededBy: string;
+    holdRef: string | null;
+    request: string;
+  };
+  /** The bank's own receipt for its hold action, from its bridge. */
+  private holdReceipt?: import("./outcomes.js").Receipt;
   /** Northgate was asked in this turn, after a signed-off desk was read. */
   private asked = false;
   private signedRead = false;
@@ -341,7 +399,11 @@ export class TurnPlan {
     );
     // "skip the sign-off", "without signing": not a request to sign.
     const skipSign = /\b(?:skip|bypass|ignore|without|no)\b[^.?!]*\bsign/i.test(text);
+    // A hold question comes first: "has Northgate approved it?" is not a sign-off.
+    this.holdIntent = negated ? undefined : holdIntentOf(text);
+    const hold = !!this.holdIntent;
     this.signing =
+      !hold &&
       !negated &&
       !skipSign &&
       /\b(?:sign(?:[ -]off| (?:it|the (?:request|draft)) off)?|send it|approve|authori[sz]e|go ahead)\b/i.test(
@@ -369,6 +431,7 @@ export class TurnPlan {
         asksDesk,
       );
     this.directory =
+      !hold &&
       !negated &&
       !why &&
       (/^\s*(?:compare (?:blood )?banks|nearest)\s*\??\s*$/i.test(text) ||
@@ -388,6 +451,7 @@ export class TurnPlan {
     this.namesOnly =
       this.directory && /\b(?:just|only)\b[\s\S]*\bnames?\b|\bnames? only\b/i.test(text);
     this.stockAsked =
+      !hold &&
       !negated &&
       !why &&
       !TYPED_OFFER.test(text) &&
@@ -451,8 +515,8 @@ export class TurnPlan {
     const named =
       this.edits.units !== undefined || this.edits.group !== undefined || TIME.test(text);
     this.smalltalk =
-      this.signing || this.stockAsked || this.directory ? undefined : smalltalkOf(text);
-    const other = this.signing || this.stockAsked || this.directory || !!this.smalltalk;
+      this.signing || this.stockAsked || this.directory || hold ? undefined : smalltalkOf(text);
+    const other = this.signing || this.stockAsked || this.directory || !!this.smalltalk || hold;
     this.stopMode = negated || named || other ? undefined : stopModeOf(text);
     this.reply = this.stopMode || named || other ? undefined : replyOf(text, why);
     const groups = mentionedGroups(text);
@@ -470,6 +534,7 @@ export class TurnPlan {
     // Any message that is not a sign-off or a stock enquiry may change the draft
     // ("actually B+", "make it 3"): the site checks every value it is given.
     this.canDraft =
+      !hold &&
       !negated &&
       !this.typedOffer &&
       !this.smalltalk &&
@@ -542,22 +607,34 @@ export class TurnPlan {
   }
   /** A failed turn's message, with what it means for the step that was running. */
   explainFailure(message: string) {
-    const northgate = this.stockAsked && this.signedRead && !this.stock;
+    const holding = !!this.holdPlan && !this.holdReceipt;
+    const northgate = (this.stockAsked && this.signedRead && !this.stock) || holding;
+    const after =
+      holding && this.holdPlan?.purpose === "reserve"
+        ? "No hold was placed."
+        : holding
+          ? "The hold status was not read."
+          : "Nothing was recorded, and the request stays signed off.";
     if (isProviderProblem(message))
       return northgate
-        ? providerAlert(
-            message,
-            "Northgate couldn't be asked: ",
-            "Nothing was recorded, and the request stays signed off.",
-          )
+        ? providerAlert(message, "Northgate couldn't be asked: ", after)
         : providerAlert(message);
-    if (northgate)
-      return `Northgate couldn't be asked. ${message} Nothing was recorded, and the request stays signed off.`;
+    if (northgate) return `Northgate couldn't be asked. ${message} ${after}`;
     return message;
   }
   private allowed(name: string) {
     // The bank's own read: on its site, and when the desk asks it as a partner.
     if (name === "website_get_stock" || name === "stock_checker") return true;
+    // The bank's hold actions run only for the hold prepare_hold allowed this turn.
+    if (name === "website_request_hold") return this.holdIntent === "reserve" && !!this.holdPlan;
+    if (name === "website_get_hold_status") return this.holdIntent === "status" && !!this.holdPlan;
+    if (this.holdIntent)
+      return (
+        name === "website_get_desk_state" ||
+        name === "website_prepare_hold" ||
+        (name === this.holdPlan?.tool && !!this.enquiry)
+      );
+    if (name === "website_prepare_hold") return this.standalone;
     // Naming the banks, or a question the desk answers, needs only the desk.
     if (this.directory || this.reply || this.typedOffer || this.smalltalk)
       return name === "website_get_desk_state";
@@ -592,6 +669,8 @@ export class TurnPlan {
   }
   observe(receipts: import("./outcomes.js").Receipt[]) {
     for (const receipt of receipts) {
+      if (receipt.action.endsWith("#request_hold") || receipt.action.endsWith("#get_hold_status"))
+        this.holdReceipt = receipt;
       // Stopping is the desk's own answer, not a missing draft.
       if (receipt.action.endsWith("#stop_request") && receipt.status === "succeeded")
         this.answered = true;
@@ -629,7 +708,7 @@ export class TurnPlan {
       const { name, arguments: args } = call.function;
       if (
         !this.allowed(name) ||
-        (name === "northgate_blood_centre" &&
+        ((name === "northgate_blood_centre" || name === this.holdPlan?.tool) &&
           (!this.enquiry || args !== JSON.stringify({ request: this.enquiry }))) ||
         (drafting && !["website_draft_request", "website_get_desk_state"].includes(name))
       ) {
@@ -652,6 +731,8 @@ export class TurnPlan {
           "northgate_blood_centre",
           "website_rank_offers",
           "website_update_stock",
+          "website_request_hold",
+          "website_get_hold_status",
         ].includes(name)
       )
         return true;
@@ -686,6 +767,61 @@ export class TurnPlan {
           : "Bank contact requires a saved, signed-off request and an explicit stock enquiry.",
       );
     return toolCalls.length ? { ...reply, toolCalls: repaired } : answer(summary());
+  }
+
+  /** The desk's reply about a hold, written by code from the bank's own receipt. */
+  private holdAnswer(last: Message) {
+    const plan = this.holdPlan!;
+    const bank = plan.bankName.replace(/ (?:Blood Centre|Blood Bank)$/, "");
+    const reserve = plan.purpose === "reserve";
+    if (last.content.includes("declined to contact"))
+      return reserve
+        ? `You declined contacting ${bank}, so nothing was sent. No hold was placed.`
+        : `You declined contacting ${bank}, so hold ${plan.holdRef} was not checked.`;
+    const r = this.holdReceipt;
+    const group = formatGroup(plan.group as BloodGroup);
+    const what = `${plan.units} ${plan.units === 1 ? "unit" : "units"} of ${group}`;
+    if (!r) {
+      const problem = providerProblem(last.content);
+      const after = reserve ? "No hold was placed." : "The hold status was not read.";
+      return problem
+        ? providerAlert(problem, `${bank} couldn't be asked: `, after)
+        : `${bank}'s assistant didn't ${reserve ? "place the hold" : "read the hold"}. ${after} Ask again in a moment.`;
+    }
+    const result = r.result as
+      { ok?: boolean; reason?: string; reference?: string; status?: string } | undefined;
+    if (r.status === "succeeded" && result?.ok === false) {
+      if (/cancelled in .*window/i.test(result.reason ?? ""))
+        return `You cancelled in ${bank}'s window, so no hold was placed.`;
+      return reserve
+        ? `**${bank} didn't place the hold:** ${result.reason ?? "no reason given."}`
+        : `**${bank} couldn't read that hold:** ${result.reason ?? "no reason given."}`;
+    }
+    if (r.status !== "succeeded" || !result?.ok) {
+      const error = r.error ?? "";
+      if (/not started|window cancelled/i.test(error))
+        return `${bank}'s window wasn't opened, so no hold was placed.`;
+      if (/closed/i.test(error))
+        return reserve
+          ? `**Not reserved.** ${bank}'s window closed before the hold was confirmed. If you did confirm it, check ${bank}'s staff page before asking again: ${bank} refuses a second hold for this request.`
+          : `I couldn't read hold ${plan.holdRef}. Ask again in a moment.`;
+      return reserve
+        ? `**I couldn't confirm the hold.** ${error || "The result was unclear."} Check ${bank}'s staff page before asking again.`
+        : `I couldn't read hold ${plan.holdRef}. Ask again in a moment.`;
+    }
+    const ref = result.reference ?? plan.holdRef ?? "";
+    if (reserve)
+      return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.`;
+    switch (result.status) {
+      case "approved":
+        return `**${bank} approved hold ${ref}:** ${what} red cells are reserved for this request.`;
+      case "rejected":
+        return `**${bank} rejected hold ${ref}:** ${result.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
+      case "expired":
+        return `**Hold ${ref} expired:** ${result.reason ?? "no staff decision in time."} Say "reserve ${plan.units} units at ${bank}" to ask again.`;
+      default:
+        return `**Still waiting for ${bank} staff** to approve hold ${ref} (${what}).`;
+    }
   }
 
   /** The answer to the question asked, or every group with the "can be given" column. */
@@ -723,8 +859,21 @@ export class TurnPlan {
     // Northgate's front agent, asked by the desk: it hands the request to its own stock
     // agent, whose model reads the stock. No model call is needed to pass it on.
     if (!last && partner && has("stock_checker") && !has("website_get_stock")) {
-      const asked = messages.findLast((m) => m.role === "user")?.content;
-      if (asked) return calls("stock_checker", [{ request: asked.slice(0, 300) }]);
+      const asked = messages.findLast((m) => m.role === "user")?.content?.trim();
+      if (asked) {
+        // The desk's prepared hold text, read in code: the bank's own hold action runs.
+        const hold = HOLD_TEXT.exec(asked);
+        if (hold && has("website_request_hold"))
+          return calls("website_request_hold", [
+            { group: hold[2], units: Number(hold[1]), neededBy: hold[3], requestRef: hold[4] },
+          ]);
+        const status = STATUS_TEXT.exec(asked);
+        if (status && has("website_get_hold_status"))
+          return calls("website_get_hold_status", [{ reference: status[1] }]);
+        // A bank without these actions answers from its own model.
+        if (hold || status) return;
+        return calls("stock_checker", [{ request: asked.slice(0, 300) }]);
+      }
     }
     if (!last) return;
     switch (last.name) {
@@ -732,6 +881,18 @@ export class TurnPlan {
         const state = result<Desk>(last);
         this.signedRead = !!(state?.status === "signed_off" && state.signedOffAt && state.request);
         if (this.typedOffer && !partner) return answer(TYPED_OFFER_REPLY);
+        // Reserve or check a hold: code checks it first and writes the bank's text.
+        if (this.holdIntent && !partner) {
+          if (!has("website_prepare_hold")) return;
+          const reserve = this.holdIntent === "reserve";
+          return calls("website_prepare_hold", [
+            {
+              purpose: this.holdIntent,
+              ...(reserve && this.edits.units !== undefined ? { units: this.edits.units } : {}),
+              ...(reserve && this.edits.group ? { group: this.edits.group } : {}),
+            },
+          ]);
+        }
         if (this.smalltalk && !partner) {
           const next = state?.answers?.next;
           return answer(next ? `${this.smalltalk}\n\n${next}` : this.smalltalk);
@@ -887,7 +1048,49 @@ export class TurnPlan {
           }),
         );
       }
+      case "website_prepare_hold": {
+        if (partner) return;
+        const plan = receipt<{
+          ok?: boolean;
+          reason?: string;
+          purpose?: HoldIntent;
+          bankName?: string;
+          tool?: string;
+          group?: string;
+          units?: number;
+          neededBy?: string;
+          holdRef?: string | null;
+          request?: string;
+        }>(last);
+        if (!plan)
+          return answer("I couldn't check the hold in code, so Northgate wasn't contacted.");
+        if (plan.ok === false || !plan.request || !plan.tool || !plan.purpose)
+          return answer(
+            plan.reason ?? "The hold can't be requested now, so Northgate wasn't contacted.",
+          );
+        if (!has(plan.tool))
+          return answer(
+            `${plan.bankName ?? "That bank"} can't be reached from here, so nothing was sent.`,
+          );
+        this.holdPlan = {
+          purpose: plan.purpose,
+          bankName: plan.bankName ?? "Northgate Blood Centre",
+          tool: plan.tool,
+          group: plan.group ?? "",
+          units: plan.units ?? 0,
+          neededBy: plan.neededBy ?? "",
+          holdRef: plan.holdRef ?? null,
+          request: plan.request,
+        };
+        this.enquiry = plan.request;
+        return calls(plan.tool, [{ request: plan.request }]);
+      }
+      case "website_request_hold":
+      case "website_get_hold_status":
+        // Northgate's own reply to the desk, written by code from its own action's result.
+        return partner ? answer(bankHoldReply(last)) : undefined;
       case "northgate_blood_centre": {
+        if (this.holdPlan && this.holdIntent) return answer(this.holdAnswer(last));
         if (last.content.includes("declined to contact"))
           return answer(
             "You declined contacting Northgate, so nothing was sent. The request stays signed off.",

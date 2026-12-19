@@ -1,5 +1,7 @@
 import { sampleUpdate } from "../sample/offers.js";
+import { BANKS } from "../sites.js";
 import {
+  MAX_UNITS,
   donorsFor,
   formatGroup,
   isCompatible,
@@ -13,6 +15,7 @@ import {
   type RequestProblem,
 } from "@bb/blood-rules";
 import {
+  BloodGroupSchema,
   OfferSchema,
   DeskRequestSchema,
   IsoDateTimeSchema,
@@ -45,7 +48,48 @@ export type TimelineKind =
   | "signed_off"
   | "offer_recorded"
   | "new_request"
-  | "request_cancelled";
+  | "request_cancelled"
+  | "hold_requested"
+  | "hold_checked"
+  | "hold_approved"
+  | "hold_rejected"
+  | "hold_expired";
+
+export const HOLD_STATUSES = ["pending", "approved", "rejected", "expired"] as const;
+export type HoldStatus = (typeof HOLD_STATUSES)[number];
+
+/** A hold a bank placed for this request, as the bank's own receipts reported it. */
+export interface DeskHold {
+  bankId: string;
+  bankName: string;
+  /** The bank's hold reference, such as NGH-7K2Q9D. */
+  reference: string;
+  group: BloodGroup;
+  units: number;
+  neededBy: string;
+  status: HoldStatus;
+  /** Why the bank rejected it or it expired. */
+  reason: string | null;
+  placedAt: string;
+  checkedAt: string;
+  decidedAt: string | null;
+}
+
+/** What prepare_hold checked and the exact text the bank gets. Tab memory only. */
+export interface HoldPlan {
+  purpose: "reserve" | "status";
+  bankId: string;
+  bankName: string;
+  /** The bank's partner tool, such as northgate_blood_centre. */
+  tool: string;
+  group: BloodGroup;
+  units: number;
+  neededBy: string;
+  requestRef: string;
+  holdRef: string | null;
+  /** The exact request for the bank: group, units, needed-by and references only. */
+  request: string;
+}
 
 export interface TimelineEvent {
   id: number;
@@ -65,7 +109,11 @@ export interface DeskState {
   status: DeskStatus;
   request: DeskRequest | null;
   signedOffAt: string | null;
+  /** This request's reference, given at sign-off, such as BB-4M8XQ2. No patient details. */
+  reference: string | null;
   offers: RecordedOffer[];
+  /** The hold placed for this request, if any. */
+  hold: DeskHold | null;
   timeline: TimelineEvent[];
 }
 
@@ -91,10 +139,22 @@ export interface DraftInput {
   urgency?: unknown;
 }
 
+/** A bank this desk can place holds with, and the partner tool that reaches it. */
+export interface HoldBank {
+  bankId: string;
+  bankName: string;
+  shortName: string;
+  tool: string;
+}
+
 export interface DeskStoreOptions {
   /** The clock, so tests can fix the time. */
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   now?: () => Date;
+  /** Random bytes for request references, so tests can fix them. */
+  random?: (bytes: Uint8Array) => Uint8Array;
+  /** Banks that take holds through their own site. Others are reserved by phone. */
+  holdBanks?: readonly HoldBank[];
 }
 
 export interface DeskStore {
@@ -128,6 +188,16 @@ export interface DeskStore {
   /** Cancel the request on the desk, draft or signed off, and say so on the timeline. */
   cancelRequest():
     { ok: true; version: number; request: DeskRequest; wasSignedOff: boolean } | Refusal;
+  /**
+   * The code gate before any hold contact: a signed-off request, the code ranking's first
+   * offer from a bank that takes holds, units that fit, and no active hold. Returns the
+   * exact text the bank gets. Changes nothing on the desk.
+   */
+  prepareHold(input: unknown): ({ ok: true } & HoldPlan) | Refusal;
+  /** A bank's request_hold receipt: recorded only if it matches the prepared hold. */
+  recordHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
+  /** A bank's get_hold_status receipt for this request's hold. */
+  updateHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
 }
 
 const INITIAL: DeskState = {
@@ -136,9 +206,57 @@ const INITIAL: DeskState = {
   status: "empty",
   request: null,
   signedOffAt: null,
+  reference: null,
   offers: [],
+  hold: null,
   timeline: [],
 };
+
+export const REQUEST_REF = /^BB-[A-Z0-9]{6}$/;
+const HOLD_REF = /^[A-Z]{2,4}H-[A-Z0-9]{6}$/;
+
+const HoldSchema = z.strictObject({
+  bankId: z.string().min(1).max(41),
+  bankName: z.string().min(1).max(80),
+  reference: z.string().regex(HOLD_REF),
+  group: BloodGroupSchema,
+  units: z.int().min(1).max(MAX_UNITS),
+  neededBy: IsoDateTimeSchema,
+  status: z.enum(HOLD_STATUSES),
+  reason: z.string().max(300).nullable(),
+  placedAt: IsoDateTimeSchema,
+  checkedAt: IsoDateTimeSchema,
+  decidedAt: IsoDateTimeSchema.nullable(),
+});
+
+/** What a bank's request_hold returns. Only these fields are read. */
+const PlacedSchema = z.object({
+  ok: z.literal(true),
+  reference: z.string().regex(HOLD_REF),
+  status: z.literal("pending"),
+  group: BloodGroupSchema,
+  units: z.int().min(1).max(MAX_UNITS),
+  neededBy: IsoDateTimeSchema,
+  requestRef: z.string().regex(REQUEST_REF),
+});
+
+/** What a bank's get_hold_status returns. Only these fields are read. */
+const StatusSchema = z.object({
+  ok: z.literal(true),
+  reference: z.string().regex(HOLD_REF),
+  requestRef: z.string().regex(REQUEST_REF),
+  status: z.enum(HOLD_STATUSES),
+  reason: z.string().max(300).nullable().optional(),
+  decidedAt: IsoDateTimeSchema.nullable().optional(),
+});
+
+const PrepareSchema = z.strictObject({
+  purpose: z.enum(["reserve", "status"]),
+  units: z.int().min(1).max(MAX_UNITS).optional(),
+  group: z.string().min(1).max(40).optional(),
+});
+
+const unitsOf = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
 
 const key = "blood-bridge.desk.v1";
 const snapshot = z
@@ -148,7 +266,9 @@ const snapshot = z
     status: z.enum(["empty", "draft", "signed_off"]),
     request: DeskRequestSchema.nullable(),
     signedOffAt: IsoDateTimeSchema.nullable(),
+    reference: z.string().regex(REQUEST_REF).nullable().default(null),
     offers: z.array(OfferSchema.extend({ recordedAt: IsoDateTimeSchema })),
+    hold: HoldSchema.nullable().default(null),
     timeline: z.array(
       z.strictObject({
         id: z.int().positive(),
@@ -160,6 +280,11 @@ const snapshot = z
           "offer_recorded",
           "new_request",
           "request_cancelled",
+          "hold_requested",
+          "hold_checked",
+          "hold_approved",
+          "hold_rejected",
+          "hold_expired",
         ]),
         text: z.string(),
       }),
@@ -169,11 +294,16 @@ const snapshot = z
     (s) =>
       (s.status === "empty") === (s.request === null) &&
       (s.status === "signed_off") === (s.signedOffAt !== null) &&
-      (!s.offers.length || s.status === "signed_off"),
+      (!s.offers.length || s.status === "signed_off") &&
+      (!s.hold || s.status === "signed_off"),
   );
 
 export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
   const now = options.now ?? (() => new Date());
+  const random = options.random ?? ((bytes: Uint8Array) => crypto.getRandomValues(bytes));
+  const holdBanks = options.holdBanks ?? [];
+  /** The hold contact prepare_hold allowed this turn, if any. Tab memory, never stored. */
+  let intent: HoldPlan | null = null;
   let demo = false;
   const storage = options.storage;
   const store = createStore<DeskState>()(() => {
@@ -236,6 +366,19 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     return { ok: true, version: state.version, request: structuredClone(state.request) };
   };
 
+  /** "BB-4M8XQ2": letters and digits that are not easily confused. No patient details. */
+  const newReference = () => {
+    const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    return `BB-${Array.from(random(new Uint8Array(6)), (b) => alphabet[b % alphabet.length]).join("")}`;
+  };
+
+  const rank = () => {
+    const state = store.getState();
+    if (state.status !== "signed_off" || !state.request) return null;
+    const offers = state.offers.map(({ recordedAt: _recordedAt, ...offer }) => offer);
+    return rankByRules(state.request, offers, now());
+  };
+
   const lockedRefusal = () =>
     refuse(
       "The request is signed off and locked. Start a new request to change the group or units.",
@@ -246,6 +389,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
 
     beginDemo() {
       demo = true;
+      intent = null;
       nextEventId = 1;
       store.setState(structuredClone(INITIAL), true);
     },
@@ -336,6 +480,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         version,
         status: "signed_off",
         signedOffAt,
+        reference: newReference(),
         timeline: [
           ...state.timeline,
           event(
@@ -384,15 +529,214 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     },
 
     rankOffers() {
+      const ranked = rank();
+      if (!ranked) return refuse("There is no signed-off request to rank offers for.");
+      return { ok: true, ...ranked };
+    },
+
+    prepareHold(input) {
+      intent = null;
+      const parsed = PrepareSchema.safeParse(input);
+      if (!parsed.success) return refuse(`Not prepared: ${describeIssues(parsed.error)}.`);
+      const { purpose } = parsed.data;
       const state = store.getState();
-      if (state.status !== "signed_off" || !state.request) {
-        return refuse("There is no signed-off request to rank offers for.");
+      const r = state.request;
+      if (state.status !== "signed_off" || !r || !state.reference)
+        return refuse(
+          purpose === "reserve"
+            ? "Holds are requested only for a signed-off request. Sign it off and ask Northgate for compatible units first."
+            : "There is no signed-off request, so there is no hold to check.",
+        );
+      if (purpose === "status") {
+        const h = state.hold;
+        if (!h)
+          return refuse(
+            "No hold has been placed for this request yet, so there is nothing to check.",
+          );
+        const bank = holdBanks.find((b) => b.bankId === h.bankId);
+        if (!bank) return refuse(`${h.bankName} can't be asked about holds from this desk.`);
+        intent = {
+          purpose,
+          bankId: bank.bankId,
+          bankName: bank.bankName,
+          tool: bank.tool,
+          group: h.group,
+          units: h.units,
+          neededBy: h.neededBy,
+          requestRef: state.reference,
+          holdRef: h.reference,
+          request: `Status of hold ${h.reference}?`,
+        };
+        return { ok: true, ...intent };
       }
-      const offers = state.offers.map(({ recordedAt: _recordedAt, ...offer }) => offer);
-      return { ok: true, ...rankByRules(state.request, offers, now()) };
+      const active =
+        state.hold && (state.hold.status === "pending" || state.hold.status === "approved");
+      if (active && state.hold)
+        return refuse(
+          state.hold.status === "pending"
+            ? `Hold ${state.hold.reference} at ${state.hold.bankName} is already waiting for staff approval. Say "check hold status" to ask again.`
+            : `Hold ${state.hold.reference} at ${state.hold.bankName} is already approved: ${unitsOf(state.hold.units)} of ${formatGroup(state.hold.group)} are reserved.`,
+        );
+      if (!state.offers.length)
+        return refuse(
+          "No offers yet. Ask Northgate for compatible units first: a hold is requested only for the offer code ranks first.",
+        );
+      const ranked = rank();
+      const top = ranked?.ranked[0];
+      if (!top) return refuse("No offer met the request, so there is nothing to reserve.");
+      const o = top.offer;
+      const bank = holdBanks.find((b) => b.bankId === o.bankId);
+      if (!bank)
+        return refuse(
+          `${o.bankName} ranks first, but it can't take holds from this desk. Contact it directly${holdBanks.length ? `; holds are placed here only with ${holdBanks.map((b) => b.shortName).join(", ")}` : ""}.`,
+        );
+      if (parsed.data.group !== undefined) {
+        const asked = normalizeBloodGroup(parsed.data.group);
+        if (!asked.ok) return refuse(`${asked.reason} ${asked.question}`, { field: "group" });
+        if (asked.group !== o.group)
+          return refuse(
+            `Code ranks ${formatGroup(o.group)} at ${bank.shortName} first, not ${formatGroup(asked.group)}. Reserve the ranked offer, or start a new request.`,
+            { field: "group" },
+          );
+      }
+      const units = parsed.data.units ?? Math.min(o.unitsAvailable, r.units);
+      if (units > r.units)
+        return refuse(
+          `The signed-off request is for ${unitsOf(r.units)}, so ${units} can't be reserved. Start a new request for more.`,
+          { field: "units" },
+        );
+      if (units > o.unitsAvailable)
+        return refuse(
+          `${bank.shortName} offered ${unitsOf(o.unitsAvailable)} of ${formatGroup(o.group)}, so ${units} can't be reserved there.`,
+          { field: "units" },
+        );
+      if (Date.parse(r.neededBy) <= now().getTime())
+        return refuse("The needed-by time has passed. Start a new request with a new time.");
+      intent = {
+        purpose,
+        bankId: bank.bankId,
+        bankName: bank.bankName,
+        tool: bank.tool,
+        group: o.group,
+        units,
+        neededBy: r.neededBy,
+        requestRef: state.reference,
+        holdRef: null,
+        request: `Hold ${unitsOf(units)} of ${o.group} red cells, needed by ${r.neededBy}, request ${state.reference}.`,
+      };
+      return { ok: true, ...intent };
+    },
+
+    recordHold(bankId, result) {
+      const placed = PlacedSchema.safeParse(result);
+      if (!placed.success)
+        return refuse(
+          "The bank's hold reply was not in the expected form, so nothing was recorded.",
+        );
+      const p = placed.data;
+      const plan = intent;
+      const state = store.getState();
+      if (
+        !plan ||
+        plan.purpose !== "reserve" ||
+        plan.bankId !== bankId ||
+        state.status !== "signed_off" ||
+        state.reference !== plan.requestRef ||
+        p.requestRef !== plan.requestRef ||
+        p.group !== plan.group ||
+        p.units !== plan.units ||
+        Date.parse(p.neededBy) !== Date.parse(plan.neededBy)
+      )
+        return refuse(
+          "This hold doesn't match the hold this desk asked for, so it was not recorded.",
+        );
+      intent = null;
+      const short = holdBanks.find((b) => b.bankId === bankId)?.shortName ?? plan.bankName;
+      const at = now().toISOString();
+      const hold: DeskHold = {
+        bankId,
+        bankName: plan.bankName,
+        reference: p.reference,
+        group: p.group,
+        units: p.units,
+        neededBy: plan.neededBy,
+        status: "pending",
+        reason: null,
+        placedAt: at,
+        checkedAt: at,
+        decidedAt: null,
+      };
+      store.setState({
+        version: state.version + 1,
+        hold,
+        timeline: [
+          ...state.timeline,
+          event(
+            "hold_requested",
+            `Hold ${p.reference} placed at ${short}: ${unitsOf(p.units)} ${formatGroup(p.group)}. Waiting for ${short} staff.`,
+          ),
+        ],
+      });
+      return { ok: true, hold: structuredClone(hold) };
+    },
+
+    updateHold(bankId, result) {
+      const parsed = StatusSchema.safeParse(result);
+      if (!parsed.success)
+        return refuse("The bank's status reply was not in the expected form, so nothing changed.");
+      const s = parsed.data;
+      const state = store.getState();
+      const h = state.hold;
+      if (
+        !h ||
+        state.status !== "signed_off" ||
+        h.bankId !== bankId ||
+        h.reference !== s.reference ||
+        s.requestRef !== state.reference
+      )
+        return refuse("That status is not for this request's hold, so nothing changed.");
+      intent = null;
+      const short = holdBanks.find((b) => b.bankId === bankId)?.shortName ?? h.bankName;
+      const at = now().toISOString();
+      const hold: DeskHold = {
+        ...h,
+        status: s.status,
+        reason: s.reason ?? null,
+        decidedAt: s.decidedAt ?? null,
+        checkedAt: at,
+      };
+      const what = `${unitsOf(h.units)} ${formatGroup(h.group)}`;
+      const [kind, text]: [TimelineKind, string] =
+        s.status === h.status
+          ? [
+              "hold_checked",
+              s.status === "pending"
+                ? `Checked hold ${h.reference}: still waiting for ${short} staff.`
+                : `Checked hold ${h.reference}: still ${s.status}.`,
+            ]
+          : s.status === "approved"
+            ? ["hold_approved", `${short} approved hold ${h.reference}: ${what} reserved.`]
+            : s.status === "rejected"
+              ? [
+                  "hold_rejected",
+                  `${short} rejected hold ${h.reference}: ${hold.reason ?? "no reason given."}`,
+                ]
+              : s.status === "expired"
+                ? [
+                    "hold_expired",
+                    `Hold ${h.reference} expired: ${hold.reason ?? "no staff decision in time."}`,
+                  ]
+                : ["hold_checked", `Checked hold ${h.reference}: waiting for ${short} staff.`];
+      store.setState({
+        version: state.version + 1,
+        hold,
+        timeline: [...state.timeline, event(kind, text)],
+      });
+      return { ok: true, hold: structuredClone(hold) };
     },
 
     newRequest() {
+      intent = null;
       const version = store.getState().version + 1;
       store.setState({
         ...structuredClone(INITIAL),
@@ -405,6 +749,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     cancelRequest() {
       const state = store.getState();
       if (!state.request) return refuse("There is no request to cancel.");
+      intent = null;
       const r = state.request;
       const wasSignedOff = state.status === "signed_off";
       const version = state.version + 1;
@@ -431,4 +776,12 @@ function tabStorage() {
     return undefined;
   }
 }
-export const desk = createDeskStore({ storage: tabStorage() });
+export const desk = createDeskStore({
+  storage: tabStorage(),
+  holdBanks: BANKS.map((bank) => ({
+    bankId: bank.id,
+    bankName: bank.name,
+    shortName: bank.shortName,
+    tool: bank.networkName,
+  })),
+});

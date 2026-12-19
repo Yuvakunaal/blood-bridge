@@ -473,9 +473,11 @@ describe("next-step chips fit the desk's state", () => {
       travelMinutes: 35,
       updatedAt: "2026-12-18T06:20:00Z",
     });
+    // Northgate ranks first and takes holds: reserving is the next step.
+    const units = desk.getSnapshot().request!.units;
     expect(chat.nextSteps()).toEqual([
+      `Reserve ${units} ${units === 1 ? "unit" : "units"} at Northgate`,
       "Why this bank?",
-      "What does Northgate have?",
       "Start a new request",
     ]);
     desk.newRequest();
@@ -588,13 +590,14 @@ describe("report fixes: version, time, cancel and written answers", () => {
     expect(status).toContain(
       "**Ranked first:** Northgate Blood Centre, 6 units of O− (exact match, full supply",
     );
-    // 7.2, 7.3: holds don't exist yet, so the next step doesn't pretend they do.
+    // Northgate ranks first and takes holds: the next step is to reserve there.
     expect(next).toContain(
-      "Holds aren't available yet; contact Northgate directly. Needed: 3 units of O− (ranked first, 35 min away)",
+      'Reserve 3 units of O− at Northgate (ranked first, 35 min away): say "reserve 3 units at Northgate". You confirm in Northgate\'s window, then Northgate staff approve.',
     );
-    expect(next).not.toMatch(/\bArrange\b/);
+    expect(next).not.toMatch(/\bArrange\b|aren't available/);
     expect(help).toContain("**Sign-off.**");
-    expect(help).toContain("**Now:** Holds aren't available yet");
+    expect(help).toContain("**Reserve.**");
+    expect(help).toContain("**Now:** Reserve 3 units");
     expect(why).toMatch(/^\*\*Northgate Blood Centre ranks first\*\* with 6 units of O−/);
     expect(why).toContain("- Earliest expiry 27 Dec.");
   });
@@ -607,7 +610,7 @@ describe("report fixes: version, time, cancel and written answers", () => {
     expect(chat.brief().answers.time).toMatch(/^I can't tell yet: Northgate hasn't been asked/);
     desk.recordOffer(NG);
     expect(chat.brief().answers.time).toBe(
-      "**Northgate Blood Centre's stock covers it:** 6 units of O− for the 3 units needed, 35 min away, and it's needed in 26 h (Sat 19 Dec, 14:30). **But nothing is reserved yet:** holds aren't available, so contact Northgate directly. Needed: the units.",
+      "**Northgate Blood Centre's stock covers it:** 6 units of O− for the 3 units needed, 35 min away, and it's needed in 26 h (Sat 19 Dec, 14:30). **Nothing is reserved yet:** say \"reserve 3 units at Northgate\".",
     );
     expect(chat.brief().answers.time).not.toMatch(/^Yes/);
   });

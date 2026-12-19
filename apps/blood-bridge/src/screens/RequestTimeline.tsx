@@ -1,14 +1,19 @@
 import { EmptyState, Icon, Panel, RelativeTime, cn, formatClock, useNow } from "@bb/ui";
 import {
+  BadgeCheck,
   CircleCheck,
   Circle,
+  CircleX,
   FilePen,
   FilePlus,
   FileX,
+  Hand,
   History,
+  Hourglass,
   Inbox,
   ListOrdered,
   Lock,
+  TimerOff,
   type LucideIcon,
 } from "lucide-react";
 import { useStore } from "zustand";
@@ -21,6 +26,11 @@ const ICON_OF: Record<TimelineKind, LucideIcon> = {
   offer_recorded: Inbox,
   new_request: FilePlus,
   request_cancelled: FileX,
+  hold_requested: Hand,
+  hold_checked: Hourglass,
+  hold_approved: BadgeCheck,
+  hold_rejected: CircleX,
+  hold_expired: TimerOff,
 };
 
 /**
@@ -35,6 +45,8 @@ export function RequestTimeline() {
     { label: "Signed off", done: state.status === "signed_off" },
     { label: "Offers received", done: state.offers.length > 0 },
     { label: "Ranked by code", done: state.status === "signed_off" && state.offers.length > 0 },
+    { label: "Hold placed", done: state.hold !== null },
+    { label: "Bank approved", done: state.hold?.status === "approved" },
   ];
 
   return (

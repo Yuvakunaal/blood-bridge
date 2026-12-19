@@ -49,6 +49,9 @@ const TOOL_WORDS: Record<string, string> = {
   get_stock: "the stock list",
   request_signoff: "the sign-off",
   northgate_blood_centre: "Northgate",
+  prepare_hold: "the hold check",
+  request_hold: "the hold",
+  get_hold_status: "the hold status",
 };
 
 /** No tool names, call ids or "As an AI" in what the visitor reads. */
@@ -56,7 +59,7 @@ export function scrubReply(text: string) {
   return text
     .replace(/^\s*As an AI(?: language model| assistant)?\b[^.!?\n]*[.!?]\s*/i, "")
     .replace(
-      /`?\b(?:website_)?(draft_request|stop_request|get_desk_state|compatible_groups|record_offer|rank_offers|sign_off_request|get_stock|request_signoff|northgate_blood_centre)\b`?/g,
+      /`?\b(?:website_)?(draft_request|stop_request|get_desk_state|compatible_groups|record_offer|rank_offers|sign_off_request|get_stock|request_signoff|northgate_blood_centre|prepare_hold|request_hold|get_hold_status)\b`?/g,
       (_, name: string) => TOOL_WORDS[name] ?? name,
     )
     .replace(
@@ -152,6 +155,11 @@ export interface TurnGuardOptions {
   onTurn?: (text: string) => void;
   /** Takes patient details out of a message before the model, history or log see it. */
   redact?: (text: string) => string;
+  /**
+   * Told every completed action receipt, the partner's included, so the page can record
+   * facts from a bank's own action results rather than its agent's words.
+   */
+  onReceipts?: (receipts: Receipt[]) => void;
 }
 
 /** Said when a message had patient details taken out before it was sent. */
@@ -212,6 +220,11 @@ export function installTurnGuard(
             const receipts = await actions.execute(...args);
             current.record(receipts ?? []);
             turn.observe(receipts ?? []);
+            try {
+              options.onReceipts?.(receipts ?? []);
+            } catch (error) {
+              console.error("Recording an action receipt failed:", error);
+            }
             return receipts;
           },
         });

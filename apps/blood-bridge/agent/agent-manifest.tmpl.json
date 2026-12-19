@@ -5,13 +5,14 @@
       "name": "blood_bridge",
       "front_man": "bridge_desk",
       "hocon": "./blood_bridge.network.json",
-      "description": "Find compatible red cell units across blood banks: I structure your request, a doctor signs it off, and I ask each bank you approve and rank the offers by code. Sample data, not for clinical use.",
+      "description": "Find compatible red cell units across blood banks: I structure your request, a doctor signs it off, I ask each bank you approve, rank the offers by code and reserve units at the bank you pick, which its staff approve. Sample data, not for clinical use.",
       "tags": ["agentified-website", "healthcare", "blood-bank"],
       "sample_queries": [
         "2 units of O negative red cells, needed by 2:30 PM today, urgent.",
         "Which donor groups can an A+ patient receive?",
         "Sign off the request.",
         "Ask Northgate for compatible stock and rank the offers.",
+        "Reserve 2 units at Northgate.",
         "Can you arrange transport for the units?"
       ]
     }
@@ -71,7 +72,8 @@
       "compatible_groups",
       "sign_off_request",
       "record_offer",
-      "rank_offers"
+      "rank_offers",
+      "prepare_hold"
     ]
   }
 }

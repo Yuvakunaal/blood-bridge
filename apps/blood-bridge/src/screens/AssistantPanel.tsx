@@ -3,6 +3,7 @@ import { toast } from "@bb/ui";
 import { useStore } from "zustand";
 import { reviewSignOff, signOffReviews } from "../agent/review.js";
 import { conversation } from "../desk/conversation.js";
+import { observeBankReceipts } from "../desk/bank-receipts.js";
 import { redactPatient } from "../desk/private.js";
 import { desk } from "../desk/store.js";
 import { NORTHGATE } from "../sites.js";
@@ -26,6 +27,7 @@ export function AssistantPanel() {
         consentNotSent="Not sent: patient name and record number. They stay on this page."
         onTurn={(text) => conversation.heard(text)}
         redact={redactPatient}
+        onReceipts={(receipts) => observeBankReceipts(receipts)}
         onNewChat={() => conversation.clear({ chat: true })}
         demo={{
           start: () => {

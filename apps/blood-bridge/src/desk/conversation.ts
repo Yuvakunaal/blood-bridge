@@ -21,7 +21,13 @@ import {
 } from "@bb/blood-rules";
 import { URGENCIES } from "@bb/schemas";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { desk as sharedDesk, type DeskStore } from "./store.js";
+import { BANKS } from "../sites.js";
+import { desk as sharedDesk, type DeskHold, type DeskStore } from "./store.js";
+
+/** "Northgate Blood Centre" -> "Northgate". */
+const shortBank = (name: string) => name.replace(/ (?:Blood Centre|Blood Bank)$/, "");
+/** Banks whose own site takes holds from this desk. Others are reserved by phone. */
+const takesHolds = (bankId: string) => BANKS.some((b) => b.id === bankId);
 
 /*
  * The conversation around the desk: what the coordinator has said so far, the one open
@@ -201,6 +207,39 @@ export function createConversation(options: ConversationOptions = {}) {
 
   const unitsText = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
 
+  /** "NGH-7K2Q9D at Northgate, 2 units of O−: waiting for Northgate staff." */
+  const holdLine = (h: DeskHold) => {
+    const bank = shortBank(h.bankName);
+    const state = {
+      pending: `waiting for ${bank} staff`,
+      approved: `approved by ${bank}, units reserved`,
+      rejected: `rejected by ${bank}${h.reason ? ` (${h.reason.replace(/\.$/, "")})` : ""}`,
+      expired: `expired${h.reason ? ` (${h.reason.replace(/\.$/, "")})` : ""}`,
+    }[h.status];
+    return `${h.reference} at ${bank}, ${unitsText(h.units)} of ${formatGroup(h.group)}: ${state}.`;
+  };
+
+  /** The next step once a hold exists. */
+  const holdNext = (h: DeskHold, take: number) => {
+    const bank = shortBank(h.bankName);
+    switch (h.status) {
+      case "pending":
+        return `Waiting for ${bank} staff to approve hold ${h.reference} (${unitsText(h.units)} of ${formatGroup(h.group)}). Say "check hold status" to ask ${bank} again.`;
+      case "approved":
+        return `${bank} approved hold ${h.reference}: ${unitsText(h.units)} of ${formatGroup(h.group)} are reserved for this request. Nothing else is needed on this desk.`;
+      case "rejected":
+        return `${bank} rejected hold ${h.reference}: ${h.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
+      case "expired":
+        return `Hold ${h.reference} expired: ${h.reason ?? "no staff decision in time."} Say "reserve ${take} units at ${bank}" to ask again.`;
+    }
+  };
+
+  /** Said when a request with an active hold is cancelled or closed. */
+  const holdNote = (h: DeskHold | null) =>
+    h && (h.status === "pending" || h.status === "approved")
+      ? ` Hold ${h.reference} at ${shortBank(h.bankName)} stays until its staff reject it or it expires: tell ${shortBank(h.bankName)} it's no longer needed.`
+      : "";
+
   /** "Units 2 → 3, Group A− → B+": what a correction changed. */
   const changes = (before: RequestDraft, after: RequestDraft) => {
     const out: string[] = [];
@@ -360,7 +399,16 @@ export function createConversation(options: ConversationOptions = {}) {
     else {
       const o = top.offer;
       const take = Math.min(o.unitsAvailable, r.units);
-      next = `Holds aren't available yet; contact ${o.bankName.replace(/ Blood Centre$/, "")} directly. Needed: ${unitsText(take)} of ${formatGroup(o.group)} (ranked first, ${o.travelMinutes} min away). Needed by ${when(r.neededBy)}.${top.coversAll ? "" : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`}`;
+      const bank = shortBank(o.bankName);
+      const h = d.hold;
+      const rest = top.coversAll
+        ? ""
+        : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`;
+      if (h) next = holdNext(h, take);
+      else if (takesHolds(o.bankId))
+        next = `Reserve ${unitsText(take)} of ${formatGroup(o.group)} at ${bank} (ranked first, ${o.travelMinutes} min away): say "reserve ${take} units at ${bank}". You confirm in ${bank}'s window, then ${bank} staff approve. Needed by ${when(r.neededBy)}.${rest}`;
+      else
+        next = `${o.bankName} ranks first, but it can't take holds from this desk; contact ${bank} directly. Needed: ${unitsText(take)} of ${formatGroup(o.group)} (${o.travelMinutes} min away). Needed by ${when(r.neededBy)}.${rest}`;
     }
 
     // "Will the patient get blood in time?": what the stock covers, never a promise.
@@ -379,7 +427,19 @@ export function createConversation(options: ConversationOptions = {}) {
         left < o.travelMinutes
           ? ` It's ${o.travelMinutes} min away, but it's needed ${formatFromNow(new Date(r.neededBy), now())}, so time is short.`
           : `, ${o.travelMinutes} min away, and it's needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`;
-      time = `${supply}${travel} **But nothing is reserved yet:** holds aren't available, so contact ${o.bankName.replace(/ Blood Centre$/, "")} directly. Needed: the units.`;
+      const bank = shortBank(o.bankName);
+      const h = d.hold;
+      const take = Math.min(o.unitsAvailable, r.units);
+      const reserved = !h
+        ? takesHolds(o.bankId)
+          ? ` **Nothing is reserved yet:** say "reserve ${take} units at ${bank}".`
+          : ` **Nothing is reserved yet:** contact ${bank} directly.`
+        : h.status === "pending"
+          ? ` **Not reserved yet:** hold ${h.reference} is waiting for ${shortBank(h.bankName)} staff.`
+          : h.status === "approved"
+            ? ` **Reserved:** ${shortBank(h.bankName)} approved hold ${h.reference}.`
+            : ` **Not reserved:** hold ${h.reference} was ${h.status}.`;
+      time = `${supply}${travel}${reserved}`;
     }
 
     let status: string;
@@ -396,6 +456,7 @@ export function createConversation(options: ConversationOptions = {}) {
           ? ` **Ranked first:** ${top.offer.bankName}, ${unitsText(top.offer.unitsAvailable)} of ${formatGroup(top.offer.group)} (${top.exactMatch ? "exact match" : "compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock may be out of date" : "fresh stock"}, ${top.offer.travelMinutes} min away).`
           : " No offer met the request.";
       }
+      if (d.hold) status += `\n\n**Hold:** ${holdLine(d.hold)}`;
     }
     status += `\n\n**Next:** ${next}`;
 
@@ -405,6 +466,7 @@ export function createConversation(options: ConversationOptions = {}) {
       "2. **Sign-off.** A doctor confirms the request in a dialog. Group and units are then locked.",
       "3. **Ask Northgate.** Only after sign-off, and only when you press Allow on the consent card. Patient name and record number never leave this page.",
       "4. **Rank.** Code ranks the offers, not the AI: exact group first, full supply, fresh stock, travel time, then expiry.",
+      '5. **Reserve.** Say "reserve" and confirm in Northgate\'s own window. Northgate staff approve the hold; ask me to check its status.',
       "",
       "You can also ask who can donate to a group, what Northgate has (most, fewest, expiring first, low, total), the status, or why a bank ranks first. Say wait, cancel or start over at any time.",
       "",
@@ -704,6 +766,7 @@ export function createConversation(options: ConversationOptions = {}) {
           const message = "Kept the signed-off request. Nothing changed.";
           return { ok: false, saved: false, reason: message, message };
         }
+        const heldBefore = desk.store.getState().hold;
         const cancelled = desk.cancelRequest();
         if (!cancelled.ok)
           return { ok: false, saved: false, reason: cancelled.reason, message: cancelled.reason };
@@ -711,7 +774,7 @@ export function createConversation(options: ConversationOptions = {}) {
         store.setState({ accepted: [], neededByText: undefined });
         previous = null;
         const c = cancelled.request;
-        const message = `Cancelled the signed-off request (${formatGroup(c.recipient)}, ${unitsText(c.units)}). Nothing more will be sent to Northgate. Tell me the new request when you're ready.`;
+        const message = `Cancelled the signed-off request (${formatGroup(c.recipient)}, ${unitsText(c.units)}). Nothing more will be sent to Northgate.${holdNote(heldBefore)} Tell me the new request when you're ready.`;
         return { ok: false, saved: false, reason: message, message };
       }
       if (state.question.id === "locked") {
@@ -846,7 +909,7 @@ export function createConversation(options: ConversationOptions = {}) {
         const ask: Question = {
           id: "cancel_request",
           key: "cancel_request",
-          question: `Cancel the signed-off request (${what}, needed by ${when(r!.neededBy)})? ${d.offers.length ? "Northgate was already asked; nothing more will be sent." : "Nothing has been sent to Northgate."}`,
+          question: `Cancel the signed-off request (${what}, needed by ${when(r!.neededBy)})? ${d.offers.length ? "Northgate was already asked; nothing more will be sent." : "Nothing has been sent to Northgate."}${holdNote(d.hold)}`,
           choices: [
             { id: "confirm_cancel", label: "Cancel the request" },
             { id: "keep_request", label: "Keep it" },
@@ -877,7 +940,7 @@ export function createConversation(options: ConversationOptions = {}) {
         const message =
           d.status === "empty" && !pending
             ? `Ready for a new request. Tell me the blood group, units, needed-by time and urgency, for example: 2 units O neg ${exampleTime()}, urgent.`
-            : `Started over. ${cleared} ${sent} Tell me the new request.`;
+            : `Started over. ${cleared} ${sent}${holdNote(d.hold)} Tell me the new request.`;
         return { ok: true, mode, message };
       }
       const reason = "Say wait, cancel or start over.";
@@ -974,6 +1037,7 @@ export function createConversation(options: ConversationOptions = {}) {
             summary += top
               ? ` ${d.offers.length} ${d.offers.length === 1 ? "offer" : "offers"} recorded; ranked first: ${top.offer.bankName} (${formatGroup(top.offer.group)}, ${unitsText(top.offer.unitsAvailable)}).`
               : " No offer met the request.";
+            if (d.hold) summary += ` Hold ${holdLine(d.hold)}`;
             ranking = {
               ranked: ranked.ranked.map((x) => ({
                 place: x.rank,
@@ -1031,6 +1095,21 @@ export function createConversation(options: ConversationOptions = {}) {
           "What does Northgate have?",
           "What's the status?",
         ];
+      const h = d.hold;
+      if (h?.status === "pending")
+        return ["Check hold status", "What's the status?", "Start a new request"];
+      if (h?.status === "approved" || h?.status === "rejected")
+        return ["What's the status?", "Start a new request"];
+      const ranked = desk.rankOffers();
+      const top = ranked.ok ? ranked.ranked[0] : undefined;
+      if (!desk.inDemo() && top && takesHolds(top.offer.bankId) && d.request) {
+        const take = Math.min(top.offer.unitsAvailable, d.request.units);
+        return [
+          `Reserve ${take} ${take === 1 ? "unit" : "units"} at ${shortBank(top.offer.bankName)}`,
+          "Why this bank?",
+          "Start a new request",
+        ];
+      }
       return ["Why this bank?", "What does Northgate have?", "Start a new request"];
     },
 

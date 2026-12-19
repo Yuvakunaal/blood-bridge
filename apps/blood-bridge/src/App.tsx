@@ -8,6 +8,7 @@ import { CompatibilityView } from "./screens/CompatibilityView.js";
 import { RequestPanel } from "./screens/RequestPanel.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { RequestTimeline } from "./screens/RequestTimeline.js";
+import { HoldPanel } from "./screens/HoldPanel.js";
 import { ResultsTable } from "./screens/ResultsTable.js";
 import { DESK, NORTHGATE, originOf } from "./sites.js";
 
@@ -57,6 +58,7 @@ export function App() {
           <div id="desk-offers" tabIndex={-1}>
             <ResultsTable />
           </div>
+          <HoldPanel />
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and request progress">
           <AssistantPanel />

@@ -48,7 +48,9 @@ describe("drafting a request", () => {
       status: "empty",
       request: null,
       signedOffAt: null,
+      reference: null,
       offers: [],
+      hold: null,
       timeline: [],
     });
   });

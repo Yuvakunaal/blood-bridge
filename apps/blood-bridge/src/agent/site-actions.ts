@@ -66,13 +66,15 @@ export const ACTIONS: readonly ActionDefinition[] = [
     effect: "read",
     inputSchema: NO_ARGS,
     execute: () => {
-      const { status, version, signedOffAt, request, offers } = desk.getSnapshot();
+      const { status, version, signedOffAt, reference, request, offers, hold } = desk.getSnapshot();
       return {
         status,
         version,
         signedOffAt,
+        reference,
         request,
         offers,
+        hold,
         ...conversation.view(),
         ...conversation.brief(),
         now: clock(),
@@ -256,6 +258,37 @@ export const ACTIONS: readonly ActionDefinition[] = [
     effect: "read",
     inputSchema: NO_ARGS,
     execute: () => desk.rankOffers(),
+  },
+  {
+    name: "prepare_hold",
+    description:
+      'Required before contacting a bank about a hold. purpose "reserve": code checks the request is signed off, the bank is the ranked offer and the units fit, then gives the exact text for the bank. purpose "status": the text to ask about this request\'s hold. Send result.request unchanged to result.tool. Changes nothing; a refusal says why.',
+    effect: "read",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["purpose"],
+      properties: {
+        purpose: {
+          type: "string",
+          enum: ["reserve", "status"],
+          description: "reserve to place a hold, status to check the hold already placed.",
+        },
+        units: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_UNITS,
+          description: "Units to reserve, only if the coordinator named a number.",
+        },
+        group: {
+          type: "string",
+          minLength: 1,
+          maxLength: 40,
+          description: "The donor group, only if the coordinator named one.",
+        },
+      },
+    },
+    execute: (args) => desk.prepareHold(args),
   },
 ];
 

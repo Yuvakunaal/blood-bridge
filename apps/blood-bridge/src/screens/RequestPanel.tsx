@@ -415,6 +415,12 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
               </dd>
               <dt className="text-muted">Version</dt>
               <dd className="num text-sm text-muted">v{state.revision}</dd>
+              {state.reference ? (
+                <>
+                  <dt className="text-muted">Reference</dt>
+                  <dd className="num text-sm">{state.reference}</dd>
+                </>
+              ) : null}
             </dl>
             {locked ? (
               <p className="flex items-start gap-1.5 rounded-md border border-available-line bg-available-bg px-3 py-2 text-sm text-available">
