@@ -342,3 +342,23 @@ describe("check hold status", () => {
     expect(textOf(reply)).toBe(expected);
   });
 });
+it("routes one split consent to one bridge action", () => {
+  const plan = new TurnPlan("Reserve 3 units at Northgate");
+  const request = TEXT.replace("2 units of O-", "2 B- + 1 O-");
+  deskTurn(
+    plan,
+    "Reserve 3 units at Northgate",
+    SIGNED,
+    tool("website_prepare_hold", { ...PLAN, request, units: 3, group: "B-" }),
+  );
+  expect(callOf(bankTurn(plan, request))).toEqual({
+    name: "website_request_hold",
+    args: {
+      group: "B-",
+      units: 2,
+      additional: [{ group: "O-", units: 1 }],
+      neededBy: PLAN.neededBy,
+      requestRef: PLAN.requestRef,
+    },
+  });
+});

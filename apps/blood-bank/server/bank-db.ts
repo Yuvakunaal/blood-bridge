@@ -1,4 +1,4 @@
-import { MAX_UNITS, formatGroup, type BloodGroup } from "@bb/blood-rules";
+import { isCompatible, MAX_UNITS, formatGroup, type BloodGroup } from "@bb/blood-rules";
 import { BloodGroupSchema, IsoDateSchema, IsoDateTimeSchema, describeIssues } from "@bb/schemas";
 import type { BankSite } from "@bb/schemas";
 import { z } from "zod";
@@ -72,6 +72,11 @@ export const HOLD_REF = /^NGH-[A-Z0-9]{6}$/;
 
 /** What Blood Bridge sends for a hold: never patient details. */
 export const HoldRequestSchema = z.strictObject({
+  additional: z
+    .array(z.strictObject({ group: BloodGroupSchema, units: z.int().min(1).max(MAX_UNITS) }))
+    .min(1)
+    .max(7)
+    .optional(),
   group: BloodGroupSchema,
   units: z.int().min(1).max(MAX_UNITS),
   neededBy: IsoDateTimeSchema,
@@ -311,6 +316,23 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const parsed = HoldRequestSchema.safeParse(body);
     if (!parsed.success) return refuse(400, `Hold not checked: ${describeIssues(parsed.error)}.`);
     const request = parsed.data;
+    if (request.additional) {
+      const { additional, ...first } = request;
+      const lines = [first, ...additional];
+      if (
+        new Set(lines.map((l) => l.group)).size !== lines.length ||
+        lines.some((l) => !isCompatible(first.group, l.group)) ||
+        lines.reduce((n, l) => n + l.units, 0) > MAX_UNITS
+      )
+        return refuse(400, "Use distinct compatible groups within the request limit.");
+      const checks: ApiHoldCheck[] = [];
+      for (const line of lines) {
+        const checked = await checkHold({ ...first, ...line });
+        if (!checked.ok) return checked;
+        checks.push(checked);
+      }
+      return { ...checks[0]!, additional: checks.slice(1) };
+    }
     const at = now();
     await expireHolds(at);
     const neededBy = new Date(request.neededBy);
@@ -362,6 +384,17 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     };
   }
 
+  async function withLines(row: HoldDbRow): Promise<ApiHold> {
+    const children = await db
+      .prepare("SELECT * FROM holds WHERE parent_reference = ? ORDER BY rowid")
+      .bind(row.reference)
+      .all<HoldDbRow>();
+    return {
+      ...holdOf(row),
+      ...(children.results.length ? { additional: children.results.map(holdOf) } : {}),
+    };
+  }
+
   /** Save a pending hold. The same request sent again returns the first hold. */
   async function createHold(
     body: unknown,
@@ -376,40 +409,58 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
       same.blood_group === request.group &&
       same.units === request.units &&
       Date.parse(same.needed_by) === Date.parse(request.neededBy)
-    )
-      return { ok: true, hold: holdOf(same), duplicate: true };
+    ) {
+      const hold = await withLines(same);
+      const extra = hold.additional ?? [];
+      if (
+        extra.length === (request.additional?.length ?? 0) &&
+        extra.every(
+          (l, i) =>
+            l.status === "pending" &&
+            l.group === request.additional?.[i]?.group &&
+            l.units === request.additional[i]?.units,
+        )
+      )
+        return { ok: true, hold, duplicate: true };
+    }
     const check = await checkHold(request);
     if (!check.ok) return check;
     const at = iso(now());
     const reference = `NGH-${randomCode(random)}`;
     try {
-      await db.batch([
-        db
-          .prepare(
-            "INSERT INTO holds (reference, request_ref, blood_group, units, needed_by, caller_origin, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
-          )
-          .bind(
-            reference,
-            check.requestRef,
-            check.group,
-            check.units,
-            check.neededBy,
-            callerOrigin,
-            at,
-          ),
-        audit(at, "hold_requested", reference, {
-          group: check.group,
-          units: check.units,
-          requestRef: check.requestRef,
+      await db.batch(
+        [check, ...(check.additional ?? [])].flatMap((line, i) => {
+          const ref = i === 0 ? reference : `NGH-${randomCode(random)}`;
+          return [
+            db
+              .prepare(
+                "INSERT INTO holds (reference, request_ref, blood_group, units, needed_by, caller_origin, status, created_at, parent_reference) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+              )
+              .bind(
+                ref,
+                line.requestRef,
+                line.group,
+                line.units,
+                line.neededBy,
+                callerOrigin,
+                at,
+                i ? reference : null,
+              ),
+            audit(at, "hold_requested", ref, {
+              group: line.group,
+              units: line.units,
+              requestRef: line.requestRef,
+            }),
+          ];
         }),
-      ]);
+      );
     } catch (error) {
       if (/unique|constraint/i.test(String((error as Error)?.message)))
         return refuse(409, `Request ${check.requestRef} already has a hold. Check its status.`);
       throw error;
     }
     const saved = await holdRow(reference);
-    return { ok: true, hold: holdOf(saved!), duplicate: false };
+    return { ok: true, hold: await withLines(saved!), duplicate: false };
   }
 
   async function listHolds(): Promise<ApiHoldList> {
@@ -437,7 +488,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     await expireHolds(now());
     const row = await holdRow(reference);
     if (!row) return refuse(404, `${site.name} has no hold ${reference}.`);
-    return { ok: true, hold: holdOf(row) };
+    return { ok: true, hold: await withLines(row) };
   }
 
   /** Approve a pending hold and take its units, in one transaction. */

@@ -42,6 +42,7 @@ interface Row {
   updatedAt: string;
 }
 interface Rank {
+  split?: string;
   ranked: {
     offer: { bankName: string; group: string; unitsAvailable: number; travelMinutes: number };
     exactMatch: boolean;
@@ -828,6 +829,8 @@ export class TurnPlan {
         : `I couldn't read hold ${plan.holdRef}. Ask again in a moment.`;
     }
     const ref = result.reference ?? plan.holdRef ?? "";
+    const details = result as { lines?: unknown[]; summary?: string };
+    if (details.lines?.length && details.summary) return details.summary;
     if (reserve)
       return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.`;
     switch (result.status) {
@@ -886,6 +889,19 @@ export class TurnPlan {
       const asked = messages.findLast((m) => m.role === "user")?.content?.trim();
       if (asked) {
         // The desk's prepared hold text, read in code: the bank's own hold action runs.
+        const split =
+          /^Hold (\d{1,2} (?:AB|A|B|O)[+-](?: \+ \d{1,2} (?:AB|A|B|O)[+-]){1,7}) red cells, needed by (\S+), request (BB-[A-Z0-9]{6})\.$/.exec(
+            asked,
+          );
+        if (split && has("website_request_hold")) {
+          const [first, ...additional] = split[1]!.split(" + ").map((line) => {
+            const [units, group] = line.split(" ");
+            return { units: Number(units), group };
+          });
+          return calls("website_request_hold", [
+            { ...first, additional, neededBy: split[2], requestRef: split[3] },
+          ]);
+        }
         const hold = HOLD_TEXT.exec(asked);
         if (hold && has("website_request_hold"))
           return calls("website_request_hold", [
@@ -1211,7 +1227,7 @@ export class TurnPlan {
         const list =
           this.inventory && desk ? this.fullList(desk) + "\n\n**For this patient:** " : "";
         return answer(
-          `${list}${this.signed ? "The request was signed off. " : ""}${label} ranks first with ${unitsAvailable} units of ${formatGroup(group as BloodGroup)} red cells, ${travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}.`,
+          `${list}${this.signed ? "The request was signed off. " : ""}${label} ranks first with ${unitsAvailable} units of ${formatGroup(group as BloodGroup)} red cells, ${travelMinutes} minutes away. ${top.exactMatch ? "Exact match" : "Compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock needs rechecking" : "fresh stock"}.${rank.split ? " Reserve " + rank.split + " together in one window. Staff approve each line separately." : ""}`,
         );
       }
     }

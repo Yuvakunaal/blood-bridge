@@ -31,6 +31,20 @@ export function requestHoldAction(options: HoldActionOptions): ActionDefinition 
       additionalProperties: false,
       required: ["group", "units", "neededBy", "requestRef"],
       properties: {
+        additional: {
+          type: "array",
+          minItems: 1,
+          maxItems: 7,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["group", "units"],
+            properties: {
+              group: { type: "string", enum: [...BLOOD_GROUPS] },
+              units: { type: "integer", minimum: 1, maximum: MAX_UNITS },
+            },
+          },
+        },
         group: {
           type: "string",
           enum: [...BLOOD_GROUPS],
@@ -97,6 +111,34 @@ export function holdStatusAction(options: Omit<HoldActionOptions, "siteName">): 
       const found = await options.api.hold(String(args.reference));
       if (!found.ok) return found;
       const { hold } = found;
+      if (hold.additional) {
+        const lines = [hold, ...hold.additional].map(({ group, units, status, reference }) => ({
+          group,
+          units,
+          status,
+          reference,
+        }));
+        const status = lines.some((l) => l.status === "pending")
+          ? "pending"
+          : lines.some((l) => l.status === "approved")
+            ? "approved"
+            : lines.some((l) => l.status === "rejected")
+              ? "rejected"
+              : "expired";
+        return {
+          ok: true,
+          reference: hold.reference,
+          requestRef: hold.requestRef,
+          status,
+          lines,
+          summary: lines
+            .map(
+              (l) =>
+                `${l.reference}: ${unitsText(l.units)} of ${formatGroup(l.group)} ${l.status}.`,
+            )
+            .join(" "),
+        };
+      }
       const what = `${unitsText(hold.units)} of ${formatGroup(hold.group)}`;
       const summary = {
         pending: `Hold ${hold.reference} for ${what} is waiting for ${shortName} staff to approve it.`,

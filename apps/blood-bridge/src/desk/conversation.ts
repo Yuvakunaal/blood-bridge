@@ -1,4 +1,6 @@
 import {
+  allocation,
+  quantities,
   ambiguousHour,
   applyChoice,
   atLocalTime,
@@ -210,6 +212,13 @@ export function createConversation(options: ConversationOptions = {}) {
   /** "NGH-7K2Q9D at Northgate, 2 units of O−: waiting for Northgate staff." */
   const holdLine = (h: DeskHold) => {
     const bank = shortBank(h.bankName);
+    if (h.lines)
+      return h.lines
+        .map(
+          (l) =>
+            `${l.reference} at ${bank}, ${unitsText(l.units)} of ${formatGroup(l.group)}: ${l.status}.`,
+        )
+        .join(" ");
     const state = {
       pending: `waiting for ${bank} staff`,
       approved: `approved by ${bank}, units reserved`,
@@ -224,6 +233,7 @@ export function createConversation(options: ConversationOptions = {}) {
     const bank = shortBank(h.bankName);
     switch (h.status) {
       case "pending":
+        if (h.lines) return 'Say "check hold status" to check each line with staff.';
         return `Waiting for ${bank} staff to approve hold ${h.reference} (${unitsText(h.units)} of ${formatGroup(h.group)}). Say "check hold status" to ask ${bank} again.`;
       case "approved":
         return h.units >= requested
@@ -387,6 +397,8 @@ export function createConversation(options: ConversationOptions = {}) {
     const ranked = d.status === "signed_off" && d.offers.length ? desk.rankOffers() : undefined;
     const top = ranked?.ok ? ranked.ranked[0] : undefined;
 
+    const lines = r && ranked?.ok ? allocation(ranked.ranked, r.recipient, r.units) : [];
+    const take = lines.reduce((total, line) => total + line.units, 0);
     let next: string;
     if (question) next = `Answer the open question: ${question.question}`;
     else if (pending) next = `Finish the request. ${sofar(pending)}.`;
@@ -400,13 +412,14 @@ export function createConversation(options: ConversationOptions = {}) {
       next = "No offer met the request. Check the exclusions on the desk, or start a new request.";
     else {
       const o = top.offer;
-      const take = Math.min(o.unitsAvailable, r.units);
       const bank = shortBank(o.bankName);
       const h = d.hold;
       const rest = top.coversAll
         ? ""
         : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`;
       if (h) next = holdNext(h, take, r.units);
+      else if (takesHolds(o.bankId) && lines.length > 1)
+        next = `Reserve ${quantities(lines)} at ${bank} in one window. Staff approve each line separately.`;
       else if (takesHolds(o.bankId))
         next = `Reserve ${unitsText(take)} of ${formatGroup(o.group)} at ${bank} (ranked first, ${o.travelMinutes} min away): say "reserve ${take} units at ${bank}". You confirm in ${bank}'s window, then ${bank} staff approve. Needed by ${when(r.neededBy)}.${rest}`;
       else
@@ -422,16 +435,18 @@ export function createConversation(options: ConversationOptions = {}) {
     else {
       const o = top.offer;
       const left = (new Date(r.neededBy).getTime() - now().getTime()) / 60_000;
-      const supply = top.coversAll
-        ? `**${o.bankName}'s stock covers it:** ${unitsText(o.unitsAvailable)} of ${formatGroup(o.group)} for the ${unitsText(r.units)} needed`
-        : `**${o.bankName}'s stock covers only part of it:** ${o.unitsAvailable} of the ${r.units} units needed`;
+      const supply =
+        lines.length > 1
+          ? `**${o.bankName}'s offer covers ${take} of ${unitsText(r.units)}:** ${quantities(lines)}`
+          : top.coversAll
+            ? `**${o.bankName}'s stock covers it:** ${unitsText(o.unitsAvailable)} of ${formatGroup(o.group)} for the ${unitsText(r.units)} needed`
+            : `**${o.bankName}'s stock covers only part of it:** ${o.unitsAvailable} of the ${r.units} ${r.units === 1 ? "unit" : "units"} needed`;
       const travel =
         left < o.travelMinutes
           ? ` It's ${o.travelMinutes} min away, but it's needed ${formatFromNow(new Date(r.neededBy), now())}, so time is short.`
           : `, ${o.travelMinutes} min away, and it's needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`;
       const bank = shortBank(o.bankName);
       const h = d.hold;
-      const take = Math.min(o.unitsAvailable, r.units);
       const reserved = !h
         ? takesHolds(o.bankId)
           ? ` **Nothing is reserved yet:** say "reserve ${take} units at ${bank}".`
@@ -441,7 +456,7 @@ export function createConversation(options: ConversationOptions = {}) {
           : h.status === "approved"
             ? ` **Reserved:** ${shortBank(h.bankName)} approved hold ${h.reference}.`
             : ` **Not reserved:** hold ${h.reference} was ${h.status}.`;
-      time = `${supply}${travel}${reserved}`;
+      time = `${supply}${travel}${h?.lines ? " " + holdLine(h) : reserved}`;
     }
 
     let status: string;
@@ -1105,7 +1120,10 @@ export function createConversation(options: ConversationOptions = {}) {
       const ranked = desk.rankOffers();
       const top = ranked.ok ? ranked.ranked[0] : undefined;
       if (!desk.inDemo() && top && takesHolds(top.offer.bankId) && d.request) {
-        const take = Math.min(top.offer.unitsAvailable, d.request.units);
+        const lines = ranked.ok
+          ? allocation(ranked.ranked, d.request.recipient, d.request.units)
+          : [];
+        const take = lines.reduce((n, l) => n + l.units, 0);
         return [
           `Reserve ${take} ${take === 1 ? "unit" : "units"} at ${shortBank(top.offer.bankName)}`,
           "Why this bank?",

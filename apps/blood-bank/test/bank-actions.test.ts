@@ -88,7 +88,13 @@ describe("what the bank shares through its bridge", () => {
       required: string[];
       additionalProperties: boolean;
     };
-    expect(Object.keys(schema.properties)).toEqual(["group", "units", "neededBy", "requestRef"]);
+    expect(Object.keys(schema.properties)).toEqual([
+      "additional",
+      "group",
+      "units",
+      "neededBy",
+      "requestRef",
+    ]);
     expect(schema.required).toEqual(["group", "units", "neededBy", "requestRef"]);
     expect(schema.additionalProperties).toBe(false);
     expect(() =>

@@ -84,7 +84,9 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
       cell: (c) => {
         const { offer, coversAll } = c.row.original;
         const reserved =
-          hold?.status === "approved" && hold.bankId === offer.bankId && hold.group === offer.group;
+          hold?.bankId === offer.bankId
+            ? (hold.lines ?? [hold]).find((l) => l.status === "approved" && l.group === offer.group)
+            : undefined;
         return (
           <span className="inline-flex flex-col items-end gap-1">
             <span className="text-sm text-muted">
@@ -92,7 +94,7 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
             </span>
             {reserved ? (
               <span className="text-available">
-                <span className="num">{hold.units}</span> reserved
+                <span className="num">{reserved.units}</span> reserved
               </span>
             ) : (
               <span className="inline-flex items-center gap-2">

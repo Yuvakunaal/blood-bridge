@@ -21,6 +21,7 @@ export const UNREACHABLE =
   "Couldn't reach Northgate's stock service. Check the connection and try again.";
 
 export interface HoldRequestBody {
+  additional?: { group: string; units: number }[];
   group: string;
   units: number;
   neededBy: string;

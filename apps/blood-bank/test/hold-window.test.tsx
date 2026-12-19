@@ -67,7 +67,7 @@ describe("the hold window", () => {
     const user = userEvent.setup();
     const done = open();
     const heading = await screen.findByRole("heading", { name: "Hold 2 units of O− red cells?" });
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
     const summary = screen.getByLabelText("What you are confirming");
     expect(within(summary).getByText("O−")).toBeInTheDocument();
     expect(within(summary).getByText("BB-4M8XQ2")).toBeInTheDocument();
@@ -139,4 +139,16 @@ it("the shared action opens the window chunk and returns the same result", async
   await user.click(await screen.findByRole("button", { name: "Confirm hold" }));
   expect(await done).toMatchObject({ ok: true, reference: "NGH-AAAAAB" });
   await waitFor(async () => expect(await pending()).toHaveLength(1));
+});
+it("confirms both groups in one window", async () => {
+  const done = open(request({ group: "B-", additional: [{ group: "O-", units: 1 }] }));
+  expect(await screen.findByText(/2 units of B−/)).toBeInTheDocument();
+  expect(screen.getByText(/1 unit of O−/)).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Confirm hold" }));
+  expect(await done).toMatchObject({
+    ok: true,
+    units: 3,
+    lines: [{ group: "B-" }, { group: "O-" }],
+  });
+  expect(await pending()).toHaveLength(2);
 });

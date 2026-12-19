@@ -378,3 +378,16 @@ describe("setup problems", () => {
     expect((await app.request(`${ORIGIN}/api/nothing`, {}, { NORTHGATE_DB: db })).status).toBe(404);
   });
 });
+it("checks every group before saving and approves each line independently", async () => {
+  expect((await place({ group: "B-", additional: [{ group: "A-", units: 1 }] })).status).toBe(400);
+  expect((await place({ group: "B-", additional: [{ group: "O-", units: 7 }] })).status).toBe(409);
+  expect(((await call("GET", "/holds")).body as ApiHoldList).pending).toHaveLength(0);
+  const { hold } = (await place({ group: "B-", additional: [{ group: "O-", units: 1 }] })).body as {
+    hold: ApiHold;
+  };
+  await call("POST", "/holds/" + hold.reference + "/approve");
+  expect((await row("B-")).units).toBe(0);
+  expect((await row("O-")).units).toBe(6);
+  await call("POST", "/holds/" + hold.additional![0]!.reference + "/approve");
+  expect((await row("O-")).units).toBe(5);
+});

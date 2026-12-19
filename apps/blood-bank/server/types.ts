@@ -44,6 +44,7 @@ export const HOLD_STATUSES = ["pending", "approved", "rejected", "expired"] as c
 export type HoldStatus = (typeof HOLD_STATUSES)[number];
 
 export interface ApiHold {
+  additional?: ApiHold[];
   /** Northgate's hold reference, such as NGH-7K2Q9D. */
   reference: string;
   /** Blood Bridge's request reference, such as BB-4M8XQ2. */
@@ -62,6 +63,7 @@ export interface ApiHold {
 }
 
 export interface ApiHoldCheck {
+  additional?: ApiHoldCheck[];
   ok: true;
   group: BloodGroup;
   units: number;

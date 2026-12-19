@@ -28,6 +28,7 @@ import { BANK_CHANNEL } from "../bank/store.js";
  */
 
 export interface HoldWindowResult {
+  lines?: { group: string; units: number; reference: string; status: string }[];
   ok: true;
   reference: string;
   status: "pending";
@@ -79,15 +80,29 @@ const unitsText = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
 
 /** The result for the calling assistant: the reference and what was held, nothing typed. */
 function resultOf(hold: ApiHold, shortName: string): HoldWindowResult {
+  const lines = [hold, ...(hold.additional ?? [])].map(({ group, units, reference, status }) => ({
+    group,
+    units,
+    reference,
+    status,
+  }));
   return {
     ok: true,
     reference: hold.reference,
     status: "pending",
     group: hold.group,
-    units: hold.units,
+    units: lines.reduce((n, l) => n + l.units, 0),
+    ...(hold.additional ? { lines } : {}),
     neededBy: hold.neededBy,
     requestRef: hold.requestRef,
-    summary: `Hold ${hold.reference} for ${unitsText(hold.units)} of ${formatGroup(hold.group)} red cells, waiting for ${shortName} staff to approve it.`,
+    summary: hold.additional
+      ? lines
+          .map(
+            (l) =>
+              `${l.reference}: ${unitsText(l.units)} of ${formatGroup(l.group)} pending approval.`,
+          )
+          .join(" ")
+      : `Hold ${hold.reference} for ${unitsText(hold.units)} of ${formatGroup(hold.group)} red cells, waiting for ${shortName} staff to approve it.`,
     note: `Saved as pending. ${shortName} staff approve it on their staff page before any units leave stock. The coordinator confirmed it in ${shortName}'s window, which has now closed.`,
   };
 }
@@ -212,9 +227,15 @@ export function HoldWindow({
               <StatusBadge status="pending" label={`Waiting for ${shortName} staff`} />
             </p>
             <p className="mt-2 text-sm text-muted">
-              {unitsText(phase.hold.units)} of {group} are held. Nothing leaves stock until{" "}
-              {shortName} staff approve the hold. This window closes now, and the chat on {caller}{" "}
-              shows the reference.
+              {phase.hold.additional ? (
+                "All lines are pending approval."
+              ) : (
+                <>
+                  {unitsText(phase.hold.units)} of {group} held.
+                </>
+              )}{" "}
+              Nothing leaves stock until {shortName} staff approve the hold. This window closes now,
+              and the chat on {caller} shows the reference.
             </p>
           </Panel>
         ) : phase.name === "cancelled" ? (
@@ -229,7 +250,13 @@ export function HoldWindow({
         ) : (
           <Panel title="Confirm this hold" icon={Hand}>
             <h1 ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">
-              Hold {unitsText(check.units)} of {group} red cells?
+              {check.additional ? (
+                "Confirm all red cell groups?"
+              ) : (
+                <>
+                  Hold {unitsText(check.units)} of {group} red cells?
+                </>
+              )}
             </h1>
             <p className="mt-1 text-sm text-muted">
               The assistant on {caller} asked {shortName} to hold these units. No patient details
@@ -239,29 +266,52 @@ export function HoldWindow({
               className="mt-3 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 rounded-md border border-line bg-subtle px-4 py-3"
               aria-label="What you are confirming"
             >
-              <dt className="text-muted">Group</dt>
-              <dd className="num text-lg font-semibold">{group}</dd>
-              <dt className="text-muted">Units</dt>
-              <dd className="num font-semibold">{check.units}</dd>
+              {check.additional ? (
+                <>
+                  <dt className="text-muted">Hold lines</dt>
+                  <dd>
+                    <ul>
+                      {[check, ...check.additional].map((l) => (
+                        <li key={l.group} className="num">
+                          {unitsText(l.units)} of {formatGroup(l.group)} · {l.free} free · expiry{" "}
+                          {l.earliestExpiry ? formatDate(l.earliestExpiry) : "None"}
+                        </li>
+                      ))}
+                    </ul>
+                    Staff approve each line separately.
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-muted">Group</dt>
+                  <dd className="num text-lg font-semibold">{group}</dd>
+                  <dt className="text-muted">Units</dt>
+                  <dd className="num font-semibold">{check.units}</dd>
+                </>
+              )}
               <dt className="text-muted">Needed by</dt>
               <dd className="num">{when(check.neededBy)}</dd>
               <dt className="text-muted">Request</dt>
               <dd className="num">{check.requestRef}</dd>
-              <dt className="text-muted">Free now</dt>
-              <dd>
-                <span className="num">{check.free}</span> of{" "}
-                <span className="num">{check.inStock}</span> in stock
-                {check.held ? (
-                  <span className="text-muted">
-                    {" "}
-                    (<span className="num">{check.held}</span> held for other requests)
-                  </span>
-                ) : null}
-              </dd>
-              <dt className="text-muted">Earliest expiry</dt>
-              <dd className="num">
-                {check.earliestExpiry ? formatDate(check.earliestExpiry) : "None"}
-              </dd>
+              {!check.additional && (
+                <>
+                  <dt className="text-muted">Free now</dt>
+                  <dd>
+                    <span className="num">{check.free}</span> of{" "}
+                    <span className="num">{check.inStock}</span> in stock
+                    {check.held ? (
+                      <span className="text-muted">
+                        {" "}
+                        (<span className="num">{check.held}</span> held for other requests)
+                      </span>
+                    ) : null}
+                  </dd>
+                  <dt className="text-muted">Earliest expiry</dt>
+                  <dd className="num">
+                    {check.earliestExpiry ? formatDate(check.earliestExpiry) : "None"}
+                  </dd>
+                </>
+              )}
             </dl>
             {phase.name === "review" && phase.error ? (
               <p role="alert" className="mt-3 text-sm text-urgent">

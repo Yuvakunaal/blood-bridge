@@ -29,14 +29,35 @@ export function HoldPanel() {
     <Panel
       title={`Hold at ${hold.bankName}`}
       icon={Hand}
-      badges={<StatusBadge status={badge.status} label={badge.label} />}
+      badges={
+        <StatusBadge
+          status={badge.status}
+          label={
+            hold.lines &&
+            hold.status === "approved" &&
+            hold.lines.some((l) => l.status !== "approved")
+              ? "Partially approved"
+              : badge.label
+          }
+        />
+      }
     >
       <dl className="grid grid-cols-[max-content_1fr] items-baseline gap-x-6 gap-y-1.5 text-sm">
         <dt className="text-muted">Hold reference</dt>
         <dd className="num font-semibold">{hold.reference}</dd>
         <dt className="text-muted">Units</dt>
         <dd className="num">
-          {hold.units} {formatGroup(hold.group)}
+          {hold.lines ? (
+            hold.lines.map((l) => (
+              <div key={l.reference}>
+                {l.units} {formatGroup(l.group)} · {l.reference} · {l.status}
+              </div>
+            ))
+          ) : (
+            <>
+              {hold.units} {formatGroup(hold.group)}
+            </>
+          )}
         </dd>
         <dt className="text-muted">Needed by</dt>
         <dd className="num">{formatDateTime(hold.neededBy)}</dd>

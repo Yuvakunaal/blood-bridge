@@ -1,6 +1,9 @@
 import { sampleUpdate } from "../sample/offers.js";
 import { BANKS } from "../sites.js";
 import {
+  allocation,
+  quantities,
+  type Allocation,
   MAX_UNITS,
   donorsFor,
   formatGroup,
@@ -61,6 +64,7 @@ export type HoldStatus = (typeof HOLD_STATUSES)[number];
 
 /** A hold a bank placed for this request, as the bank's own receipts reported it. */
 export interface DeskHold {
+  lines?: (Allocation & { reference: string; status: HoldStatus })[] | undefined;
   bankId: string;
   bankName: string;
   /** The bank's hold reference, such as NGH-7K2Q9D. */
@@ -98,6 +102,7 @@ const StockReplySchema = z.object({
 
 /** What prepare_hold checked and the exact text the bank gets. Tab memory only. */
 export interface HoldPlan {
+  lines?: Allocation[];
   purpose: "reserve" | "status";
   bankId: string;
   bankName: string;
@@ -248,7 +253,20 @@ const INITIAL: DeskState = {
 export const REQUEST_REF = /^BB-[A-Z0-9]{6}$/;
 const HOLD_REF = /^[A-Z]{2,4}H-[A-Z0-9]{6}$/;
 
+const Lines = z
+  .array(
+    z.strictObject({
+      group: BloodGroupSchema,
+      units: z.int().min(1).max(MAX_UNITS),
+      reference: z.string().regex(HOLD_REF),
+      status: z.enum(HOLD_STATUSES),
+    }),
+  )
+  .min(2)
+  .max(8)
+  .optional();
 const HoldSchema = z.strictObject({
+  lines: Lines,
   bankId: z.string().min(1).max(41),
   bankName: z.string().min(1).max(80),
   reference: z.string().regex(HOLD_REF),
@@ -264,6 +282,7 @@ const HoldSchema = z.strictObject({
 
 /** What a bank's request_hold returns. Only these fields are read. */
 const PlacedSchema = z.object({
+  lines: Lines,
   ok: z.literal(true),
   reference: z.string().regex(HOLD_REF),
   status: z.literal("pending"),
@@ -275,6 +294,7 @@ const PlacedSchema = z.object({
 
 /** What a bank's get_hold_status returns. Only these fields are read. */
 const StatusSchema = z.object({
+  lines: Lines,
   ok: z.literal(true),
   reference: z.string().regex(HOLD_REF),
   requestRef: z.string().regex(REQUEST_REF),
@@ -566,7 +586,9 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     rankOffers() {
       const ranked = rank();
       if (!ranked) return refuse("There is no signed-off request to rank offers for.");
-      return { ok: true, ...ranked };
+      const r = store.getState().request!;
+      const lines = allocation(ranked.ranked, r.recipient, r.units);
+      return { ok: true, ...ranked, ...(lines.length > 1 ? { split: quantities(lines) } : {}) };
     },
 
     prepareHold(input) {
@@ -606,6 +628,10 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       }
       const active =
         state.hold && (state.hold.status === "pending" || state.hold.status === "approved");
+      if (active && state.hold?.lines)
+        return refuse(
+          "This request already has a split hold. Check hold status before proceeding.",
+        );
       if (active && state.hold)
         return refuse(
           state.hold.status === "pending"
@@ -634,13 +660,17 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
             { field: "group" },
           );
       }
-      const units = parsed.data.units ?? Math.min(o.unitsAvailable, r.units);
+      const lines = allocation(ranked!.ranked, r.recipient, parsed.data.units ?? r.units);
+      const split = lines.length > 1 && !parsed.data.group;
+      const units =
+        parsed.data.units ??
+        (split ? lines.reduce((n, l) => n + l.units, 0) : Math.min(o.unitsAvailable, r.units));
       if (units > r.units)
         return refuse(
           `The signed-off request is for ${unitsOf(r.units)}, so ${units} can't be reserved. Start a new request for more.`,
           { field: "units" },
         );
-      if (units > o.unitsAvailable)
+      if (units > (split ? lines.reduce((n, l) => n + l.units, 0) : o.unitsAvailable))
         return refuse(
           `${bank.shortName} offered ${unitsOf(o.unitsAvailable)} of ${formatGroup(o.group)}, so ${units} can't be reserved there.`,
           { field: "units" },
@@ -657,7 +687,8 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         neededBy: r.neededBy,
         requestRef: state.reference,
         holdRef: null,
-        request: `Hold ${unitsOf(units)} of ${o.group} red cells, needed by ${r.neededBy}, request ${state.reference}.`,
+        ...(split ? { lines } : {}),
+        request: `Hold ${split ? lines.map((l) => l.units + " " + l.group).join(" + ") : unitsOf(units) + " of " + o.group} red cells, needed by ${r.neededBy}, request ${state.reference}.`,
       };
       return { ok: true, ...intent };
     },
@@ -726,6 +757,17 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         p.requestRef !== plan.requestRef ||
         p.group !== plan.group ||
         p.units !== plan.units ||
+        !!p.lines !== !!plan.lines ||
+        (p.lines &&
+          (p.lines.length !== plan.lines?.length ||
+            p.lines[0]?.reference !== p.reference ||
+            new Set(p.lines.map((l) => l.reference)).size !== p.lines.length ||
+            p.lines.some(
+              (l, i) =>
+                l.status !== "pending" ||
+                l.group !== plan.lines?.[i]?.group ||
+                l.units !== plan.lines[i]?.units,
+            ))) ||
         Date.parse(p.neededBy) !== Date.parse(plan.neededBy)
       )
         return refuse(
@@ -740,6 +782,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         reference: p.reference,
         group: p.group,
         units: p.units,
+        ...(p.lines ? { lines: p.lines } : {}),
         neededBy: plan.neededBy,
         status: "pending",
         reason: null,
@@ -754,7 +797,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           ...state.timeline,
           event(
             "hold_requested",
-            `Hold ${p.reference} placed at ${short}: ${unitsOf(p.units)} ${formatGroup(p.group)}. Waiting for ${short} staff.`,
+            `Hold ${p.reference} placed at ${short}: ${p.lines ? quantities(p.lines) : unitsOf(p.units) + " " + formatGroup(p.group)}. Waiting for ${short} staff.`,
           ),
         ],
       });
@@ -773,6 +816,19 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         state.status !== "signed_off" ||
         h.bankId !== bankId ||
         h.reference !== s.reference ||
+        !!h.lines !== !!s.lines ||
+        (s.lines &&
+          (s.lines.length !== h.lines?.length ||
+            s.status !==
+              (["pending", "approved", "rejected", "expired"] as const).find((status) =>
+                s.lines?.some((line) => line.status === status),
+              ) ||
+            s.lines.some(
+              (l, i) =>
+                l.reference !== h.lines?.[i]?.reference ||
+                l.units !== h.lines[i]?.units ||
+                l.group !== h.lines[i]?.group,
+            ))) ||
         s.requestRef !== state.reference
       )
         return refuse("That status is not for this request's hold, so nothing changed.");
@@ -782,11 +838,21 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       const hold: DeskHold = {
         ...h,
         status: s.status,
+        ...(s.lines
+          ? {
+              lines: s.lines,
+              units: s.lines
+                .filter((l) => s.status !== "approved" || l.status === "approved")
+                .reduce((n, l) => n + l.units, 0),
+            }
+          : {}),
         reason: s.reason ?? null,
         decidedAt: s.decidedAt ?? null,
         checkedAt: at,
       };
-      const what = `${unitsOf(h.units)} ${formatGroup(h.group)}`;
+      const what = s.lines
+        ? quantities(s.lines.filter((l) => l.status === "approved"))
+        : `${unitsOf(h.units)} ${formatGroup(h.group)}`;
       const [kind, text]: [TimelineKind, string] =
         s.status === h.status
           ? [

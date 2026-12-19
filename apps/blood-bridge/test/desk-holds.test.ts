@@ -459,3 +459,40 @@ describe("website_record_offer checks the bank's last stock reply", () => {
     ).toBe(true);
   });
 });
+it("combines exact B− and compatible O− once and checks both receipts", () => {
+  const { desk } = setup();
+  desk.draftRequest({ ...DRAFT, group: "B-", units: 3 });
+  desk.signOff(1);
+  desk.recordOffer(OFFER);
+  desk.recordOffer({ ...OFFER, group: "B-", unitsAvailable: 2 });
+  const chat = createConversation({ desk, now: () => START, timeZone: "Asia/Kolkata" });
+  expect(chat.nextSteps()[0]).toBe("Reserve 3 units at Northgate");
+  expect(chat.brief().answers.next).toContain("2 B− + 1 O−");
+  expect(chat.brief().answers.time).toContain("reserve 3 units");
+  expect(desk.prepareHold({ purpose: "reserve", units: 3 })).toMatchObject({
+    ok: true,
+    request: expect.stringContaining("Hold 2 B- + 1 O- red cells"),
+  });
+  const lines = [
+    { group: "B-", units: 2, reference: PLACED.reference, status: "pending" },
+    { group: "O-", units: 1, reference: "NGH-ABCD12", status: "pending" },
+  ];
+  expect(
+    desk.recordHold("northgate", {
+      ...PLACED,
+      group: "B-",
+      units: 3,
+      lines: [lines[0], { ...lines[1], group: "A+" }],
+    }).ok,
+  ).toBe(false);
+  expect(desk.recordHold("northgate", { ...PLACED, group: "B-", units: 3, lines }).ok).toBe(true);
+  expect(desk.updateHold("northgate", { ...PLACED, status: "approved", lines }).ok).toBe(false);
+  expect(
+    desk.updateHold("northgate", {
+      ...PLACED,
+      status: "approved",
+      lines: lines.map((l) => ({ ...l, status: "approved" })),
+    }).ok,
+  ).toBe(true);
+  expect(chat.brief().answers.status).toContain("Request fulfilled");
+});
