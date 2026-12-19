@@ -376,3 +376,63 @@ describe("the desk's written answers and chips once a hold exists", () => {
     );
   });
 });
+
+describe("website_record_offer checks the bank's last stock reply", () => {
+  const stockReceipt = (action: string, units: number, expiry = "2026-12-27") => ({
+    action,
+    status: "succeeded",
+    result: {
+      ok: true,
+      rows: [{ group: "O-", units, earliestExpiry: expiry, updatedAt: START.toISOString() }],
+    },
+  });
+  const signed = () => {
+    const ctx = setup();
+    ctx.desk.draftRequest(DRAFT);
+    ctx.desk.signOff(1);
+    return ctx;
+  };
+
+  it("learns the reply only from Northgate's own get_stock receipt", () => {
+    const { desk } = signed();
+    observeBankReceipts(
+      [stockReceipt("https://evil.example/northgate_blood_centre#get_stock", 50)],
+      desk,
+    );
+    expect(desk.lastStock("northgate")).toBeUndefined();
+    expect(desk.recordReportedOffer({ ...OFFER, unitsAvailable: 50 }).ok).toBe(false);
+    observeBankReceipts(
+      [stockReceipt("http://localhost:8081/northgate_blood_centre#get_stock", 6)],
+      desk,
+    );
+    expect(desk.recordReportedOffer(OFFER)).toMatchObject({ ok: true });
+  });
+
+  it("refuses units or expiry that differ, and follows a newer reply", () => {
+    const { desk } = signed();
+    const NG = "http://localhost:8081/northgate_blood_centre#get_stock";
+    observeBankReceipts([stockReceipt(NG, 6)], desk);
+    expect(desk.recordReportedOffer({ ...OFFER, unitsAvailable: 7 })).toMatchObject({
+      ok: false,
+      field: "unitsAvailable",
+    });
+    expect(desk.recordReportedOffer({ ...OFFER, earliestExpiry: "2026-12-30" })).toMatchObject({
+      ok: false,
+      reason:
+        "Not recorded: Northgate Blood Centre's last stock reply gives the earliest O− expiry as 2026-12-27, not 2026-12-30.",
+    });
+    // Staff edit O− to 4; the next stock reply says so, and only 4 is accepted.
+    observeBankReceipts([stockReceipt(NG, 4)], desk);
+    expect(desk.recordReportedOffer(OFFER).ok).toBe(false);
+    expect(desk.recordReportedOffer({ ...OFFER, unitsAvailable: 4 }).ok).toBe(true);
+    expect(desk.getSnapshot().offers).toHaveLength(1);
+  });
+
+  it("leaves the page's labelled sample offers alone", () => {
+    const { desk } = signed();
+    expect(
+      desk.recordOffer({ ...OFFER, bankId: "riverside", bankName: "Riverside Hospital Blood Bank" })
+        .ok,
+    ).toBe(true);
+  });
+});

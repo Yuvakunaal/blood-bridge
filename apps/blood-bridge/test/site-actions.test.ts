@@ -5,6 +5,7 @@ import {
   checkSchema,
   validateData,
 } from "../../../agentic-web/skills/agentify-website/runtime/actions.js";
+import { observeBankReceipts } from "../src/desk/bank-receipts.js";
 import { patientPrivate } from "../src/desk/private.js";
 import { desk } from "../src/desk/store.js";
 import { ACTIONS, AGENT_TOOLS, registerActions } from "../src/agent/site-actions.js";
@@ -94,6 +95,42 @@ describe("desk site actions", () => {
     expect(
       call("sign_off_request", { expectedVersion: (draft as { version: number }).version }),
     ).toMatchObject({ ok: true, status: "signed_off" });
+    const offer = {
+      bankId: "northgate",
+      bankName: "Northgate Blood Centre",
+      group: "O-",
+      unitsAvailable: 6,
+      earliestExpiry: "2099-01-01",
+      travelMinutes: 35,
+      updatedAt: new Date().toISOString(),
+    };
+    // No stock reply from Northgate in this tab yet: nothing can be recorded.
+    expect(call("record_offer", offer)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("there is no stock reply from Northgate Blood Centre"),
+    });
+    // Northgate's own get_stock receipt, from its bridge.
+    observeBankReceipts([
+      {
+        action: "http://localhost:8081/northgate_blood_centre#get_stock",
+        status: "succeeded",
+        result: {
+          ok: true,
+          rows: [
+            { group: "O-", units: 6, earliestExpiry: "2099-01-01", updatedAt: offer.updatedAt },
+          ],
+        },
+      },
+    ]);
+    expect(call("record_offer", { ...offer, unitsAvailable: 50 })).toMatchObject({
+      ok: false,
+      reason: "Not recorded: Northgate Blood Centre's last stock reply says 6 units of O−, not 50.",
+    });
+    expect(call("record_offer", { ...offer, earliestExpiry: "2099-02-01" })).toMatchObject({
+      ok: false,
+      field: "earliestExpiry",
+    });
+    expect(call("record_offer", { ...offer, group: "O+" })).toMatchObject({ ok: false });
     expect(
       call("record_offer", {
         bankId: "northgate",

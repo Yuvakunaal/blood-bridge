@@ -24,7 +24,7 @@ export function bankAction(action: string): { bank: BankSite; name: string } | u
   return undefined;
 }
 
-/** Record what a bank's own hold actions reported. Called with every completed receipt. */
+/** Record what a bank's own stock and hold actions reported. Called with every completed receipt. */
 export function observeBankReceipts(
   receipts: readonly ReceiptLike[],
   desk: DeskStore = sharedDesk,
@@ -35,7 +35,8 @@ export function observeBankReceipts(
     if (!found) continue;
     const ok = (receipt.result as { ok?: unknown } | undefined)?.ok === true;
     if (!ok) continue;
-    if (found.name === "request_hold") desk.recordHold(found.bank.id, receipt.result);
+    if (found.name === "get_stock") desk.noteStock(found.bank.id, receipt.result);
+    else if (found.name === "request_hold") desk.recordHold(found.bank.id, receipt.result);
     else if (found.name === "get_hold_status") desk.updateHold(found.bank.id, receipt.result);
   }
 }

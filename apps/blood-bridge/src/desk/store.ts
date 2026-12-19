@@ -16,6 +16,7 @@ import {
 } from "@bb/blood-rules";
 import {
   BloodGroupSchema,
+  IsoDateSchema,
   OfferSchema,
   DeskRequestSchema,
   IsoDateTimeSchema,
@@ -74,6 +75,26 @@ export interface DeskHold {
   checkedAt: string;
   decidedAt: string | null;
 }
+
+/** One row of a bank's stock reply, as its own get_stock returned it. */
+export interface ReportedRow {
+  group: BloodGroup;
+  units: number;
+  earliestExpiry: string | null;
+}
+
+const StockReplySchema = z.object({
+  ok: z.literal(true),
+  rows: z
+    .array(
+      z.object({
+        group: BloodGroupSchema,
+        units: z.int().min(0).max(999),
+        earliestExpiry: z.union([IsoDateSchema, IsoDateTimeSchema]).nullable(),
+      }),
+    )
+    .max(8),
+});
 
 /** What prepare_hold checked and the exact text the bank gets. Tab memory only. */
 export interface HoldPlan {
@@ -194,6 +215,18 @@ export interface DeskStore {
    * exact text the bank gets. Changes nothing on the desk.
    */
   prepareHold(input: unknown): ({ ok: true } & HoldPlan) | Refusal;
+  /**
+   * A bank's get_stock receipt: its rows, kept in tab memory as that bank's last stock
+   * reply. Offers the assistant records must match it.
+   */
+  noteStock(bankId: string, result: unknown): void;
+  /** The last stock reply from a bank in this tab, if any. */
+  lastStock(bankId: string): { at: string; rows: ReportedRow[] } | undefined;
+  /**
+   * website_record_offer: record an offer only if its units and earliest expiry match the
+   * bank's last stock reply for that group.
+   */
+  recordReportedOffer(input: unknown): ReturnType<DeskStore["recordOffer"]>;
   /** A bank's request_hold receipt: recorded only if it matches the prepared hold. */
   recordHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
   /** A bank's get_hold_status receipt for this request's hold. */
@@ -304,6 +337,8 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
   const holdBanks = options.holdBanks ?? [];
   /** The hold contact prepare_hold allowed this turn, if any. Tab memory, never stored. */
   let intent: HoldPlan | null = null;
+  /** Each bank's last stock reply in this tab. Bank stock only, never stored. */
+  const stockReplies = new Map<string, { at: string; rows: ReportedRow[] }>();
   let demo = false;
   const storage = options.storage;
   const store = createStore<DeskState>()(() => {
@@ -625,6 +660,52 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         request: `Hold ${unitsOf(units)} of ${o.group} red cells, needed by ${r.neededBy}, request ${state.reference}.`,
       };
       return { ok: true, ...intent };
+    },
+
+    noteStock(bankId, result) {
+      const parsed = StockReplySchema.safeParse(result);
+      if (!parsed.success) return;
+      stockReplies.set(bankId, {
+        at: now().toISOString(),
+        rows: parsed.data.rows.map(({ group, units, earliestExpiry }) => ({
+          group,
+          units,
+          earliestExpiry,
+        })),
+      });
+    },
+
+    lastStock(bankId) {
+      const reply = stockReplies.get(bankId);
+      return reply ? structuredClone(reply) : undefined;
+    },
+
+    recordReportedOffer(input) {
+      const parsed = OfferSchema.safeParse(input);
+      if (!parsed.success) return this.recordOffer(input);
+      const offer = parsed.data;
+      const reply = stockReplies.get(offer.bankId);
+      const shown = formatGroup(offer.group);
+      if (!reply)
+        return refuse(
+          `Not recorded: there is no stock reply from ${offer.bankName} in this tab, so these figures can't be checked. Ask ${offer.bankName} for stock first.`,
+        );
+      const row = reply.rows.find((r) => r.group === offer.group);
+      if (!row)
+        return refuse(`Not recorded: ${offer.bankName}'s last stock reply has no ${shown} row.`, {
+          field: "group",
+        });
+      if (row.units !== offer.unitsAvailable)
+        return refuse(
+          `Not recorded: ${offer.bankName}'s last stock reply says ${unitsOf(row.units)} of ${shown}, not ${offer.unitsAvailable}.`,
+          { field: "unitsAvailable" },
+        );
+      if ((row.earliestExpiry ?? "").slice(0, 10) !== offer.earliestExpiry.slice(0, 10))
+        return refuse(
+          `Not recorded: ${offer.bankName}'s last stock reply gives the earliest ${shown} expiry as ${row.earliestExpiry ?? "none"}, not ${offer.earliestExpiry.slice(0, 10)}.`,
+          { field: "earliestExpiry" },
+        );
+      return this.recordOffer(offer);
     },
 
     recordHold(bankId, result) {

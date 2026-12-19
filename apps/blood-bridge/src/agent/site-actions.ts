@@ -189,7 +189,7 @@ export const ACTIONS: readonly ActionDefinition[] = [
   {
     name: "record_offer",
     description:
-      "Call only when the visitor asks to search after sign-off. Record one compatible group per bank reply row. Use desk bank details and reported stock only.",
+      "Call only when the visitor asks to search after sign-off. Record one compatible group per bank reply row. Use desk bank details and reported stock only: units and expiry must match the bank's last stock reply.",
     effect: "write",
     inputSchema: {
       type: "object",
@@ -249,7 +249,8 @@ export const ACTIONS: readonly ActionDefinition[] = [
         },
       },
     },
-    execute: (args) => desk.recordOffer(args),
+    // Units and expiry must match the bank's last stock reply in this tab.
+    execute: (args) => desk.recordReportedOffer(args),
   },
   {
     name: "rank_offers",
