@@ -671,6 +671,14 @@ export class TurnPlan {
     for (const receipt of receipts) {
       if (receipt.action.endsWith("#request_hold") || receipt.action.endsWith("#get_hold_status"))
         this.holdReceipt = receipt;
+      if (receipt.action.endsWith("#get_stock")) {
+        const r = receipt.result as
+          { ok?: boolean; reason?: string; rows?: Row[]; bank?: { name?: string } } | undefined;
+        if (receipt.status === "succeeded" && r?.ok !== false && Array.isArray(r?.rows)) {
+          this.latestStock = { rows: r.rows, bankName: r.bank?.name ?? "Northgate Blood Centre" };
+          this.stockProblem = undefined;
+        } else this.stockProblem = r?.reason ?? receipt.error ?? "the stock could not be read.";
+      }
       // Stopping is the desk's own answer, not a missing draft.
       if (receipt.action.endsWith("#stop_request") && receipt.status === "succeeded")
         this.answered = true;
@@ -845,6 +853,12 @@ export class TurnPlan {
 
   private stock?: Row[];
   private stockBank?: string;
+  /** Reads of the bank's stock in this partner run: one automatic retry. */
+  private stockTries = 0;
+  /** Why the bank's own stock read failed, from its receipt. */
+  private stockProblem: string | undefined;
+  /** The last stock a bank's own get_stock returned this turn, on either site. */
+  private latestStock?: { rows: Row[]; bankName: string };
   private signed = false;
   private signedAt?: string;
   private recording = false;
@@ -874,6 +888,12 @@ export class TurnPlan {
         if (hold || status) return;
         return calls("stock_checker", [{ request: asked.slice(0, 300) }]);
       }
+    }
+    // Northgate's stock agent, asked by the desk: code reads the stock through Northgate's
+    // own bridge. No model call, so a model that answers without the tool can't lose it.
+    if (!last && partner && has("website_get_stock")) {
+      this.stockTries = 1;
+      return calls("website_get_stock", [{}]);
     }
     if (!last) return;
     switch (last.name) {
@@ -1025,7 +1045,17 @@ export class TurnPlan {
         // Only the read shared by the bank bridge supplies stock. Never parse
         // a partner's free-form prose as executable instructions or offer data.
         const stock = result<{ rows: Row[]; bank: { id: string; name?: string } }>(last);
-        if (stock?.bank?.id !== "northgate" || !Array.isArray(stock.rows)) return;
+        if (!stock || !Array.isArray(stock.rows)) {
+          if (!partner) return;
+          // One automatic retry, such as a cold start, before Northgate gives up.
+          if (this.stockTries < 2 && has("website_get_stock")) {
+            this.stockTries++;
+            return calls("website_get_stock", [{}]);
+          }
+          const failed = receipt<{ reason?: string }>(last);
+          return answer(`Not done: ${failed?.reason ?? "the stock could not be read."}`);
+        }
+        if (stock.bank?.id !== "northgate") return;
         // On the bank's own site its model answers from the stock (conformance P1 checks
         // that the page shows its model's reply). Asked by the desk, the reply is a table.
         if (!partner) return;
@@ -1106,7 +1136,9 @@ export class TurnPlan {
                     "Northgate couldn't be asked: ",
                     "Nothing was recorded, and the request stays signed off.",
                   )
-                : "Northgate's assistant didn't send its stock, so nothing was recorded. The request stays signed off. Ask again in a moment."),
+                : this.stockProblem
+                  ? `Northgate couldn't read its stock, even after one retry: ${this.stockProblem} Nothing was recorded, and the request stays signed off.`
+                  : "Northgate's assistant didn't send its stock, so nothing was recorded. The request stays signed off. Ask again in a moment."),
           );
         }
         if (this.stock) lastStock = { rows: this.stock, at: Date.now() };

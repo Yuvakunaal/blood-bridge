@@ -31,12 +31,33 @@ export interface BankApiOptions {
   /** The API folder, such as "https://northgate.example/api/". Same origin as the page. */
   base: string | URL;
   fetch?: typeof fetch;
+  /** Wait before retrying a failed read. */
+  retryDelayMs?: number;
 }
 
-export function createBankApi({ base, fetch: send = (...a) => fetch(...a) }: BankApiOptions) {
+export function createBankApi({
+  base,
+  fetch: send = (...a) => fetch(...a),
+  retryDelayMs = 400,
+}: BankApiOptions) {
   const url = (path: string) => new URL(path, base).href;
 
+  /**
+   * A read is tried twice: a cold start or a dropped connection gets one retry. A write is
+   * sent once, so it can never be made twice.
+   */
   async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+    const first = await callOnce<T>(method, path, body);
+    if (method !== "GET" || !("retry" in first)) return first.answer;
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    return (await callOnce<T>(method, path, body)).answer;
+  }
+
+  async function callOnce<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ answer: Answer<T>; retry?: true }> {
     let response: Response;
     try {
       response = await send(url(path), {
@@ -47,17 +68,24 @@ export function createBankApi({ base, fetch: send = (...a) => fetch(...a) }: Ban
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
-      return { ok: false, reason: UNREACHABLE };
+      return { answer: { ok: false, reason: UNREACHABLE }, retry: true };
     }
     try {
       const value = (await response.json()) as { ok?: unknown; reason?: unknown };
       if (value && typeof value === "object" && typeof value.ok === "boolean") {
-        if (value.ok || typeof value.reason === "string") return value as Answer<T>;
+        if (value.ok || typeof value.reason === "string")
+          return {
+            answer: value as Answer<T>,
+            ...(response.status >= 500 ? { retry: true as const } : {}),
+          };
       }
     } catch {
       /* Not JSON: an error page, or the API is not deployed here. */
     }
-    return { ok: false, reason: `${UNREACHABLE} (HTTP ${response.status})` };
+    return {
+      answer: { ok: false, reason: `${UNREACHABLE} (HTTP ${response.status})` },
+      ...(response.status >= 500 ? { retry: true as const } : {}),
+    };
   }
 
   return {

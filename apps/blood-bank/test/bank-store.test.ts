@@ -12,7 +12,7 @@ const BASE = "http://localhost:8081/api/";
 function board(fetch: typeof globalThis.fetch) {
   return createBankStore({
     site: NORTHGATE,
-    api: createBankApi({ base: BASE, fetch }),
+    api: createBankApi({ base: BASE, fetch, retryDelayMs: 0 }),
     now: () => NOW,
   });
 }
@@ -99,5 +99,60 @@ describe("the stock board reads the bank's database", () => {
       status: "error",
       error: `${UNREACHABLE} (HTTP 404)`,
     });
+  });
+});
+
+describe("a failed read is retried once, a write never", () => {
+  it("retries a stock read once after a dropped connection or a server error", async () => {
+    const api = apiFetch({ now: () => NOW });
+    for (const failure of [
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      async () => new Response(JSON.stringify({ ok: false, reason: "cold" }), { status: 503 }),
+    ]) {
+      let calls = 0;
+      const bank = board((input, init) => (++calls === 1 ? failure() : api.fetch(input, init)));
+      expect((await bank.getStock()).ok).toBe(true);
+      expect(calls).toBe(2);
+    }
+  });
+
+  it("gives up after the retry, with the reason", async () => {
+    let calls = 0;
+    const bank = board(() => {
+      calls++;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
+    expect(await bank.getStock()).toEqual({ ok: false, reason: UNREACHABLE });
+    expect(calls).toBe(2);
+  });
+
+  it("never sends a write twice", async () => {
+    let calls = 0;
+    const client = createBankApi({
+      base: BASE,
+      retryDelayMs: 0,
+      fetch: () => {
+        calls++;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      },
+    });
+    const writes = [
+      () => client.editStock("O-", { units: 3, earliestExpiry: "2099-01-01" }),
+      () =>
+        client.createHold({
+          group: "O-",
+          units: 2,
+          neededBy: "2099-01-01T10:00:00Z",
+          requestRef: "BB-4M8XQ2",
+          callerOrigin: "http://127.0.0.1:8090",
+        }),
+      () => client.approveHold("NGH-AAAAAB"),
+      () => client.rejectHold("NGH-AAAAAB", "Units reserved for theatre."),
+    ];
+    for (const write of writes) {
+      calls = 0;
+      expect(await write()).toEqual({ ok: false, reason: UNREACHABLE });
+      expect(calls).toBe(1);
+    }
   });
 });
