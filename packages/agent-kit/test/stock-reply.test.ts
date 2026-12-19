@@ -12,10 +12,23 @@ const ROWS = [
 
 describe("a bank's stock in the chat", () => {
   it("lists every group in the standard order, with units, expiry and freshness", () => {
-    const text = stockReply(ROWS, { bankName: "Northgate Blood Centre", now: NOW });
+    const text = stockReply(ROWS, {
+      bankName: "Northgate Blood Centre",
+      now: NOW,
+      timeZone: "Asia/Kolkata",
+    });
     expect(text).toContain(
       "Northgate Blood Centre red cell stock: 38 units in 4 groups, last updated 4 min ago.",
     );
+    // Every change to the stock is a staff edit or approval at the bank.
+    expect(text.endsWith("\n\nStock updated by Northgate staff at 17:26.")).toBe(true);
+    expect(
+      stockReply(ROWS, {
+        bankName: "Northgate Blood Centre",
+        now: new Date("2026-12-19T12:00:00Z"),
+        timeZone: "Asia/Kolkata",
+      }),
+    ).toContain("Stock updated by Northgate staff at 17:26 on 18 Dec.");
     const rows = text.split("\n").filter((l) => l.startsWith("| ") && !l.includes("---"));
     expect(rows).toEqual([
       "| Group | Units | Expires | Updated |",
@@ -175,7 +188,12 @@ const NORTHGATE = [
   earliestExpiry: earliestExpiry as string,
   updatedAt: new Date(NOW.getTime() - (ago as number) * 60_000).toISOString(),
 }));
-const BANK = { bankName: "Northgate Blood Centre", now: NOW, recipient: "O-" as const };
+const BANK = {
+  bankName: "Northgate Blood Centre",
+  now: NOW,
+  recipient: "O-" as const,
+  timeZone: "Asia/Kolkata",
+};
 
 describe("questions about the stock, answered by code", () => {
   it("knows what each question asks", () => {
@@ -202,7 +220,7 @@ describe("questions about the stock, answered by code", () => {
 
   it("answers which group has the most, and whether this patient can have it", () => {
     expect(stockAnswer(NORTHGATE, "most", BANK)).toBe(
-      "**O+ has the most** at Northgate Blood Centre: **18 units**. It can't be given to the O− patient. Next: B+ 16, A+ 14, O− 6.\n\nFrom Northgate Blood Centre's stock, updated 4 min ago.",
+      "**O+ has the most** at Northgate Blood Centre: **18 units**. It can't be given to the O− patient. Next: B+ 16, A+ 14, O− 6.\n\nStock updated by Northgate staff at 17:26 (4 min ago).",
     );
   });
 

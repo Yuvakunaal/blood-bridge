@@ -1,6 +1,7 @@
 import { Button, Icon, TOAST_CLEARANCE, TopBar, cn, type PersonaOption } from "@bb/ui";
 import { ExternalLink, Hospital, Warehouse } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { bank } from "./bank.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { BankDetails } from "./screens/BankDetails.js";
 import { HoldsInbox } from "./screens/HoldsInbox.js";
@@ -31,6 +32,8 @@ function personaFromUrl(): Persona {
  */
 export function App() {
   const [persona, setPersona] = useState<Persona>(personaFromUrl);
+  // Live stock and holds from the bank's database, kept current while the page is open.
+  useEffect(() => bank.watch(), []);
 
   const switchTo = (value: string) => {
     const next: Persona = value === "staff" ? "staff" : "coordinator";
@@ -70,7 +73,7 @@ export function App() {
         </h1>
         <div className="flex min-w-0 flex-col gap-4">
           {persona === "staff" ? <HoldsInbox /> : null}
-          <StockTable />
+          <StockTable canEdit={persona === "staff"} />
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and bank details">
           <AssistantPanel />

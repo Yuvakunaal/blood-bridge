@@ -1,18 +1,14 @@
-import { BLOOD_GROUPS, normalizeBloodGroup, type BloodGroup } from "@bb/blood-rules";
-import { StockRowSchema, type BankSite, type StockRow } from "@bb/schemas";
-import { z } from "zod";
+import { normalizeBloodGroup } from "@bb/blood-rules";
+import type { BankSite } from "@bb/schemas";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { ApiHold, ApiStock, ApiStockRow, Answer, BankApi } from "./api.js";
 
 /*
- * A blood bank's stock board. Framework-free, so the page and the bank's site actions
- * share one instance. In milestone 1 the stock is seeded from sites/<bank>.json and kept
- * for the tab's session; milestone 2 moves it to the bank's own Worker and D1 database.
+ * A blood bank's stock board and holds inbox, read from the bank's own API and D1
+ * database (milestone 2). Framework-free, so the page and the bank's site actions share
+ * one instance. The page refreshes it on a timer, when the tab comes back, and when the
+ * bank's hold window says a hold was placed.
  */
-
-export interface BankState {
-  stockVersion: number;
-  rows: StockRow[];
-}
 
 export interface BankInfo {
   id: string;
@@ -21,13 +17,29 @@ export interface BankInfo {
   travelMinutes: number;
 }
 
+export interface BankState {
+  status: "loading" | "ready" | "error";
+  /** Why the stock could not be read, said for staff. */
+  error: string | null;
+  stockVersion: number;
+  readAt: string | null;
+  rows: ApiStockRow[];
+  pending: ApiHold[];
+  recent: ApiHold[];
+  holdsError: string | null;
+  /** Groups whose figures changed in the last read, with when: a short highlight. */
+  changed: Partial<Record<string, number>>;
+}
+
+/** A stock row as the bank's actions return it: no pending-hold count. */
+export type StockRowOut = Omit<ApiStockRow, "held">;
+
 export interface StockResult {
   ok: true;
   bank: BankInfo;
   stockVersion: number;
-  /** When this answer was read, ISO date-time. */
   readAt: string;
-  rows: StockRow[];
+  rows: StockRowOut[];
 }
 
 export interface Refusal {
@@ -36,92 +48,27 @@ export interface Refusal {
   field?: string;
 }
 
-/** Only what a session store needs, so tests can pass a plain object. */
-export type SessionStorageLike = Pick<Storage, "getItem" | "setItem">;
-
 export interface BankStoreOptions {
   site: BankSite;
+  api: BankApi;
   now?: () => Date;
-  /** Where the stock is kept for the session. Defaults to sessionStorage when there is one. */
-  storage?: SessionStorageLike | null;
 }
 
-export interface BankStore {
-  store: StoreApi<BankState>;
-  info: BankInfo;
-  /** Stock for every group, or for one group written any way people write it. */
-  getStock(args?: { group?: unknown }): StockResult | Refusal;
-}
+/** Tells the bank's open pages that holds changed. The hold window posts to it. */
+export const BANK_CHANNEL = "blood-bank-holds";
 
-const SavedStateSchema = z.strictObject({
-  stockVersion: z.int().min(1),
-  rows: z.array(StockRowSchema).length(BLOOD_GROUPS.length),
-});
-
-/** "O-" -> "ON", "AB+" -> "ABP": the group part of a sample unit ID. */
-function groupCode(group: BloodGroup): string {
-  return group.slice(0, -1) + (group.endsWith("+") ? "P" : "N");
-}
-
-/** Build the seed stock, with times relative to `at`. Deterministic for a given `at`. */
-export function seedStock(site: BankSite, at: Date): StockRow[] {
-  const byGroup = new Map(site.seed.stock.map((row) => [row.group, row]));
-  return BLOOD_GROUPS.map((group, groupIndex) => {
-    const seed = byGroup.get(group)!;
-    const expiry = new Date(at.getTime() + seed.expiresInDays * 86_400_000);
-    return {
-      group,
-      units: seed.units,
-      earliestExpiry: seed.units > 0 ? expiry.toISOString().slice(0, 10) : null,
-      updatedAt: new Date(at.getTime() - seed.updatedMinutesAgo * 60_000).toISOString(),
-      unitIds: Array.from(
-        { length: seed.units },
-        (_, i) =>
-          `${site.unitPrefix}-${groupCode(group)}-${String(4000 + groupIndex * 100 + i).padStart(4, "0")}`,
-      ),
-    };
-  });
-}
-
-function defaultStorage(): SessionStorageLike | null {
-  try {
-    return typeof sessionStorage === "undefined" ? null : sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function createBankStore(options: BankStoreOptions): BankStore {
-  const { site } = options;
-  const now = options.now ?? (() => new Date());
-  const storage = options.storage === undefined ? defaultStorage() : options.storage;
-  const key = `bb:bank:${site.id}:stock:v1`;
-
-  const load = (): BankState => {
-    try {
-      const saved = storage?.getItem(key);
-      if (saved) {
-        const parsed = SavedStateSchema.safeParse(JSON.parse(saved));
-        // The seed configuration owns relative update and expiry offsets.
-        // Only restore absolute timestamps for a subsequently edited board.
-        if (parsed.success && parsed.data.stockVersion > 1) return parsed.data;
-      }
-    } catch {
-      // A broken or blocked store falls back to fresh seed data.
-    }
-    return { stockVersion: 1, rows: seedStock(site, now()) };
-  };
-
-  const store = createStore<BankState>()(load);
-  const save = (state: BankState) => {
-    try {
-      storage?.setItem(key, JSON.stringify(state));
-    } catch {
-      // Full or blocked storage: the stock still works for this page.
-    }
-  };
-  save(store.getState());
-  store.subscribe(save);
+export function createBankStore({ site, api, now = () => new Date() }: BankStoreOptions) {
+  const store: StoreApi<BankState> = createStore<BankState>()(() => ({
+    status: "loading",
+    error: null,
+    stockVersion: 0,
+    readAt: null,
+    rows: [],
+    pending: [],
+    recent: [],
+    holdsError: null,
+    changed: {},
+  }));
 
   const info: BankInfo = {
     id: site.id,
@@ -130,30 +77,123 @@ export function createBankStore(options: BankStoreOptions): BankStore {
     travelMinutes: site.travelMinutes,
   };
 
+  /** Put a stock answer on the board, marking the groups whose figures changed. */
+  const applyStock = (stock: ApiStock) => {
+    const before = new Map(store.getState().rows.map((r) => [r.group, r]));
+    const at = now().getTime();
+    const changed: BankState["changed"] = {};
+    for (const row of stock.rows) {
+      const old = before.get(row.group);
+      if (
+        old &&
+        (old.units !== row.units ||
+          old.earliestExpiry !== row.earliestExpiry ||
+          old.held !== row.held)
+      )
+        changed[row.group] = at;
+    }
+    store.setState({
+      status: "ready",
+      error: null,
+      stockVersion: stock.stockVersion,
+      readAt: stock.readAt,
+      rows: stock.rows,
+      changed: { ...store.getState().changed, ...changed },
+    });
+  };
+
+  async function refreshStock(): Promise<Answer<ApiStock>> {
+    const stock = await api.stock();
+    if (stock.ok) applyStock(stock);
+    else
+      store.setState((s) => ({
+        // A board already on screen stays, with the error beside it.
+        status: s.rows.length ? "ready" : "error",
+        error: stock.reason,
+      }));
+    return stock;
+  }
+
+  async function refreshHolds() {
+    const holds = await api.holds();
+    if (holds.ok)
+      store.setState({ pending: holds.pending, recent: holds.recent, holdsError: null });
+    else store.setState({ holdsError: holds.reason });
+    return holds;
+  }
+
+  const refresh = async () => {
+    await Promise.all([refreshStock(), refreshHolds()]);
+  };
+
   return {
     store,
     info,
-    getStock(args = {}) {
-      const state = store.getState();
-      let rows = state.rows;
+    refresh,
+    refreshStock,
+    refreshHolds,
+
+    /** Stock for every group, or for one group written any way people write it. Read live. */
+    async getStock(args: { group?: unknown } = {}): Promise<StockResult | Refusal> {
+      let group: string | undefined;
       if (args.group !== undefined && args.group !== null && args.group !== "") {
         const normalized = normalizeBloodGroup(args.group);
-        if (!normalized.ok) {
+        if (!normalized.ok)
           return {
             ok: false,
             reason: `${normalized.reason} ${normalized.question}`,
             field: "group",
           };
-        }
-        rows = rows.filter((row) => row.group === normalized.group);
+        group = normalized.group;
       }
+      const stock = await refreshStock();
+      if (!stock.ok) return { ok: false, reason: stock.reason };
       return {
         ok: true,
         bank: { ...info },
-        stockVersion: state.stockVersion,
-        readAt: now().toISOString(),
-        rows: structuredClone(rows),
+        stockVersion: stock.stockVersion,
+        readAt: stock.readAt,
+        rows: stock.rows
+          .filter((row) => !group || row.group === group)
+          .map(({ held: _held, ...row }) => row),
+      };
+    },
+
+    /** A staff edit of one group's units and earliest expiry. */
+    async editStock(group: string, change: { units: number; earliestExpiry: string | null }) {
+      const { stockVersion } = store.getState();
+      const saved = await api.editStock(group, {
+        ...change,
+        ...(stockVersion ? { expectedVersion: stockVersion } : {}),
+      });
+      if (saved.ok) applyStock(saved);
+      return saved;
+    },
+
+    /**
+     * Keep the board current while the page is open: every 15 s when the tab is visible,
+     * when it becomes visible again, and at once when the hold window says a hold changed.
+     */
+    watch(): () => void {
+      void refresh();
+      const timer = setInterval(() => {
+        if (typeof document === "undefined" || document.visibilityState === "visible")
+          void refresh();
+      }, 15_000);
+      const onVisible = () => {
+        if (document.visibilityState === "visible") void refresh();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      const channel =
+        typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(BANK_CHANNEL);
+      if (channel) channel.onmessage = () => void refresh();
+      return () => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", onVisible);
+        channel?.close();
       };
     },
   };
 }
+
+export type BankStore = ReturnType<typeof createBankStore>;

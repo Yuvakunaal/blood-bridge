@@ -2,8 +2,12 @@
 import { TooltipProvider } from "@bb/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { it, expect } from "vitest";
+import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { App } from "../src/App.js";
+import { apiFetch } from "./api-fetch.js";
+
+beforeAll(() => vi.stubGlobal("fetch", apiFetch().fetch));
+afterAll(() => vi.unstubAllGlobals());
 
 it("defaults to staff and honours a coordinator choice after remount", async () => {
   const user = userEvent.setup();

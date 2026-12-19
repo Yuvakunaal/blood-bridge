@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { D1Database, D1PreparedStatement, D1Result } from "../server/d1.js";
 
@@ -7,7 +8,8 @@ import type { D1Database, D1PreparedStatement, D1Result } from "../server/d1.js"
  * constraints and partial indexes run as written. batch() is one transaction, as on D1.
  */
 
-const MIGRATIONS = new URL("../migrations/", import.meta.url);
+// import.meta.dirname, not import.meta.url: under jsdom the URL is not a file: URL.
+const MIGRATIONS = path.join(import.meta.dirname, "..", "migrations");
 
 function value(v: unknown): SQLInputValue {
   if (v === undefined) throw new Error("D1 does not bind undefined.");
@@ -63,7 +65,7 @@ export function migratedDb(at?: Date): SqliteD1 {
   for (const file of readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
-    let sql = readFileSync(new URL(file, MIGRATIONS), "utf8");
+    let sql = readFileSync(path.join(MIGRATIONS, file), "utf8");
     // Seed times are SQLite's 'now'; tests pin them to the test clock.
     if (at) sql = sql.replaceAll("'now'", `'${at.toISOString().replace("T", " ").slice(0, 19)}'`);
     db.sqlite.exec(sql);

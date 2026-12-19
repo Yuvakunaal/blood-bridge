@@ -10,6 +10,7 @@
   "scripts": {
     "dev:desk": "pnpm --filter @bb/blood-bridge dev",
     "dev:bank": "pnpm --filter @bb/blood-bank dev",
+    "dev:bank:api": "node scripts/northgate-d1.mjs api",
     "lint": "eslint --no-error-on-unmatched-pattern apps packages scripts test \"*.{js,ts}\"",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",

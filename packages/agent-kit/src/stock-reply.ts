@@ -42,6 +42,38 @@ function day(value: string | null) {
   return at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+/** "Northgate Blood Centre" -> "Northgate": how staff name the bank. */
+function shortName(bankName: string) {
+  return bankName.replace(/ (?:Blood Centre|Blood Bank|Hospital Blood Bank)$/, "");
+}
+
+/**
+ * "Stock updated by Northgate staff at 21:04", from the newest update time: every change
+ * to a bank's stock is a staff edit or a staff approval. The day is added when it isn't
+ * today.
+ */
+export function staffUpdateLine(
+  rows: { updatedAt: string }[],
+  bankName: string,
+  now: Date,
+  timeZone?: string,
+) {
+  const times = rows.map((r) => Date.parse(r.updatedAt)).filter(Number.isFinite);
+  if (!times.length) return "";
+  const at = new Date(Math.max(...times));
+  const zone = timeZone ? { timeZone } : {};
+  const clock = at.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    ...zone,
+  });
+  const dayOf = (d: Date) =>
+    d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...zone });
+  const day = dayOf(at) === dayOf(now) ? "" : ` on ${dayOf(at)}`;
+  return `Stock updated by ${shortName(bankName)} staff at ${clock}${day}`;
+}
+
 function ago(value: string, now: Date) {
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? value : formatFromNow(at, now);
@@ -63,6 +95,8 @@ export interface StockTableOptions {
   recipient?: BloodGroup;
   /** Groups the coordinator asked about: answered first, in a sentence. */
   focus?: BloodGroup[];
+  /** The time zone for the staff update time. Defaults to this browser's. */
+  timeZone?: string;
 }
 
 export function stockReply(rows: StockRow[], options: StockTableOptions): string {
@@ -113,6 +147,8 @@ export function stockReply(rows: StockRow[], options: StockTableOptions): string
     if (options.recipient) cells.push(fit(g, options.recipient));
     lines.push(`| ${cells.join(" | ")} |`);
   }
+  const staff = staffUpdateLine(known, options.bankName, now, options.timeZone);
+  if (staff) lines.push("", `${staff}.`);
   return lines.join("\n");
 }
 
@@ -193,6 +229,8 @@ export interface StockAnswerOptions {
   reusedFrom?: string;
   /** Units the request needs, for "is there enough?". */
   unitsNeeded?: number;
+  /** The time zone for the staff update time. Defaults to this browser's. */
+  timeZone?: string;
 }
 
 /** A direct answer to one stock question, then the figures it rests on. */
@@ -223,7 +261,7 @@ export function stockAnswer(rows: StockRow[], ask: StockAsk, options: StockAnswe
   const source = options.reusedFrom
     ? `\n\nFrom ${bank}'s reply ${options.reusedFrom}${updated ? ` (${updated})` : ""}. Nothing new was sent; say 'check Northgate again' to refresh.`
     : updated
-      ? `\n\nFrom ${bank}'s stock, ${updated.replace(/^stock /, "")}.`
+      ? `\n\n${staffUpdateLine(known, bank, now, options.timeZone)} (${updated.replace(/^stock updated /, "")}).`
       : "";
 
   if (!known.length) return `${bank} reported no red cell stock.${source}`;

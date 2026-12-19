@@ -2,7 +2,8 @@ import type { Refusal, StockResult } from "../bank/store.js";
 
 /*
  * The bank's one shared read, get_stock. The page's own action and the bridge's shared
- * action use this same definition, so the network's instructions fit both.
+ * action use this same definition, so the network's instructions fit both. Both read the
+ * bank's live stock from its API and D1 database.
  */
 
 export interface ActionDefinition {
@@ -10,9 +11,10 @@ export interface ActionDefinition {
   description: string;
   effect: "read" | "write" | "irreversible";
   inputSchema: Record<string, unknown>;
-  execute: (args: Record<string, unknown>) => unknown;
+  execute: (args: Record<string, unknown>, context?: { callerOrigin?: string }) => unknown;
   availability?: "bridge";
   callerOrigins?: string[];
+  confirmsInWindow?: boolean;
 }
 
 export interface ActionRegistryLike {
@@ -20,7 +22,7 @@ export interface ActionRegistryLike {
 }
 
 export interface StockActionOptions {
-  read: (args: { group?: unknown }) => StockResult | Refusal;
+  read: (args: { group?: unknown }) => Promise<StockResult | Refusal>;
   /** The bank's own page, the link to give visitors. */
   page: string;
   /** Leave out unit IDs, which a calling site does not need. */
@@ -28,7 +30,13 @@ export interface StockActionOptions {
 }
 
 export const STOCK_DESCRIPTION =
-  'Read this blood bank\'s red cell stock: for each blood group the units in stock, the earliest expiry date and when the stock was last updated, plus the bank\'s name, address and page link. Give a group, such as "O-" or "O neg", for that group only, or leave it out for all groups. Changes nothing. Call it before answering any question about stock.';
+  'Read this blood bank\'s live red cell stock: for each blood group the units in stock, the earliest expiry date and when staff last updated it, plus the bank\'s name, address and page link. Give a group, such as "O-" or "O neg", for that group only, or leave it out for all groups. Changes nothing. Call it before answering any question about stock.';
+
+/** The newest update time among the rows: when staff last changed this stock. */
+export function lastStaffUpdate(rows: { updatedAt: string }[]): string | null {
+  const times = rows.map((r) => Date.parse(r.updatedAt)).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
 
 export function stockAction(options: StockActionOptions): ActionDefinition {
   return {
@@ -47,13 +55,18 @@ export function stockAction(options: StockActionOptions): ActionDefinition {
         },
       },
     },
-    execute: (args) => {
-      const result = options.read({ group: args.group });
+    execute: async (args) => {
+      const result = await options.read({ group: args.group });
       if (!result.ok) return result;
       const rows = options.withoutUnitIds
         ? result.rows.map(({ unitIds: _ids, ...row }) => row)
         : result.rows;
-      return { ...result, bank: { ...result.bank, page: options.page }, rows };
+      return {
+        ...result,
+        bank: { ...result.bank, page: options.page },
+        rows,
+        lastStaffUpdate: lastStaffUpdate(result.rows),
+      };
     },
   };
 }

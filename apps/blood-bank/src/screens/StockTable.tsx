@@ -5,11 +5,14 @@ import {
   formatGroup,
   stockLevel,
 } from "@bb/blood-rules";
-import type { StockRow } from "@bb/schemas";
 import {
   Badge,
+  Button,
+  EmptyState,
+  IconButton,
   Panel,
   RelativeTime,
+  Skeleton,
   StatusBadge,
   Table,
   TableBody,
@@ -24,9 +27,12 @@ import {
   useNow,
   type Status,
 } from "@bb/ui";
-import { Boxes } from "lucide-react";
+import { Boxes, Pencil, RefreshCw, WifiOff } from "lucide-react";
+import { useState } from "react";
 import { useStore } from "zustand";
+import type { ApiStockRow } from "../bank/api.js";
 import { bank } from "../bank.js";
+import { EditStockDialog } from "./EditStockDialog.js";
 
 export { EXPIRES_SOON_DAYS, LOW_STOCK_UNITS };
 
@@ -35,75 +41,169 @@ export function stockStatus(units: number): Status {
   return stockLevel(units);
 }
 
-/** The bank's stock board: one row per group, with counts, expiry, freshness and unit IDs. */
-export function StockTable() {
-  const rows = useStore(bank.store, (s) => s.rows);
-  const version = useStore(bank.store, (s) => s.stockVersion);
+/** A row highlights for a moment after its figures change. */
+const CHANGED_MS = 2_000;
+
+/**
+ * The bank's stock board, read live from the bank's database: one row per group, with
+ * counts, units held by pending holds, expiry, freshness and unit IDs. Staff can edit a
+ * row; the change reaches Blood Bridge on its next stock read.
+ */
+export function StockTable({ canEdit = false }: { canEdit?: boolean }) {
+  const state = useStore(bank.store);
   const now = useNow();
+  const [editing, setEditing] = useState<ApiStockRow | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const rows = state.rows;
   const total = rows.reduce((sum, r) => sum + r.units, 0);
   const low = rows.filter((r) => stockStatus(r.units) !== "available").length;
   const soon = rows.filter((r) => r.earliestExpiry && daysUntil(r.earliestExpiry, now) <= 7).length;
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await bank.refresh();
+    setRefreshing(false);
+  };
 
   return (
     <Panel
       title="Red cell stock"
       icon={Boxes}
+      busy={state.status === "loading" || refreshing}
       badges={
-        <Badge
-          tone="neutral"
-          title="Stock version: goes up each time the stock changes"
-          className="num"
-        >
-          v{version}
-        </Badge>
+        state.status === "ready" ? (
+          <Badge
+            tone="neutral"
+            title="Stock version: goes up each time the stock changes"
+            className="num"
+          >
+            v{state.stockVersion}
+          </Badge>
+        ) : null
+      }
+      actions={
+        <IconButton
+          icon={RefreshCw}
+          label="Read the stock again"
+          onClick={() => void refresh()}
+          disabled={refreshing}
+        />
       }
       bodyClassName="p-0"
     >
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 border-b border-line px-4 py-2.5 text-sm">
-        <div className="flex gap-1.5">
-          <dt className="text-muted">Units in stock</dt>
-          <dd className="num font-semibold">{total}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="text-muted">Groups low or out</dt>
-          <dd className="num font-semibold">{low}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="text-muted">Groups expiring within 7 days</dt>
-          <dd className="num font-semibold">{soon}</dd>
-        </div>
-      </dl>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead>Group</TableHead>
-            <TableHead numeric>Units</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Earliest expiry</TableHead>
-            <TableHead>Updated</TableHead>
-            <TableHead>Unit IDs</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <StockLine key={row.group} row={row} now={now} />
-          ))}
-        </TableBody>
-      </Table>
+      {state.error ? (
+        <p
+          role="alert"
+          className="flex items-start gap-2 border-b border-line bg-urgent-bg px-4 py-2.5 text-sm text-urgent"
+        >
+          <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {state.error}
+        </p>
+      ) : null}
+      {state.status === "error" ? (
+        <EmptyState
+          icon={WifiOff}
+          title="Stock not loaded"
+          description="The stock board could not be read. Nothing was changed."
+          action={
+            <Button icon={RefreshCw} onClick={() => void refresh()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <dl className="flex flex-wrap gap-x-6 gap-y-1 border-b border-line px-4 py-2.5 text-sm">
+            <div className="flex gap-1.5">
+              <dt className="text-muted">Units in stock</dt>
+              <dd className="num font-semibold">{state.status === "loading" ? "…" : total}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt className="text-muted">Groups low or out</dt>
+              <dd className="num font-semibold">{state.status === "loading" ? "…" : low}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt className="text-muted">Groups expiring within 7 days</dt>
+              <dd className="num font-semibold">{state.status === "loading" ? "…" : soon}</dd>
+            </div>
+          </dl>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Group</TableHead>
+                <TableHead numeric>Units</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Earliest expiry</TableHead>
+                <TableHead>Updated</TableHead>
+                <TableHead>Unit IDs</TableHead>
+                {canEdit ? (
+                  // relative: keeps the hidden label inside the table's scroll area on phones.
+                  <TableHead className="relative">
+                    <span className="sr-only">Edit</span>
+                  </TableHead>
+                ) : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {state.status === "loading"
+                ? Array.from({ length: 8 }, (_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={canEdit ? 7 : 6}>
+                        <Skeleton className="h-5 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                : rows.map((row) => {
+                    const changedAt = state.changed[row.group];
+                    const changed = !!changedAt && now.getTime() - changedAt < CHANGED_MS;
+                    return (
+                      <StockLine
+                        key={`${row.group}-${changedAt ?? 0}`}
+                        row={row}
+                        now={now}
+                        changed={changed}
+                        {...(canEdit ? { onEdit: () => setEditing(row) } : {})}
+                      />
+                    );
+                  })}
+            </TableBody>
+          </Table>
+        </>
+      )}
+      <EditStockDialog row={editing} onClose={() => setEditing(null)} />
     </Panel>
   );
 }
 
-function StockLine({ row, now }: { row: StockRow; now: Date }) {
+function StockLine({
+  row,
+  now,
+  changed,
+  onEdit,
+}: {
+  row: ApiStockRow;
+  now: Date;
+  changed: boolean;
+  onEdit?: () => void;
+}) {
   const minutesOld = (now.getTime() - Date.parse(row.updatedAt)) / 60_000;
   const days = row.earliestExpiry ? daysUntil(row.earliestExpiry, now) : null;
   return (
-    <TableRow>
+    <TableRow changed={changed}>
       <TableCell mono className="text-lg font-semibold">
         {formatGroup(row.group)}
       </TableCell>
-      <TableCell numeric className="font-semibold">
-        {row.units}
+      <TableCell numeric>
+        <span className="font-semibold">{row.units}</span>
+        {row.held > 0 ? (
+          <Tooltip
+            content={`${row.held} of these ${row.held === 1 ? "is" : "are"} held by pending holds. Stock only goes down when staff approve.`}
+          >
+            <span className="num mt-0.5 block text-xs whitespace-nowrap text-info" tabIndex={0}>
+              {row.held} held
+            </span>
+          </Tooltip>
+        ) : null}
       </TableCell>
       <TableCell>
         <StatusBadge status={stockStatus(row.units)} />
@@ -134,6 +234,15 @@ function StockLine({ row, now }: { row: StockRow; now: Date }) {
       <TableCell>
         <UnitIds ids={row.unitIds} />
       </TableCell>
+      {onEdit ? (
+        <TableCell className="w-10 text-right">
+          <IconButton
+            icon={Pencil}
+            label={`Edit ${formatGroup(row.group)} stock`}
+            onClick={onEdit}
+          />
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

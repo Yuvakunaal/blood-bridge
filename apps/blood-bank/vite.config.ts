@@ -14,7 +14,14 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), siteActions()],
     publicDir: `public/${mode}`,
-    server: { host: "localhost", port: 8081, strictPort: true },
+    // The bank's API runs in wrangler (pnpm --filter @bb/blood-bank dev:api, port 8788)
+    // with the local D1 database. The dev server passes /api through to it, same-origin.
+    server: {
+      host: "localhost",
+      port: 8081,
+      strictPort: true,
+      proxy: { "/api": { target: "http://localhost:8788", changeOrigin: false } },
+    },
     preview: { host: "localhost", port: 8081, strictPort: true },
     build: { outDir: `dist/${mode}`, emptyOutDir: true },
   };
