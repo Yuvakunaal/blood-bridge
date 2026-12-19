@@ -70,7 +70,15 @@ export async function hindiStock(text: string) {
   const row = stock.ok && stock.rows.find((r) => r.group === group.group);
   if (!row) return "स्टॉक नहीं मिला। कृपया स्टॉक तालिका देखें।";
   const latest = new Date(Math.max(...stock.rows.map((r) => Date.parse(r.updatedAt))));
-  const date = new Intl.DateTimeFormat("hi-IN", { dateStyle: "medium", timeStyle: "short" });
+  // 24-hour time, as the English replies and the page use.
+  const date = new Intl.DateTimeFormat("hi-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
   return `नॉर्थगेट में ${formatGroup(row.group)} की ${row.units} यूनिट उपलब्ध हैं। अंतिम अपडेट ${date.format(new Date(row.updatedAt))}। पूरी तालिका का नवीनतम अपडेट ${date.format(latest)}।`;
 }
 
