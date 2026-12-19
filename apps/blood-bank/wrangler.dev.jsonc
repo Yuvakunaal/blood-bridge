@@ -1,0 +1,16 @@
+// Local development only: names Northgate's D1 database so `wrangler d1 migrations apply
+// --local` can find the migrations. Deliberately not called wrangler.jsonc: a Pages
+// project ignores its dashboard bindings when its root directory holds a wrangler file.
+// Production binds the D1 database in the Cloudflare dashboard (docs/plan-m2.md).
+{
+  "name": "northgate-blood-centre-local",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "NORTHGATE_DB",
+      "database_name": "northgate-blood-centre",
+      "database_id": "northgate-local",
+      "migrations_dir": "migrations",
+    },
+  ],
+}

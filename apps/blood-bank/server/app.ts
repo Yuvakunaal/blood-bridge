@@ -1,0 +1,109 @@
+import type { BankSite } from "@bb/schemas";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { createBankDb, type Refused } from "./bank-db.js";
+import type { Env } from "./d1.js";
+
+// Workers refuse code generation, so Zod runs its interpreted validators here.
+z.config({ jitless: true });
+
+/*
+ * Northgate's API, served by the Pages Function in functions/api/[[route]].ts on
+ * Northgate's own origin (docs/plan-m2.md, "API"). The page, its action bridge and the
+ * hold window call it same-origin, so it sends no CORS header and refuses writes from
+ * any other origin. It never receives a model key, chat text or patient details.
+ */
+
+export interface AppOptions {
+  site: BankSite;
+  now?: () => Date;
+  random?: (bytes: Uint8Array) => Uint8Array;
+}
+
+const NO_DB =
+  "Northgate's database is not connected. Bind the D1 database northgate-blood-centre as NORTHGATE_DB.";
+const NO_TABLES =
+  "Northgate's database has no tables yet. Apply the migrations in apps/blood-bank/migrations.";
+const FAILED = "Northgate's stock service failed. Try again in a moment.";
+
+export function createApp(options: AppOptions) {
+  const now = options.now ?? (() => new Date());
+  const random = options.random ?? ((bytes: Uint8Array) => crypto.getRandomValues(bytes));
+  const app = new Hono<{ Bindings: Env }>().basePath("/api");
+
+  app.use("*", async (c, next) => {
+    // A write must come from this site's own page, bridge or window. Browsers send
+    // Origin on every POST and PUT; Sec-Fetch-Site covers the rest.
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      const origin = c.req.header("origin");
+      const fetchSite = c.req.header("sec-fetch-site");
+      const own = new URL(c.req.url).origin;
+      if ((origin && origin !== own) || (!origin && fetchSite && fetchSite !== "same-origin"))
+        return c.json(
+          { ok: false, reason: "Only Northgate's own pages can change stock or holds." },
+          403,
+        );
+    }
+    await next();
+    c.header("Cache-Control", "no-store");
+    c.header("X-Content-Type-Options", "nosniff");
+  });
+
+  const bankDb = (c: Context<{ Bindings: Env }>) => {
+    const db = c.env?.NORTHGATE_DB;
+    if (!db) throw new MissingDatabase();
+    return createBankDb({ db, site: options.site, now, random });
+  };
+
+  const send = <T extends object>(c: Context, value: T | Refused) => {
+    if ("ok" in value && value.ok === false) {
+      const { status, ...body } = value as Refused;
+      return c.json(body, status);
+    }
+    return c.json(value);
+  };
+
+  const body = async (c: Context) => {
+    try {
+      return (await c.req.json()) as unknown;
+    } catch {
+      return undefined;
+    }
+  };
+
+  app.get("/stock", async (c) => c.json(await bankDb(c).readStock()));
+  app.put("/stock/:group", async (c) =>
+    send(c, await bankDb(c).editStock(c.req.param("group"), await body(c))),
+  );
+  app.post("/holds/check", async (c) => send(c, await bankDb(c).checkHold(await body(c))));
+  app.post("/holds", async (c) => {
+    const result = await bankDb(c).createHold(await body(c));
+    if (!result.ok) return send(c, result);
+    return c.json(result, result.duplicate ? 200 : 201);
+  });
+  app.get("/holds", async (c) => c.json(await bankDb(c).listHolds()));
+  app.get("/holds/:reference", async (c) =>
+    send(c, await bankDb(c).getHold(c.req.param("reference"))),
+  );
+  app.post("/holds/:reference/approve", async (c) =>
+    send(c, await bankDb(c).approveHold(c.req.param("reference"))),
+  );
+  app.post("/holds/:reference/reject", async (c) =>
+    send(c, await bankDb(c).rejectHold(c.req.param("reference"), await body(c))),
+  );
+
+  app.notFound((c) => c.json({ ok: false, reason: "No such Northgate API route." }, 404));
+  app.onError((error, c) => {
+    const missing = error instanceof MissingDatabase;
+    const noTables = /no such table/i.test(String(error?.message));
+    if (!missing && !noTables) console.error("Northgate API error:", error);
+    return c.json(
+      { ok: false, reason: missing ? NO_DB : noTables ? NO_TABLES : FAILED },
+      missing || noTables ? 503 : 500,
+    );
+  });
+
+  return app;
+}
+
+class MissingDatabase extends Error {}
