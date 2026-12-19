@@ -718,6 +718,10 @@ export class TurnPlan {
   attempts = 0;
   /** The coordinator or staff member wrote in Hinglish: replies go the same way. */
   hinglish = false;
+  /** The AI provider's limit (429) was hit during this turn. */
+  limited = false;
+  /** A message arrived while this turn waited out the limit: the turn stops. */
+  stopForLimit = false;
   // A retried completion may regenerate the same operation with a new call ID.
   // Reserve before dispatch, including when the eventual outcome is uncertain.
   private issued = new Set<string>();

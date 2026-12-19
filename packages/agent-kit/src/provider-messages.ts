@@ -39,8 +39,30 @@ export function isProviderProblem(message: string) {
   return [RATE_LIMITED, OVERLOADED, DENIED, NETWORK].includes(message);
 }
 
+export interface LimitedBy {
+  provider: string;
+  model: string;
+}
+
+/** Said under a message that went unanswered because the provider's limit was reached. */
+export const NOT_ANSWERED =
+  "Not answered: the AI provider's limit was reached. Send it again when the countdown ends.";
+
+/** The note under the unanswered message: what happened, which provider, what to do. */
+export function notAnsweredNote(by?: LimitedBy, done: string[] = []) {
+  return [
+    NOT_ANSWERED,
+    by
+      ? `${by.provider} (${by.model}) hit its limit. To keep going now, switch to another key in AI model settings.`
+      : "To keep going now, switch to another key in AI model settings.",
+    ...(done.length ? [`Done before the limit: ${done.join(" ")}`] : []),
+  ].join(" ");
+}
+
 /** The retry countdown's words for each status. */
-export function waitingText(seconds: number, status?: number) {
+export function waitingText(seconds: number, status?: number, by?: LimitedBy) {
+  if (status === 429 && by)
+    return `${by.provider} (${by.model}) rate limit reached (429). Trying again in ${seconds} s`;
   if (status === 429) return `AI provider rate limit reached (429). Trying again in ${seconds} s`;
   if (status === 503) return `AI provider overloaded (503). Trying again in ${seconds} s`;
   return `Waiting for the AI provider, trying again in ${seconds} s`;

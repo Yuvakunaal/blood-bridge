@@ -101,9 +101,19 @@ export function installTurnControls(mount: HTMLElement) {
   send.addEventListener(
     "click",
     (event) => {
-      if (chatActivity.getState().active) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+      const { active, limitWait } = chatActivity.getState();
+      if (!active) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Waiting out the AI provider's limit: the new message replaces the waiting one.
+      // The waiting turn stops (a note says it wasn't answered) and this message is sent
+      // as a turn of its own, which code answers at once when it can.
+      const input = mount.querySelector<HTMLInputElement | HTMLTextAreaElement>("#ns-input");
+      const text = input?.value.trim();
+      if (limitWait && input && text) {
+        input.value = "";
+        chatActivity.setState({ afterLimit: text });
+        cancelTurn();
       }
     },
     true,
@@ -115,22 +125,27 @@ export function installTurnControls(mount: HTMLElement) {
     mount.querySelector<HTMLElement>("#ns-input")?.focus();
   });
 
-  const apply = (active: boolean) => {
-    send.disabled = active;
+  const apply = (active: boolean, limitWait = false) => {
+    send.disabled = active && !limitWait;
     send.textContent = "Send";
-    send.title = active ? "Wait for the reply, or press Cancel" : "Send";
+    send.title = !active
+      ? "Send"
+      : limitWait
+        ? "Send a new message instead of waiting"
+        : "Wait for the reply, or press Cancel";
     cancel.hidden = !active;
     msgs?.setAttribute("aria-busy", String(active));
     if (!active && (document.activeElement === cancel || document.activeElement === document.body))
       mount.querySelector<HTMLElement>("#ns-input")?.focus({ preventScroll: true });
   };
-  apply(chatActivity.getState().active);
+  apply(chatActivity.getState().active, chatActivity.getState().limitWait);
   // The runtime renames the button to "Update" while a turn runs; keep it "Send".
   new MutationObserver(() => {
     if (send.textContent !== "Send") send.textContent = "Send";
   }).observe(send, { childList: true, characterData: true, subtree: true });
   return chatActivity.subscribe((s, before) => {
-    if (s.active !== before.active) apply(s.active);
+    if (s.active !== before.active || s.limitWait !== before.limitWait)
+      apply(s.active, s.limitWait);
   });
 }
 

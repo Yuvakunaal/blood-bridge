@@ -22,6 +22,10 @@ export const chatActivity = createStore<{
    * stopped: sent once the draft is saved, unless the coordinator moves on.
    */
   followUp: string | null;
+  /** The running turn only waits out the AI provider's limit: a new message may be sent. */
+  limitWait?: boolean;
+  /** A message sent during that wait, to send as its own turn once the turn has ended. */
+  afterLimit?: string | null;
 }>()(() => ({
   active: false,
   demo: false,
@@ -112,4 +116,35 @@ export function continuePlan() {
   const epoch = generation;
   setTimeout(() => sendWhenIdle(followUp, 50, epoch), 0);
   return true;
+}
+
+/**
+ * A note under the message this turn answers, not at the end of the chat: used when the
+ * turn ends without a reply, such as when the AI provider's limit was reached.
+ */
+export function postNoteUnderMessage(text: string) {
+  if (typeof document === "undefined") return;
+  const msgs = document.querySelector<HTMLElement>("#ns-msgs");
+  if (!msgs) return;
+  const users = msgs.querySelectorAll<HTMLElement>(".ns-msg.user:not(.ns-steering-message)");
+  const anchor = users.item(users.length - 1);
+  const el = bubble("bot", text);
+  el.classList.add("bb-note", "bb-note-limit");
+  el.setAttribute("role", "status");
+  if (anchor) anchor.after(el);
+  else msgs.append(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+/**
+ * Messages typed while a turn was waiting, which the runtime added to that turn. Removed
+ * from the chat and returned, to send again as turns of their own.
+ */
+export function takeWaitingMessages(): string[] {
+  if (typeof document === "undefined") return [];
+  const typed = [
+    ...document.querySelectorAll<HTMLElement>("#ns-msgs .ns-msg.user.ns-steering-message"),
+  ];
+  for (const el of typed) el.remove();
+  return typed.map((el) => el.textContent?.trim() ?? "").filter(Boolean);
 }

@@ -856,3 +856,17 @@ body > dialog button {
 #agent-app .ns-msg.bot:has(table) {
   max-width: 100%;
 }
+
+/* A system note under a message that went unanswered, such as when the AI provider's
+   limit was reached: under the message it belongs to, in the warning tone, not a reply. */
+#agent-app .ns-msg.bb-note-limit {
+  align-self: flex-end;
+  max-width: 88%;
+  margin-top: -6px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-low-line);
+  background: var(--color-low-bg);
+  color: var(--color-low);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}

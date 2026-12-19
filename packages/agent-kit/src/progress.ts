@@ -1,4 +1,5 @@
 import { waitingText } from "./provider-messages.js";
+import { rateLimitedBy } from "./provider.js";
 interface ProgressEvent {
   phase: string;
   kind: string;
@@ -55,7 +56,7 @@ export function installProgress(mount: HTMLElement, trace?: EventTarget) {
       return;
     }
     if (!line.contains(copy)) line.replaceChildren(copy, cancelButton);
-    copy.textContent = waitingText(seconds, status);
+    copy.textContent = waitingText(seconds, status, status === 429 ? rateLimitedBy() : undefined);
     cancelButton.onclick = cancel;
   };
 }
