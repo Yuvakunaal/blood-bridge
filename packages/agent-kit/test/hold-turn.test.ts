@@ -362,3 +362,14 @@ it("routes one split consent to one bridge action", () => {
     },
   });
 });
+it.each(["Ask Northgate for compatible units", "Reserve 2 units at Northgate"])(
+  "blocks unsigned %s before partner contact",
+  (text) => {
+    const turn = new TurnPlan(text);
+    expect(turn.unsignedReason({ status: "draft" })).toContain("draft");
+    expect(turn.unsignedReason({ status: "empty" })).toContain("No signed-off request");
+    expect(
+      turn.protect(batch("northgate_blood_centre", { request: TEXT }), () => ""),
+    ).toMatchObject({ toolCalls: [] });
+  },
+);

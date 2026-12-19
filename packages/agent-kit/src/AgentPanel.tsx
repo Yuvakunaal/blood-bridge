@@ -54,6 +54,7 @@ export interface AgentPanelProps {
   keyNote?: string;
   /** Told each message as the model gets it, then "" when its turn ends. */
   onTurn?: (text: string) => void;
+  deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
   /** Takes patient details out of a message before the model sees it. */
   redact?: (text: string) => string;
   /** Told every completed action receipt, the partner's included. */
@@ -96,6 +97,7 @@ export function AgentPanel({
   consentNotSent,
   keyNote,
   onTurn,
+  deskState,
   onNewChat,
   redact,
   onReceipts,
@@ -144,6 +146,7 @@ export function AgentPanel({
           previousModel = model?.value;
         });
         installTurnGuard(engine, countdown, mount, {
+          ...(deskState ? { deskState } : {}),
           ...(onTurn ? { onTurn } : {}),
           ...(redact ? { redact } : {}),
           ...(onReceipts ? { onReceipts } : {}),

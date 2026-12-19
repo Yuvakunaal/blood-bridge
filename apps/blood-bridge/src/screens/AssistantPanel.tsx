@@ -25,6 +25,7 @@ export function AssistantPanel() {
         greeting={GREETING}
         chatExtras={<ChatChoices />}
         consentNotSent="Not sent: patient name and record number. They stay on this page."
+        deskState={desk.store.getState}
         onTurn={(text) => conversation.heard(text)}
         redact={redactPatient}
         onReceipts={(receipts) => observeBankReceipts(receipts)}

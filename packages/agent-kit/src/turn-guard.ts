@@ -165,6 +165,7 @@ export function cancelTurn() {
 export interface TurnGuardOptions {
   /** Told each turn's message as the model gets it, then "" when the turn ends. */
   onTurn?: (text: string) => void;
+  deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
   /** Takes patient details out of a message before the model, history or log see it. */
   redact?: (text: string) => string;
   /**
@@ -370,7 +371,11 @@ export function installTurnGuard(
       postNote(`${steps.length} steps: ${steps.join(", ")}. I'll stop at each confirmation.`);
     let reason = "completed";
     try {
+      const blocked = turn.unsignedReason(options.deskState?.());
+      if (blocked) return { text: blocked };
       const result = (await run(...args)) as { text?: string } | undefined;
+      const changed = turn.unsignedReason(options.deskState?.());
+      if (changed) return { text: changed };
       if (cancel.aborted) {
         reason = "cancelled";
         return { text: current.cancelled() };
@@ -397,6 +402,8 @@ export function installTurnGuard(
         return { text: current.cancelled() };
       }
       reason = "fallback: turn failed";
+      const state = turn.unsignedReason(options.deskState?.());
+      if (state) return { text: state };
       const failure = !engine.mockLLM && turn.draftFailure();
       return {
         text: [failure, current.describe(turn.explainFailure(failureMessage(error)))]

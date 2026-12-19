@@ -607,6 +607,13 @@ export class TurnPlan {
       !/^(?:no|decline|stop)\b/i.test(this.text.trim())
     );
   }
+  unsignedReason(state?: { status: string; signedOffAt?: string | null; request?: unknown }) {
+    if (!state || (state.status === "signed_off" && state.request && state.signedOffAt)) return;
+    if (!this.holdIntent && (!this.stockAsked || this.signing || this.canDraft)) return;
+    return state.status === "draft"
+      ? "The current request is a draft. Sign it off before contacting Northgate."
+      : "No signed-off request is open. Create a request and sign it off before contacting Northgate.";
+  }
   /** A failed turn's message, with what it means for the step that was running. */
   explainFailure(message: string) {
     const holding = !!this.holdPlan && !this.holdReceipt;
@@ -929,6 +936,7 @@ export class TurnPlan {
         if (this.typedOffer && !partner) return answer(TYPED_OFFER_REPLY);
         // Reserve or check a hold: code checks it first and writes the bank's text.
         if (this.holdIntent && !partner) {
+          if (!this.signedRead) return answer(notSignedOff(state));
           if (!has("website_prepare_hold")) return;
           const reserve = this.holdIntent === "reserve";
           return calls("website_prepare_hold", [
@@ -1120,6 +1128,9 @@ export class TurnPlan {
           holdRef?: string | null;
           request?: string;
         }>(last);
+        const current = result<Desk>(results.findLast((m) => m.name === "website_get_desk_state"));
+        if (current?.status !== "signed_off" || !current.signedOffAt || !current.request)
+          return answer(notSignedOff(current));
         if (!plan)
           return answer("I couldn't check the hold in code, so Northgate wasn't contacted.");
         if (plan.ok === false || !plan.request || !plan.tool || !plan.purpose)
