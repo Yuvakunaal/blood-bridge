@@ -110,3 +110,25 @@ it("the desk names Northgate's reason when its stock read failed after the retry
     "Northgate couldn't read its stock, even after one retry: Couldn't reach Northgate's stock service. Nothing was recorded, and the request stays signed off.",
   );
 });
+
+it("Northgate's front agent relays a failed stock read in code", () => {
+  const plan = new TurnPlan("Ask Northgate for compatible units");
+  plan.observe([
+    {
+      action: "http://localhost:8081/northgate_blood_centre#get_stock",
+      status: "succeeded",
+      result: { ok: false, reason: "Couldn't reach Northgate's stock service." },
+    },
+  ]);
+  const reply = plan.next(
+    {
+      messages: [
+        { role: "user", content: ENQUIRY },
+        { role: "tool", name: "stock_checker", content: '{"text":"Not done"}' },
+      ],
+      tools: [{ function: { name: "stock_checker" } }],
+    },
+    true,
+  ) as { content: string };
+  expect(reply.content).toBe("Not done: Couldn't reach Northgate's stock service.");
+});

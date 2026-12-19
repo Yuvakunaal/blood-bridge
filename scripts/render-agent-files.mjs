@@ -177,7 +177,6 @@ export async function renderAll(env) {
       PAGE_POLICY: pagePolicy(bank, []),
       NETWORK: bank.networkName,
       BANK_NAME: bank.name,
-      BANK_SHORT: bank.shortName,
       DEMO_ROUTER: `${bankOrigin}/demo-llm/v1`,
     };
     written.push([

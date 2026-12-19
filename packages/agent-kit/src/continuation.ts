@@ -1,5 +1,6 @@
 import {
   mentionedGroups,
+  staffUpdateLine,
   stockAnswer,
   stockAsk,
   stockReply,
@@ -777,6 +778,15 @@ export class TurnPlan {
     return toolCalls.length ? { ...reply, toolCalls: repaired } : answer(summary());
   }
 
+  /**
+   * "Stock updated by Northgate staff at 21:04", from the stock a bank's own get_stock
+   * returned this turn, or "" when no stock was read. Code adds it to the reply.
+   */
+  staffLine(now = new Date(), timeZone?: string) {
+    if (!this.latestStock) return "";
+    return staffUpdateLine(this.latestStock.rows, this.latestStock.bankName, now, timeZone);
+  }
+
   /** The desk's reply about a hold, written by code from the bank's own receipt. */
   private holdAnswer(last: Message) {
     const plan = this.holdPlan!;
@@ -1070,6 +1080,8 @@ export class TurnPlan {
       }
       case "stock_checker": {
         // The stock agent answered from the bank's own read: relay it, written by code.
+        if (partner && !this.stock && this.stockProblem)
+          return answer(`Not done: ${this.stockProblem}`);
         if (!partner || !this.stock) return;
         return answer(
           stockReply(this.stock, {

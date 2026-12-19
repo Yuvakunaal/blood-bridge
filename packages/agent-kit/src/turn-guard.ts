@@ -90,6 +90,18 @@ export function localReply(text: string, now = new Date(), timeZone?: string) {
       },
     );
 }
+/**
+ * Add "Stock updated by Northgate staff at <time>." to a reply about stock that a bank's
+ * own get_stock returned this turn, unless it is already there. Written by code, so it
+ * never depends on a model following an instruction. Goes before any widget block.
+ */
+export function withStaffLine(text: string, line: string) {
+  if (!line || /Stock updated by .+ staff at/.test(text)) return text;
+  const widget = text.search(/```cruse-ui/i);
+  if (widget < 0) return `${text.trimEnd()}\n\n${line}.`;
+  return `${text.slice(0, widget).trimEnd()}\n\n${line}.\n\n${text.slice(widget)}`;
+}
+
 type AsyncCall = (...args: unknown[]) => Promise<unknown>;
 interface Context {
   isTop?: boolean;
@@ -375,7 +387,7 @@ export function installTurnGuard(
         const plain = result.text.trim();
         if ([RATE_LIMITED, OVERLOADED, DENIED, NETWORK].includes(plain))
           return { ...result, text: turn.explainFailure(plain) };
-        return { ...result, text: localReply(result.text) };
+        return { ...result, text: withStaffLine(localReply(result.text), turn.staffLine()) };
       }
       reason = result?.text?.trim() ? "fallback: widget-only reply" : "fallback: empty reply";
       return { text: current.missingReply() };
