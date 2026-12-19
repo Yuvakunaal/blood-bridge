@@ -453,7 +453,7 @@ export function createConversation(options: ConversationOptions = {}) {
         const banks = [...new Set(d.offers.map((o) => o.bankName))];
         status += `\n\n**Offers:** ${d.offers.length} ${d.offers.length === 1 ? "group" : "groups"} offered by ${banks.join(", ")}.`;
         status += top
-          ? ` **Ranked first:** ${top.offer.bankName}, ${unitsText(top.offer.unitsAvailable)} of ${formatGroup(top.offer.group)} (${top.exactMatch ? "exact match" : "compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock may be out of date" : "fresh stock"}, ${top.offer.travelMinutes} min away).`
+          ? ` **Ranked first:** ${top.offer.bankName}, ${unitsText(top.offer.unitsAvailable)} of ${formatGroup(top.offer.group)} available at the time of the offer (${top.exactMatch ? "exact match" : "compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock may be out of date" : "fresh stock"}, ${top.offer.travelMinutes} min away).`
           : " No offer met the request.";
       }
       if (d.hold) status += `\n\n**Hold:** ${holdLine(d.hold)}`;

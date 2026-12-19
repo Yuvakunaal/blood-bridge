@@ -28,7 +28,7 @@ import {
 import { Ban, FlaskConical, Inbox, ListOrdered, Lock } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
-import { desk } from "../desk/store.js";
+import { desk, type DeskHold } from "../desk/store.js";
 import { sampleOffers } from "../sample/offers.js";
 
 const column = createColumnHelper<RankedOffer>();
@@ -51,7 +51,7 @@ function exclusionText(e: ExcludedOffer): string {
 }
 
 /** Columns per docs/design.md: bank, group, units, expiry, travel time, last updated, and why. */
-function columns(requested: number, now: Date) {
+function columns(requested: number, now: Date, hold: DeskHold | null) {
   return [
     column.accessor("rank", {
       header: "#",
@@ -81,14 +81,30 @@ function columns(requested: number, now: Date) {
     column.accessor((r) => r.offer.unitsAvailable, {
       id: "units",
       header: "Units",
-      cell: (c) => (
-        <span className="inline-flex items-center gap-2">
-          {c.row.original.coversAll ? null : <Badge tone="low">Partial</Badge>}
-          <span className="num">
-            {Math.min(c.getValue(), requested)} of {requested}
+      cell: (c) => {
+        const { offer, coversAll } = c.row.original;
+        const reserved =
+          hold?.status === "approved" && hold.bankId === offer.bankId && hold.group === offer.group;
+        return (
+          <span className="inline-flex flex-col items-end gap-1">
+            <span className="text-sm text-muted">
+              <span className="num">{c.getValue()}</span> at offer
+            </span>
+            {reserved ? (
+              <span className="text-available">
+                <span className="num">{hold.units}</span> reserved
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                {coversAll ? null : <Badge tone="low">Partial</Badge>}
+                <span className="num">
+                  {Math.min(c.getValue(), requested)} of {requested}
+                </span>
+              </span>
+            )}
           </span>
-        </span>
-      ),
+        );
+      },
       meta: { numeric: true },
     }),
     column.accessor((r) => r.offer.earliestExpiry, {
@@ -221,7 +237,8 @@ function RankedTable({
   requested: number;
   now: Date;
 }) {
-  const tableColumns = useMemo(() => columns(requested, now), [requested, now]);
+  const hold = useStore(desk.store, (s) => s.hold);
+  const tableColumns = useMemo(() => columns(requested, now, hold), [requested, now, hold]);
   const table = useReactTable({
     data: ranked,
     columns: tableColumns,

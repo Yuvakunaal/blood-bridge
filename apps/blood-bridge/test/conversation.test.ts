@@ -588,7 +588,7 @@ describe("report fixes: version, time, cancel and written answers", () => {
     const { status, next, help, why } = chat.brief().answers;
     expect(status).toContain("**Offers:** 1 group offered by Northgate Blood Centre.");
     expect(status).toContain(
-      "**Ranked first:** Northgate Blood Centre, 6 units of O− (exact match, full supply",
+      "**Ranked first:** Northgate Blood Centre, 6 units of O− available at the time of the offer (exact match, full supply",
     );
     // Northgate ranks first and takes holds: the next step is to reserve there.
     expect(next).toContain(

@@ -357,6 +357,9 @@ describe("the desk's written answers and chips once a hold exists", () => {
       decidedAt: START.toISOString(),
     });
     expect(chat.nextSteps()).toEqual(["What's the status?", "Start a new request"]);
+    expect(chat.brief().answers.status).toContain(
+      "6 units of O− available at the time of the offer",
+    );
     expect(chat.brief().answers.next).toContain(
       "Northgate approved hold NGH-7K2Q9D: 2 units of O− are reserved for this request.",
     );
