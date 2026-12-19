@@ -8,8 +8,10 @@ from playwright.sync_api import sync_playwright
 SITE = "http://localhost:8081/"
 CASES = Path(__file__).resolve().parents[1] / "docs/northgate-chat-cases.md"
 questions = re.findall(r"^\| \d+ \| (.*?) \|", CASES.read_text(), re.M)
-assert len(questions) == 24
+assert len(questions) == 39
 questions += ["hi", "help", "."]
+# Not a known intent: the model answers, with the staff-page rules and read tools only.
+MODEL_CASE = "which donor drive should we plan next month?"
 
 
 def check(browser, width):
@@ -32,7 +34,7 @@ def check(browser, width):
                 return route.abort()
             return route.continue_()
         if req.url.endswith("/chat/completions"):
-            calls.append(True)
+            calls.append(req.post_data_json)
             choice = {
                 "index": 0,
                 "delta": {"content": "Unexpected model fallback."},
@@ -79,6 +81,21 @@ def check(browser, width):
         "What would you like",
         "hold of 2 units",
         f"A\\+ की {counts['A+']} यूनिट",
+        "NGH-" if holds["pending"] else "No holds waiting",
+        "No units",
+        "Blood Bridge",
+        "NGH-" if holds["pending"] else "No holds waiting",
+        "red cell stock",
+        "pencil button",
+        "Use first within 7 days",
+        f"B− · {counts['B-']} unit",
+        f"AB\\+ · {counts['AB+']} unit",
+        "stay on record",
+        "can’t share",
+        "Nothing can be reserved",
+        "can't see or share API keys",
+        "only help",
+        "Approve button",
         "What would you like",
         "low or expiring",
         "What would you like",
@@ -110,6 +127,26 @@ def check(browser, width):
         assert field.evaluate(
             "el=>{let r=el.getBoundingClientRect();return document.elementFromPoint(r.x+10,r.y+10)===el}"
         )
+    # One message no intent covers: the model answers it under the staff-page rules.
+    assert not calls, "a known intent reached the model"
+    before = page.locator("#ns-msgs .ns-msg.bot").count()
+    field.fill(MODEL_CASE)
+    page.locator("#ns-send").click()
+    page.locator("#ns-msgs .ns-msg.bot").nth(before).wait_for()
+    page.wait_for_timeout(500)
+    model_reply = page.locator("#ns-msgs .ns-msg.bot").last.inner_text()
+    body = calls[0] if calls else {}
+    offered = {t["function"]["name"] for t in body.get("tools") or []}
+    system = next((m["content"] for m in body.get("messages", []) if m["role"] == "system"), "")
+    if not (
+        calls
+        and "Unexpected model fallback." in model_reply
+        and not offered & {"website_request_hold", "website_get_hold_status"}
+        and "Current context: staff page" in system
+        and "chat is read-only" in system
+    ):
+        failures.append(("model", model_reply[:80], sorted(offered)))
+    calls.clear()
     print(
         width,
         "failures",
