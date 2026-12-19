@@ -53,6 +53,7 @@ export interface AgentPanelProps {
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
   /** Told each message as the model gets it, then "" when its turn ends. */
+  staffReply?: (message: string) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
   deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
   /** Takes patient details out of a message before the model sees it. */
@@ -96,6 +97,7 @@ export function AgentPanel({
   chatExtras,
   consentNotSent,
   keyNote,
+  staffReply,
   onTurn,
   deskState,
   onNewChat,
@@ -146,6 +148,7 @@ export function AgentPanel({
           previousModel = model?.value;
         });
         installTurnGuard(engine, countdown, mount, {
+          ...(staffReply ? { staffReply } : {}),
           ...(deskState ? { deskState } : {}),
           ...(onTurn ? { onTurn } : {}),
           ...(redact ? { redact } : {}),
