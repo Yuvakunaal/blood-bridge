@@ -1031,3 +1031,32 @@ describe("3: a sign-off put off until later is not a sign-off now", () => {
     (text) => expect(new TurnPlan(text).steps).toEqual(["sign-off", "ask Northgate"]),
   );
 });
+
+describe("4: the sign-off dialog opens only when the message asks to sign off", () => {
+  it.each([
+    "approve the pending hold",
+    "send it to Northgate",
+    "what does sign off mean?",
+    "why do I need to sign off?",
+    "who approves holds?",
+    "has the doctor signed it?",
+    "hi",
+  ])("%s does not sign off", (text) => {
+    const plan = new TurnPlan(text);
+    expect(plan.steps).not.toContain("sign-off");
+    // Neither code nor the model may open the dialog in this turn.
+    const reply = plan.protect(
+      {
+        toolCalls: [
+          { function: { name: "request_signoff", arguments: '{"request":"Sign off."}' } },
+        ],
+      },
+      () => "nothing",
+    ) as { toolCalls?: unknown[] };
+    expect(reply.toolCalls ?? []).toHaveLength(0);
+  });
+  it.each(["Sign it off", "approve", "approve the request", "can you sign off the draft?"])(
+    "%s signs off",
+    (text) => expect(new TurnPlan(text).steps).toContain("sign-off"),
+  );
+});

@@ -483,6 +483,24 @@ def ask_before_signoff(browser):
 
 
 @scenario
+def no_stray_signoff(browser):
+    """The sign-off dialog opens only when a message asks to sign off."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.page.evaluate("""() => { window.__signoffs = 0; new MutationObserver(() => {
+        const open = !!document.querySelector('[role="dialog"]');
+        if (open && !window.__open) window.__signoffs++; window.__open = open;
+      }).observe(document.body, { childList: true, subtree: true, attributes: true }); }""")
+    for message in ["Ask Northgate for stock now, I will sign off later", "what does sign off mean?",
+                    "approve the pending hold", "send it to Northgate", "hi", "What's the status?"]:
+        chat.say(message, confirm_dialog=False)
+        assert chat.page.evaluate("window.__signoffs") == 0, f"the sign-off dialog opened after {message!r}"
+    chat.say("Sign it off", confirm_dialog=False)
+    assert chat.page.evaluate("window.__signoffs") == 1, "asking to sign off opens the dialog"
+    return 0
+
+
+@scenario
 def stock_before_signoff(browser):
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)

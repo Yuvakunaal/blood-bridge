@@ -438,11 +438,23 @@ export class TurnPlan {
     // A hold question comes first: "has Northgate approved it?" is not a sign-off.
     this.holdIntent = negated ? undefined : holdIntentOf(text);
     const hold = !!this.holdIntent;
+    // Only a message that asks to sign off opens the sign-off dialog. Not a question about
+    // it ("what does sign off mean?"), a hold's approval (Northgate staff approve holds)
+    // or sending to a bank ("send it to Northgate").
+    const aboutSign =
+      /^\s*(?:what|why|how|when|who|where|which|does|do|is|are|was|has|have)\b[^.!]*\bsign/i.test(
+        text,
+      );
+    this.holdApproval = /\b(?:approve|accept|confirm)\b[^.?!]*\bholds?\b/i.test(text);
+    const sendToBank = /\bsend (?:it|this|the request)? ?to\b/i.test(text);
     this.signing =
       !hold &&
       !negated &&
       !skipSign &&
       !this.signLater &&
+      !aboutSign &&
+      !this.holdApproval &&
+      !sendToBank &&
       /\b(?:sign(?:[ -]off| (?:it|the (?:request|draft)) off)?|send it|approve|authori[sz]e|go ahead)\b/i.test(
         text,
       );
@@ -789,6 +801,8 @@ export class TurnPlan {
   attempts = 0;
   /** The message puts the sign-off off until later: nothing is signed this turn. */
   signLater = false;
+  /** "Approve the pending hold": a hold's approval, which only the bank's staff can give. */
+  holdApproval = false;
   /** The coordinator or staff member wrote in Hinglish: replies go the same way. */
   hinglish = false;
   // A retried completion may regenerate the same operation with a new call ID.
