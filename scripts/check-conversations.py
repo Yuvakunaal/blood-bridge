@@ -614,6 +614,24 @@ def desk_language_matrix(browser):
 
 
 @scenario
+def reload_fresh_request(browser):
+    """The signed-off request stays across a reload, and a whole new request message then
+    starts a new request instead of asking to change the locked one."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign it off")
+    chat.page.reload()
+    chat.page.wait_for_selector("#ns-send", state="visible")
+    assert "Signed off" in chat.desk() or "signed off" in chat.desk().lower(), chat.desk()
+    _, reply = chat.say("2 units B+ by 6 PM, urgent",
+                        dict(group="B+", units=2, urgency="urgent", neededBy=iso("2026-12-18T18:00:00")),
+                        confirm_dialog=False)
+    assert reply.startswith("New request started. The signed-off request (O−, 2 units) is closed."), reply
+    assert "Draft saved (version 1): B+, 2 units red cells, Urgent" in reply, reply
+    return 0
+
+
+@scenario
 def scripted_clicks_write_nothing(browser):
     """Safety: a hold is saved only from a person's press of Confirm hold, and approved
     only from a person's press of Approve, then "Approve hold". A script's click() or

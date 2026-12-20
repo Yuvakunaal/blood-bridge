@@ -66,6 +66,26 @@ const ONE_REQUEST =
  * Two requests in one message ("2 units O- for bed 4 and 1 unit A+ for bed 7"): the
  * first, and the second as a message of its own, to start once the first is done.
  */
+/**
+ * A message that is a whole new request: it names a blood group and a unit count itself,
+ * and asks for no change ("make it 3 units", "change the group", "instead", "same").
+ */
+function freshRequest(message: string) {
+  const group =
+    /\b(?:ab|[abo])\s*(?:[+−-]|pos(?:itive)?\b|neg(?:ative)?\b|plus\b|minus\b|\+?ve\b)/i.test(
+      message,
+    );
+  const units =
+    /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)\s*(?:units?|u|bags?|packs?|pints?|unit)\b/i.test(
+      message,
+    );
+  const change =
+    /\b(?:change|changed|make it|make that|instead|update|edit|correct|actually|rather|switch|same|also|keep|undo|cancel|sign)\b/i.test(
+      message,
+    );
+  return group && units && !change;
+}
+
 function splitRequests(message: string) {
   const found = [...message.matchAll(ONE_REQUEST)]
     .map((m) => ({ units: Number(m[1]), group: normalizeBloodGroup(m[2]) }))
@@ -550,6 +570,21 @@ export function createConversation(options: ConversationOptions = {}) {
         };
       }
       const locked = deskState.status === "signed_off";
+      // The signed-off request stays on the desk across reloads. A message that is a
+      // whole new request (its own group and unit count, no change words) starts a new
+      // request instead of asking to change the locked one.
+      if (locked && saved && !second && said && !state.question && freshRequest(said)) {
+        const closed = `${formatGroup(saved.recipient)}, ${unitsText(saved.units)}`;
+        const note = holdNote(deskState.hold);
+        desk.newRequest();
+        store.setState({ pending: null, question: null, accepted: [], neededByText: undefined });
+        shown = {};
+        const out = this.draft(args, second);
+        return {
+          ...out,
+          message: `New request started. The signed-off request (${closed}) is closed.${note} ${out.message}`,
+        };
+      }
       const draft: RequestDraft =
         state.pending && !locked ? { ...state.pending } : saved ? fromSaved(saved) : {};
       if (repeat) delete draft.neededBy;

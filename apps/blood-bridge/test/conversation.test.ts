@@ -1158,3 +1158,58 @@ describe("Hinglish needed-by times on the first message", () => {
     );
   });
 });
+
+describe("after a reload, a fresh request message starts a new request", () => {
+  const signedOff = () => {
+    const { desk, chat } = setup();
+    chat.heard("2 units O neg by 3 PM today, urgent");
+    chat.draft({
+      group: "O neg",
+      units: 2,
+      urgency: "urgent",
+      neededBy: at("2026-12-18T15:00:00"),
+    });
+    desk.signOff(desk.getSnapshot().version);
+    // A reload: the desk keeps the locked request, the chat starts empty.
+    return { desk, chat: createConversation({ desk, now: () => NOW, timeZone: TZ }) };
+  };
+
+  it("drafts the new request instead of asking to change the locked one", () => {
+    const { desk, chat } = signedOff();
+    chat.heard("2 units B+ by 6 PM today, urgent");
+    const out = chat.draft({
+      group: "B+",
+      units: 2,
+      urgency: "urgent",
+      neededBy: at("2026-12-18T18:00:00"),
+    });
+    expect(out.message).toMatch(
+      /^New request started\. The signed-off request \(O−, 2 units\) is closed\. Draft saved \(version 1\): B\+, 2 units red cells, Urgent/,
+    );
+    expect(desk.getSnapshot()).toMatchObject({ status: "draft", request: { recipient: "B+" } });
+  });
+
+  it("takes only what the new message says, not the old request's urgency or time", () => {
+    const { desk, chat } = signedOff();
+    chat.heard("3 units A+ chahiye");
+    const out = chat.draft({
+      group: "A+",
+      units: 3,
+      urgency: "urgent",
+      neededBy: at("2026-12-18T15:00:00"),
+    });
+    expect(out).toMatchObject({ ask: { id: "missing_time" } });
+    expect(desk.getSnapshot().status).toBe("empty");
+  });
+
+  it.each(["make it 3 units", "change the group to B+ 2 units", "same, but 3 units"])(
+    "%s still asks before changing the locked request",
+    (message) => {
+      const { desk, chat } = signedOff();
+      chat.heard(message);
+      const out = chat.draft({ units: 3, group: message.includes("B+") ? "B+" : undefined });
+      expect(out.message).toMatch(/^The request is signed off and locked/);
+      expect(desk.getSnapshot().status).toBe("signed_off");
+    },
+  );
+});
