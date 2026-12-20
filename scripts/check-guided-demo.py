@@ -19,8 +19,11 @@ def check(browser, width):
     def observe(response):
         if response.url.endswith("/chat/completions"):
             calls.append((response.url, response.from_service_worker))
-            if "website_get_stock" in str(response.request.post_data_json["tools"]):
-                bank_calls.append(response.request.frame.url)
+            body = response.request.post_data_json
+            said = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            found = re.search(r"Stock checker result for (\w+)", said)
+            if not body.get("tools") and found:
+                bank_calls.append(found[1])
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
@@ -51,33 +54,46 @@ def check(browser, width):
         assert "northgate_blood_centre" not in actions()
         button("Sign off").click()
     page.get_by_role("dialog").get_by_role("button", name="Sign off request").click()
-    button("Ask Northgate").click()
-    button("Allow").wait_for()
-    assert not button("Add sample offers").count()
+    # Step 3: ask all three banks. Each bank's own site is asked, with its own consent.
+    def consent(decision):
+        for _ in range(100):
+            cards = page.locator(f'.ns-consent button[data-d="{decision}"]')
+            for i in range(cards.count()):
+                cards.nth(i).click()
+            if page.locator(".ns-inputbar").get_attribute("data-turn-active") == "false":
+                return
+            page.wait_for_timeout(100)
+
+    button("Ask banks").click()
+    button("Allow").first.wait_for()
     assert not bank_calls
     if width == 1440:
-        button("Decline").click()
-        page.locator("#ns-msgs").get_by_text("Contact declined", exact=False).wait_for()
-        assert not bank_calls and "website_record_offer" not in actions()
-        button("Ask Northgate").click()
-    button("Allow").click()
-    button("View offer").wait_for()
+        consent("decline")
+        page.locator("#ns-msgs").get_by_text("You declined contacting Hillview", exact=False).wait_for()
+        assert not bank_calls
+        button("Ask banks").click()
+        button("Allow").first.wait_for()
+    consent("allow")
+    button("View comparison").wait_for()
     elapsed = monotonic() - start
     assert elapsed < 90
-    assert bank_calls == [DESK, DESK]
+    # One scripted reply call per bank's front agent, all through the demo model.
+    assert sorted(bank_calls) == ["Hillview", "Northgate", "Riverside"], bank_calls
     assert all(pair == (DESK + "demo-llm/v1/chat/completions", True) for pair in calls)
-    # Northgate's front agent asks its stock agent, which reads the stock.
-    assert actions()[-5:] == ["northgate_blood_centre", "stock_checker", "website_get_stock",
-                              "website_record_offer", "website_rank_offers"], actions()[-5:]
+    for tool in ("northgate_blood_centre", "riverside_blood_bank", "hillview_blood_centre",
+                 "stock_checker", "website_get_stock"):
+        assert tool in actions(), (tool, actions())
     assert {"website_draft_request", "website_compatible_groups", "request_signoff",
             "website_sign_off_request"}.issubset(actions())
-    reply = page.locator("#ns-msgs .ns-msg.bot").last
-    link = reply.get_by_role("link", name="Open Northgate Blood Centre", exact=True)
-    assert link.evaluate("a => a.href") == "http://localhost:8081/"
-    # No staff edit on the sample board: the read time, not a claimed staff update.
-    assert re.search(r"Stock as of \d{2}:\d{2}[^\n]*\.$", reply.inner_text()), reply.inner_text()
-    button("View offer").click()
-    assert "Northgate" in page.locator("#desk-offers").inner_text()
+    reply = page.locator("#ns-msgs .ns-msg.bot").last.inner_text()
+    assert reply.startswith("Scripted demo: Riverside is 20 min away and has all 2 O− units."), reply
+    button("View comparison").click()
+    offers = page.locator("#desk-offers").inner_text()
+    for line in ("Northgate has 6 O− available.", "Riverside has 8 O− available.",
+                 "Hillview has 2 O− available.", "Recommended"):
+        assert line in offers, (line, offers)
+    # The demo stops at the recommendation: no holds.
+    assert not page.get_by_role("button", name=re.compile("^Reserve")).count()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     with page.expect_navigation():
         button("Exit demo").click()

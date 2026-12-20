@@ -108,6 +108,20 @@ it("Reject needs a reason, frees the hold and leaves stock alone", async () => {
   expect(bank.store.getState().rows[0]).toMatchObject({ group: "O-", units: 6, held: 0 });
 });
 
+it("a form submit never rejects, even one the browser counts as trusted", async () => {
+  // Here every event counts as a person's press (see the mock above), as the submit event
+  // of a script's requestSubmit() does in a browser with recent user activation.
+  const user = userEvent.setup();
+  mount();
+  await user.click(screen.getByRole("button", { name: "Reject NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog", { name: "Reject hold NGH-AAAAAB?" });
+  await user.type(within(dialog).getByRole("textbox", { name: "Reason" }), "Scripted attempt");
+  dialog.querySelector("form")!.requestSubmit();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(api.calls.some((c) => c.path.endsWith("/reject"))).toBe(false);
+  expect(screen.getByRole("dialog", { name: "Reject hold NGH-AAAAAB?" })).toBeInTheDocument();
+});
+
 it("shows the server's reason when stock no longer covers a hold", async () => {
   const user = userEvent.setup();
   mount();

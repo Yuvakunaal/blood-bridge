@@ -1,5 +1,6 @@
 import { bankScript } from "./bank-script.js";
 import {
+  bankFacts,
   call,
   offScript,
   prefix,
@@ -77,10 +78,32 @@ function search(results: Message[], state: Desk): Reply {
   );
 }
 
+/**
+ * A bank's front agent, asked by Ask banks, replies from its stock checker's result with
+ * no tools: one sentence in the form the desk checks ("Riverside has 8 O− available.").
+ * The rows come from the bank's own stock read; the script only words them.
+ */
+function bankReply(prompt: string): Reply {
+  const short = /Use "(.+?) has <counts> available\."/.exec(prompt)?.[1];
+  const rows = /Stock checker result for [^:]+: (\[.*?\])\. Write/s.exec(prompt)?.[1];
+  if (!short || !rows) return failed;
+  try {
+    const list = JSON.parse(rows) as { group: string; units: number }[];
+    const counts = list.map((r) => `${r.units} ${r.group.replace("-", "−")}`).join(", ");
+    return `${short} has ${counts} available.`;
+  } catch {
+    return failed;
+  }
+}
+
 export function script(input: Input): Reply {
-  const names = input.tools.map((t) => t.function.name);
+  // A reply call with no tools omits the field altogether.
+  const names = (input.tools ?? []).map((t) => t.function.name);
   const start = input.messages.findLastIndex((m) => m.role === "user");
   const prompt = input.messages[start]?.content;
+  // The stock facts are the last message of a bank's reply call, after the desk's question.
+  const facts = input.messages.at(-1)?.content;
+  if (!names.length && facts?.includes(bankFacts)) return bankReply(facts);
   const results = input.messages.slice(start + 1).filter((m) => m.role === "tool");
   if (names.includes("website_get_stock"))
     return prompt === stockQuery ? bankScript(results) : offScript;
@@ -139,7 +162,7 @@ export function script(input: Input): Reply {
       return call("request_signoff", { request: reviewQuery });
     if (results.length === 2) return call(read);
     return signed(receipt<Desk>(results.at(-1)))
-      ? prefix + "Signed off. Select Ask Northgate to review what will be shared."
+      ? prefix + "Signed off. Select Ask banks to review what will be shared with each bank."
       : prefix + "The draft was not signed. Select Sign off to review it again.";
   }
   return search(results, state);

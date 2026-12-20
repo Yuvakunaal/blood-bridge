@@ -16,10 +16,24 @@ try {
   if (!site) throw new Error("Unknown bank");
   const api = apiFetch({ site });
   for await (const line of createInterface({ input: process.stdin })) {
-    const { path, method, body } = JSON.parse(line);
+    const { path, method, body, headers = {} } = JSON.parse(line);
+    // The disposable audit log, so browser checks can verify where each write came from.
+    if (path === "__audit") {
+      const rows = api.db.sqlite.prepare("SELECT event, reference, detail FROM audit ORDER BY id").all();
+      process.stdout.write(JSON.stringify({ status: 200, data: rows }) + "\n");
+      continue;
+    }
+    // Only where the request came from. Never cookies, authorization or other headers.
+    const forwarded = Object.fromEntries(
+      Object.entries(headers).filter(([name]) =>
+        ["origin", "referer", "user-agent", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"].includes(
+          name.toLowerCase(),
+        ),
+      ),
+    );
     const response = await api.fetch(site.origins.local + "/api/" + path, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { ...forwarded, "content-type": "application/json" },
       body,
     });
     process.stdout.write(

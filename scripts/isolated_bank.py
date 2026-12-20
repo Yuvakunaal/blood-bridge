@@ -16,10 +16,10 @@ class TestBank:
         self.process = process
         self.created = set()
 
-    def request(self, path, method="GET", body=None):
+    def request(self, path, method="GET", body=None, headers=None):
         process = self.process
         process.stdin.write(
-            json.dumps(dict(path=path, method=method, body=body)) + "\n"
+            json.dumps(dict(path=path, method=method, body=body, headers=headers or {})) + "\n"
         )
         process.stdin.flush()
         return json.loads(process.stdout.readline())
@@ -29,8 +29,11 @@ class TestBank:
         path = req.url.removeprefix(self.api)
         if not req.url.startswith(self.api):
             raise ValueError("Expected a bank API call")
-        # Never forward cookies, headers, model requests or browser state.
-        response = self.request(path, req.method, req.post_data)
+        # Only where the request came from (test-bank.mjs keeps an allowlist), never
+        # cookies, authorization, model requests or browser state.
+        h = req.all_headers()
+        where = {k: h[k] for k in ("origin", "referer", "user-agent", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest") if k in h}
+        response = self.request(path, req.method, req.post_data, where)
         data = response["data"]
         if (
             path == "holds"
@@ -42,6 +45,10 @@ class TestBank:
         return route.fulfill(
             status=response["status"], json=data, headers={"cache-control": "no-store"}
         )
+
+    def audit(self):
+        """The disposable bank's audit log, including each write's origin and headers."""
+        return self.request("__audit")["data"]
 
     def approve(self, reference):
         if reference not in self.created or not re.fullmatch(

@@ -694,6 +694,8 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       const parsed = PrepareSchema.safeParse(input);
       if (!parsed.success) return refuse(`Not prepared: ${describeIssues(parsed.error)}.`);
       const { purpose } = parsed.data;
+      if (demo && purpose === "reserve")
+        return refuse("The guided demo stops at the recommendation. Exit the demo to reserve.");
       const state = store.getState();
       const r = state.request;
       if (state.status !== "signed_off" || !r || !state.reference)

@@ -11,7 +11,7 @@ import { IsoDateTimeSchema, StockRowSchema, type BankSite, type DeskRequest } fr
 import { createStore } from "zustand/vanilla";
 import { z } from "zod";
 import { BANKS, networkUrlOf, originOf } from "../sites.js";
-import { desk, remainingUnits, type DeskState, type DeskStore } from "./store.js";
+import { desk, holdActive, remainingUnits, type DeskState, type DeskStore } from "./store.js";
 
 const rowSchema = StockRowSchema.omit({ unitIds: true });
 const stockSchema = z.strictObject({
@@ -152,7 +152,12 @@ export function verifiedRows(bank: BankSite, value: unknown, request: DeskReques
 }
 
 function coverage(state: DeskState) {
-  return { remaining: remainingUnits(state), used: state.holds.map((h) => h.bankId) };
+  // Only a bank whose hold is pending or approved is used: after a rejection or expiry
+  // the same bank can take a new hold for this request.
+  return {
+    remaining: remainingUnits(state),
+    used: state.holds.filter(holdActive).map((h) => h.bankId),
+  };
 }
 export function createComparison(store: DeskStore) {
   const board = createStore<{ value: Comparison | null }>(() => ({ value: null }));
@@ -180,8 +185,7 @@ export function createComparison(store: DeskStore) {
         before.status !== "signed_off" ||
         before.reference !== reference ||
         before.signedOffAt !== signedAt ||
-        !before.request ||
-        store.inDemo()
+        !before.request
       )
         return;
       const request = before.request;

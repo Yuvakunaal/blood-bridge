@@ -32,7 +32,8 @@ export function apiFetch(options: { now?: () => Date; db?: SqliteD1; site?: Bank
       ...(init.body ? { body: JSON.parse(String(init.body)) } : {}),
     });
     const headers = new Headers(init.headers);
-    if (method !== "GET") headers.set("origin", url.origin);
+    // A browser's own Origin, when a check forwards it, is kept for the audit log.
+    if (method !== "GET" && !headers.has("origin")) headers.set("origin", url.origin);
     return app.request(url.href, { ...init, headers }, { [site.database.binding]: db });
   };
   return { fetch: fetch as typeof globalThis.fetch, db, calls };

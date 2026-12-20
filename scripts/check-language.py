@@ -1,8 +1,8 @@
-"""Exercise both origin-local chat switches in one fresh Chrome profile."""
+"""Exercise every site's origin-local chat switch in one fresh Chrome profile."""
 
 from playwright.sync_api import sync_playwright
 
-SITES = ("http://127.0.0.1:8090/", "http://localhost:8081/")
+SITES = ("http://127.0.0.1:8090/", "http://localhost:8081/", "http://localhost:8082/", "http://localhost:8083/")
 
 
 def check(page, url, width):
@@ -46,6 +46,6 @@ with sync_playwright() as pw:
         for site in SITES:
             check(page, site, width)
         assert not errors, errors
-        print(width, "both sites passed")
+        print(width, len(SITES), "sites passed")
         context.close()
     browser.close()

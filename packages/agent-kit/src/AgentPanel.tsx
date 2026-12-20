@@ -192,6 +192,14 @@ export function AgentPanel({
             if (inputbar) inputbar.inert = true;
             try {
               const result = (await run(...args)) as { text: string };
+              // Ask banks (the last step) is answered by code from the banks' own replies,
+              // as live: label it as part of the demo rather than treat it as a failure.
+              if (
+                step === steps.length - 1 &&
+                result.text.trim() &&
+                !result.text.startsWith(prefix)
+              )
+                return { ...result, text: prefix + result.text };
               if (!result.text.startsWith(prefix))
                 return { text: prefix + "This step failed. Try again or exit the demo." };
               return result;
@@ -397,7 +405,7 @@ export function AgentPanel({
             {busy
               ? "Follow the assistant’s prompts above."
               : demo.step === 3
-                ? "Demo complete. Review the ranked offer on the desk."
+                ? "Demo complete. Review the ranked recommendation in Bank replies."
                 : `Step ${demo.step + 1} of 3. ${steps[demo.step]}`}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -409,12 +417,12 @@ export function AgentPanel({
                 icon={demo.step === 0 ? ClipboardList : demo.step === 1 ? Signature : Warehouse}
                 onClick={sendStep}
               >
-                {["Draft request", "Sign off", "Ask Northgate"][demo.step]}
+                {["Draft request", "Sign off", "Ask banks"][demo.step]}
               </Button>
             )}
             {demo.step === 3 && !busy && (
               <Button size="sm" icon={ListOrdered} onClick={demo.showResult}>
-                View offer
+                View comparison
               </Button>
             )}
             <Button variant="ghost" size="sm" icon={LogOut} onClick={exitDemo}>

@@ -114,6 +114,29 @@ describe("scripted transcripts", () => {
   });
 });
 
+it("words each bank's Ask banks reply from its own stock rows, in the form the desk checks", () => {
+  const facts =
+    'Partner bridge: you are answering the hospital desk. Its result: Stock checker result for Riverside Blood Bank: [{"group":"O-","units":8,"earliestExpiry":"2026-12-25"}]. Write one short English sentence reporting available units in this order. Use "Riverside has <counts> available." or "Available at Riverside: <counts>." Replace <counts> with comma-separated number and group pairs (e.g. 2 B+). No extra claims.';
+  expect(script({ tools: [], messages: [{ role: "user", content: facts }] })).toBe(
+    "Riverside has 8 O− available.",
+  );
+  // As the desk sends it: no tools field, the question, then the facts as the last message.
+  expect(
+    script({
+      messages: [
+        { role: "system", content: "bank_desk" },
+        { role: "user", content: "Red cells O−: units, earliest expiry, last update?" },
+        { role: "user", content: facts },
+      ],
+    }),
+  ).toBe("Riverside has 8 O− available.");
+  // Anything else with no tools is still off script, and broken rows never become a claim.
+  expect(script({ tools: [], messages: [{ role: "user", content: "hello" }] })).toBe(offScript);
+  expect(
+    script({ tools: [], messages: [{ role: "user", content: facts.replace("[{", "[{oops") }] }),
+  ).toMatch(/could not be completed/);
+});
+
 it("never intercepts a real provider, even with a matching path or credentials", () => {
   const origin = "https://desk.example";
   const path = "/demo-llm/v1/chat/completions";

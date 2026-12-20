@@ -350,3 +350,66 @@ on demand, one call per held bank.
   all three widths. All three partner checks and keyless conformance on all
   four sites passed. No local or live database was written by the checks.
   No deployment.
+
+## Step 6 results — 21 December 2026
+
+The keyless guided demo now covers sign-off, asking all three banks through their own
+networks with three consent cards, the side-by-side replies and the ranked
+recommendation. Holds stay out: no Reserve button, and the desk refuses a reserve
+during the demo. The demo's scripted model plays draft and sign-off. Ask banks runs the
+same code as live, and each bank's front agent writes its one reply through the demo
+model in the form the desk verifies. The deployment runbook is `docs/runbook-m2b.md`.
+
+- Fixed on the way:
+  - **Reject form:** a script's `requestSubmit()` on the staff page's Reject form
+    rejected a hold, because the browser fires that submit event itself and the page had
+    user activation from a real press moments earlier. Reject now acts only on a press of
+    the Reject hold button.
+  - **Rejected or expired holds:** the comparison still treated a bank with a rejected or
+    expired hold as used. It now counts only pending or approved holds, as Step 5 decided.
+  - **Demo worker:** it failed on a reply call with no `tools` field and answered off
+    script.
+  - **Midnight:** `measure-calls.py` wrote "03:00 tomorrow", which the desk rightly
+    questions just after midnight. It now writes "in 4 hours".
+- New `python3 scripts/check-multi-bank.py` (with `pnpm local`, disposable databases):
+  for a request each bank wins (Riverside 4 O−, Northgate 4 A+, Hillview 4 B−), Ask
+  banks, Reserve, that bank's window, its staff page approval and Check hold status.
+  - **Coverage:** each bank in English at 1440 px and Hinglish at 390 px, plus Northgate
+    at 1024 px.
+  - **Scripted attempts:** `click()`, dispatched click, Enter and `requestSubmit()` saved,
+    approved and rejected nothing.
+  - **Audit trail:** the disposable bank's audit log showed each write from that bank's
+    origin with the browser's user agent, and the hold from `/bridge/action-bridge`.
+    The other banks were never written to.
+- Extended:
+  - `check-isolation.py` and `check-language.py` cover all three banks.
+  - `check-guided-demo.py` covers the new demo, including declining all three banks
+    and asking again.
+  - The disposable bank forwards only Origin, Referer, User-Agent and Sec-Fetch headers,
+    and exposes its audit log to checks.
+  - Playwright's interception doesn't see Sec-Fetch headers. `server.test.ts` covers them.
+  - `check-staff-model.py` stays on Northgate's fixtures. `check-bank-sites.py` already
+    runs each bank's staff chat.
+- Measured with the stand-in provider:
+  - Multi-bank flow: Ask banks 3, reserve 1 per leg, staff approval 0, status 1 per
+    held bank.
+  - Five single-bank runs: draft 2, sign-off 3, Northgate 1, reserve 1, status 1.
+  - Staff chat: 1–4 calls per message.
+  - Guided demo: one demo-model call per bank for Ask banks, and no provider calls.
+- Passed:
+  - Lint, typecheck, 1,101 tests in 64 files and agent:check.
+  - All 40 conversation scenarios.
+  - check-ask-banks, check-bank-sites, check-split-holds, check-multi-bank,
+    check-guided-demo, check-language, check-isolation, check-staff-model and
+    measure-calls, at 1440, 1024 and 390 px where they apply.
+  - All three partner checks, and keyless conformance on all four sites.
+  - No local or live database was written. Nothing was deployed or pushed.
+- Remaining limits, for the handoff:
+  - **Shared data:** visitors share each bank's database. Pending holds expire after
+    60 minutes. Status is checked on demand.
+  - **No staff sign-in:** staff pages have none. Browser press checks don't stop a
+    program that calls the API directly (`docs/plan-m2.md`, Known limits).
+  - **Unmeasured:** live provider costs and Otari attribution. Keyed checks are the
+    owner's.
+  - **Hostnames:** the proposed Riverside and Hillview hostnames must be confirmed when
+    their Pages projects exist (runbook section 4).

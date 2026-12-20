@@ -21,10 +21,10 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def needed_by_text(now):
-    """A needed-by 4 hours ahead, in the words a coordinator types."""
-    at = (now + timedelta(hours=4)).replace(minute=0, second=0, microsecond=0)
-    day = "today" if at.date() == now.date() else "tomorrow"
-    return f"{at:%H}:00 {day}", at
+    """A needed-by 4 hours ahead, in the words a coordinator types. "In 4 hours" reads
+    the same at any hour; "03:00 tomorrow" just after midnight makes the desk ask which
+    day is meant, by design."""
+    return "in 4 hours", (now + timedelta(hours=4)).replace(second=0, microsecond=0)
 
 
 def sse(message):

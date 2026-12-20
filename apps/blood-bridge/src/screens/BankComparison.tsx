@@ -14,6 +14,8 @@ export function BankComparison({ state }: { state: Comparison }) {
   const pending = Object.values(state.responses).some((r) => r.status === "waiting");
   const pick = rank.recommendation;
   const active = useStore(chatActivity, (s) => s.active);
+  // The guided demo stops at the ranked recommendation: no holds.
+  const demo = useStore(chatActivity, (s) => s.demo);
   const uncertain = useStore(desk.store, (s) => s.uncertain);
   return (
     <Panel title="Bank replies" icon={ListOrdered} bodyClassName="p-0">
@@ -84,7 +86,7 @@ export function BankComparison({ state }: { state: Comparison }) {
                           " available hain."
                         : response.reply}
                     </p>
-                    {allocation && !pending && !uncertain && (
+                    {allocation && !pending && !uncertain && !demo && (
                       <Button
                         className="mt-2"
                         size="sm"

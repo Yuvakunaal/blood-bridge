@@ -18,7 +18,7 @@ class Chat(c["Chat"]):
         self.mode = mode
         self.providers = []
         self.errors = []
-        super().__init__(browser, width)
+        super().__init__(browser, width, shared=getattr(self, "shared", False))
         page = self.page
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on(
@@ -49,11 +49,13 @@ class Chat(c["Chat"]):
                 and not page.locator(".ns-consent").count()
             )
         units = 9 if mode == "split" else 4
+        # A subclass may ask for another group, as check-multi-bank.py does per bank.
+        group = getattr(self, "group", "O neg")
         assert (
             self.say(
-                f"{units} units O neg in 3 hours, urgent",
+                f"{units} units {group} in 3 hours, urgent",
                 dict(
-                    group="O neg",
+                    group=group,
                     units=units,
                     urgency="urgent",
                     neededBy=(now + timedelta(hours=3)).isoformat(),
@@ -72,7 +74,7 @@ class Chat(c["Chat"]):
     def route(self, r):
         url = r.request.url
         if url.startswith("http://localhost:"):
-            if self.mode != "split":
+            if self.mode not in ("split", "multi"):
                 assert r.request.method == "GET"
             for bank in self.banks:
                 if url.startswith(bank.api):
@@ -93,7 +95,7 @@ class Chat(c["Chat"]):
                 )
                 assert (
                     bank in messages[0]["content"]
-                    and "Red cells O" in messages[-2]["content"]
+                    and messages[-2]["content"].startswith("Red cells ")
                 )
                 self.providers.append(bank)
                 self.model.calls += 1

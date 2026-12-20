@@ -29,7 +29,7 @@ import {
   type Status,
 } from "@bb/ui";
 import { CircleCheck, CircleX, History, Inbox, TriangleAlert } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type MouseEvent } from "react";
 import { useStore } from "zustand";
 import type { ApiHold } from "../bank/api.js";
 import { bank } from "../bank.js";
@@ -283,9 +283,11 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const group = formatGroup(hold.group);
 
-  const reject = async (event: FormEvent) => {
+  // Only a press of the Reject hold button rejects. A form submit can't decide: the
+  // browser fires requestSubmit()'s submit event itself, so it looks trusted, and the
+  // page may still have the user activation of a press moments earlier.
+  const reject = async (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    // Only a person's own press rejects, never a script's requestSubmit().
     if (!pressedByPerson(event)) return;
     if (reason.trim().length < 3) {
       setError(`Give ${DESK.name} a reason, such as "${REASONS[0]}"`);
@@ -316,7 +318,7 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
         </DialogHeader>
         <form
           id={`${id}-form`}
-          onSubmit={(e) => void reject(e)}
+          onSubmit={(e: FormEvent) => e.preventDefault()}
           className="flex flex-col gap-1.5"
           noValidate
         >
@@ -350,7 +352,8 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
           <Button
             variant="danger"
             icon={CircleX}
-            type="submit"
+            type="button"
+            onClick={(event) => void reject(event)}
             form={`${id}-form`}
             disabled={saving}
           >

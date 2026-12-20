@@ -394,7 +394,8 @@ export function forgetStock() {
 export class TurnPlan {
   beginSearch?: BeginSearch;
   search?: BankSearch;
-  private get allBanks() {
+  /** An Ask banks turn: code asks every bank's own network, also in the guided demo. */
+  get allBanks() {
     return !!this.beginSearch && /\bbanks\b/i.test(this.text) && !/\bnorthgate\b/i.test(this.text);
   }
   private readonly draftOnly: boolean;

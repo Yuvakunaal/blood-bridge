@@ -465,7 +465,10 @@ export function installTurnGuard(
                     : m,
                 ),
               };
-            if (!options.staffReply && !engine.mockLLM) {
+            // The guided demo's scripted model plays draft and sign-off, but Ask banks is
+            // always code: the same consent, bank networks and checked replies as live.
+            const planned = !engine.mockLLM || turn.allBanks;
+            if (!options.staffReply && planned) {
               const local = turn.next(input, ctx.isTop === false);
               if (local) return turn.protect(local, summary);
             }
@@ -476,7 +479,7 @@ export function installTurnGuard(
                   track(combined);
                   turn.attempts++;
                   return client.chat({
-                    ...(options.staffReply || engine.mockLLM ? input : turn.scope(input)),
+                    ...(options.staffReply || !planned ? input : turn.scope(input)),
                     signal: combined,
                   });
                 }),
@@ -484,9 +487,7 @@ export function installTurnGuard(
               countdown,
               ctx.composition,
             );
-            return options.staffReply || engine.mockLLM
-              ? response
-              : turn.protect(response, summary);
+            return options.staffReply || !planned ? response : turn.protect(response, summary);
           } catch (error) {
             if (cancel.aborted) throw cancel.reason;
             if (input.signal?.aborted) throw error;
@@ -597,7 +598,8 @@ export function installTurnGuard(
     const message = typeof args[0] === "string" ? args[0] : "";
     const turn = (plan = new TurnPlan(options.staffReply ? "" : fromHinglish(message)));
     turn.hinglish = chatActivity.getState().hinglish;
-    if (!engine.mockLLM && options.beginSearch) turn.beginSearch = options.beginSearch;
+    if ((!engine.mockLLM || chatActivity.getState().demo) && options.beginSearch)
+      turn.beginSearch = options.beginSearch;
     /**
      * The AI provider refused with a rate limit or quota (429): no reply, and one plain
      * note under the message. No counts and no timers.

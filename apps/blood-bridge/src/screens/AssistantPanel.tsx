@@ -17,9 +17,18 @@ const GREETING =
 
 /** The desk's assistant, and the dialog its sign-off opens. */
 export function AssistantPanel() {
-  const step = useStore(desk.store, (s) =>
-    s.status === "empty" ? 0 : s.status === "draft" ? 1 : s.offers.length ? 3 : 2,
-  );
+  // Step 3 (Ask banks) is done once every bank has settled and at least one answered:
+  // if all were declined or failed, Ask banks stays available to try again.
+  const compared = useStore(comparison.board, (s) => {
+    const replies = s.value ? Object.values(s.value.responses) : [];
+    return (
+      replies.length > 0 &&
+      replies.every((r) => r.status !== "waiting") &&
+      replies.some((r) => r.status === "answered")
+    );
+  });
+  const status = useStore(desk.store, (s) => s.status);
+  const step = status === "empty" ? 0 : status === "draft" ? 1 : compared ? 3 : 2;
   return (
     <>
       <AgentPanel
