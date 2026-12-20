@@ -58,7 +58,6 @@ export function installProviderBoundary() {
       }
     }
     if (call) recordCall(call.provider, call.model, response.status, header);
-    if (call && response.status === 429) lastLimit = { ...call, at: Date.now() };
     if (options?.signal && (response.status === 429 || response.status === 503)) {
       const delay = retry;
       if (delay) delays.set(options.signal, delay);
@@ -92,30 +91,6 @@ export function quotaDetails(details: unknown) {
 }
 export const CANCELLED = "Retry cancelled.";
 
-/** The provider and model whose limit was hit last, for the chat's note. No key, no body. */
-let lastLimit: { provider: string; model: string; at: number } | undefined;
-export function rateLimitedBy(): { provider: string; model: string } | undefined {
-  return lastLimit && { provider: providerLabel(lastLimit.provider), model: lastLimit.model };
-}
-/** For tests. */
-export function setRateLimitedBy(value?: { provider: string; model: string }) {
-  lastLimit = value && { ...value, at: Date.now() };
-}
-
-/** A provider's name as people know it, from its API host. */
-export function providerLabel(host: string) {
-  const known: [RegExp, string][] = [
-    [/generativelanguage\.googleapis\.com$/, "Google AI Studio"],
-    [/(^|\.)groq\.com$/, "Groq"],
-    [/(^|\.)openai\.com$/, "OpenAI"],
-    [/(^|\.)openrouter\.ai$/, "OpenRouter"],
-    [/(^|\.)anthropic\.com$/, "Anthropic"],
-    [/(^|\.)mistral\.ai$/, "Mistral"],
-    [/(^|\.)together\.(?:xyz|ai)$/, "Together AI"],
-    [/(^|\.)otari\.ai$/, "Otari"],
-  ];
-  return known.find(([pattern]) => pattern.test(host))?.[1] ?? host;
-}
 export type Countdown = (seconds: number, cancel: () => void, status?: number) => void;
 const waits = [5, 15, 30];
 
@@ -172,7 +147,9 @@ export async function retryModel<T>(
       });
     } catch (error) {
       const status = (error as { status?: number } | null)?.status;
-      if ((status !== 429 && status !== 503) || i >= waits.length) throw error;
+      // Only a busy provider (503) is tried again. A rate limit or quota (429) is not:
+      // the turn ends at once with one plain note, with no countdown.
+      if (status !== 503 || i >= waits.length) throw error;
       const header = attempt ? delays.get(attempt) : undefined;
       const start = Date.now();
       // Count active work against the runtime's turn budget, not provider backoff.

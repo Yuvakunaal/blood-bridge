@@ -7,6 +7,7 @@ Each scenario also counts model calls. Run with both dev servers up:
     python3 scripts/check-conversations.py [scenario ...]
 """
 import json
+import re
 import os
 import sys
 from datetime import datetime, timedelta
@@ -111,7 +112,7 @@ class Chat:
             body = r.request.post_data_json
             tools = {t["function"]["name"] for t in body.get("tools") or []}
             # A provider that refuses: a rate limit on Northgate's call, or on every call.
-            if getattr(self, "limit", None) == "all" or (getattr(self, "limit", None) == "partner" and "website_get_stock" in tools):
+            if getattr(self, "limit", None) == "all" or (getattr(self, "limit", None) == "partner" and "stock_checker" in tools):
                 return r.fulfill(status=429, headers={"retry-after": "1", "content-type": "application/json"},
                                  body=json.dumps({"error": {"code": 429, "message": "Resource has been exhausted (e.g. check quota).", "status": "RESOURCE_EXHAUSTED"}}))
             said = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
@@ -553,53 +554,49 @@ def fresh_after_cancel(browser):
     return calls
 
 
+LIMIT_NOTE = ("Your AI provider's limit was reached, so this wasn't answered. Check usage in your provider's "
+              "dashboard (for example Google AI Studio or OpenRouter), or switch key in AI model settings.")
+
+
 @scenario
 def provider_limit(browser):
-    """A rate-limited provider is named plainly in the chat, for Northgate's call and the desk's."""
+    """A rate limit or quota: no counts or timers. Northgate's answer falls back to code;
+    the desk's own call ends with one plain note under the message, not a reply."""
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
     chat.say("Sign off the request.")
+
+    def run(message, allow=False):
+        seen = []
+        before = len(chat.page.locator("#ns-msgs .ns-msg").all())
+        chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", message)
+        chat.page.locator("#ns-send").click(force=True)
+        if allow:
+            chat.page.wait_for_selector(".ns-consent button[data-d='allow']")
+            chat.page.locator(".ns-consent button[data-d='allow']").click()
+        for _ in range(300):
+            if chat.page.locator(".bb-progress").count():
+                seen.append(chat.page.locator(".bb-progress").inner_text())
+            if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'"):
+                break
+            chat.page.wait_for_timeout(100)
+        chat.page.wait_for_timeout(300)
+        added = chat.page.locator("#ns-msgs .ns-msg").all_inner_texts()[before:]
+        return seen, added
+
+    # Northgate's own model call is refused: its code-written answer stands in.
     chat.limit = "partner"
-    seen = []
-    chat.page.on("console", lambda m: None)
-    chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", "What does Northgate have?")
-    chat.page.locator("#ns-send").click(force=True)
-    chat.page.wait_for_selector(".ns-consent button[data-d='allow']")
-    chat.page.locator(".ns-consent button[data-d='allow']").click()
-    clock = [datetime.fromisoformat(NOW)]
-
-    def tick():
-        # The page clock is fixed in these tests: move it on so the retry waits end.
-        clock[0] += timedelta(seconds=1)
-        chat.page.clock.set_fixed_time(clock[0].isoformat())
-
-    for _ in range(600):
-        tick()
-        text = chat.page.locator(".bb-progress").inner_text() if chat.page.locator(".bb-progress").count() else ""
-        if "rate limit" in text:
-            seen.append(text)
-        if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'"):
-            break
-        chat.page.wait_for_timeout(100)
-    chat.page.wait_for_timeout(300)
-    reply = chat.last()
-    assert any(t.startswith("AI provider rate limit reached (429). Trying again in") for t in seen), seen
-    assert reply.startswith("Northgate couldn't be asked: AI provider rate limit reached (HTTP 429)."), reply
-    assert chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("strong").first.inner_text().startswith("Northgate couldn't be asked"), "headline is bold"
-    assert "Nothing was recorded, and the request stays signed off." in reply, reply
-    # The desk's own call refused too.
+    seen, added = run("What does Northgate have?", allow=True)
+    text = " ".join(seen + added)
+    assert not re.search(r"\b\d+ ?s\b|429|rate limit|Trying again|limit was reached", " ".join(seen)), seen
+    assert "Northgate Blood Centre" in chat.last() and LIMIT_NOTE not in text, added
+    # The desk's own model call is refused: no reply, one plain note under the message.
     chat.limit = "all"
-    before = len(chat.page.locator("#ns-msgs .ns-msg.bot").all())
-    chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", "What's the status?")
-    chat.page.locator("#ns-send").click(force=True)
-    for _ in range(600):
-        tick()
-        if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and len(chat.page.locator("#ns-msgs .ns-msg.bot").all()) > before:
-            break
-        chat.page.wait_for_timeout(100)
-    chat.page.wait_for_timeout(300)
-    reply = chat.last()
-    assert "AI provider rate limit reached (HTTP 429)" in reply, reply
+    seen, added = run("Summarise the request for the shift handover in one line.")
+    notes = chat.page.locator(".bb-note-limit").all_inner_texts()
+    assert notes == [LIMIT_NOTE], notes
+    assert not re.search(r"\d+ ?s\b|429|Trying again|Retry cancelled", " ".join(seen + added)), (seen, added)
+    assert added[-1] == LIMIT_NOTE, added
     return 0
 
 

@@ -22,10 +22,6 @@ export const chatActivity = createStore<{
    * stopped: sent once the draft is saved, unless the coordinator moves on.
    */
   followUp: string | null;
-  /** The running turn only waits out the AI provider's limit: a new message may be sent. */
-  limitWait?: boolean;
-  /** A message sent during that wait, to send as its own turn once the turn has ended. */
-  afterLimit?: string | null;
 }>()(() => ({
   active: false,
   demo: false,
@@ -120,7 +116,7 @@ export function continuePlan() {
 
 /**
  * A note under the message this turn answers, not at the end of the chat: used when the
- * turn ends without a reply, such as when the AI provider's limit was reached.
+ * turn ends without a reply because the AI provider's limit was reached.
  */
 export function postNoteUnderMessage(text: string) {
   if (typeof document === "undefined") return;
@@ -134,17 +130,4 @@ export function postNoteUnderMessage(text: string) {
   if (anchor) anchor.after(el);
   else msgs.append(el);
   msgs.scrollTop = msgs.scrollHeight;
-}
-
-/**
- * Messages typed while a turn was waiting, which the runtime added to that turn. Removed
- * from the chat and returned, to send again as turns of their own.
- */
-export function takeWaitingMessages(): string[] {
-  if (typeof document === "undefined") return [];
-  const typed = [
-    ...document.querySelectorAll<HTMLElement>("#ns-msgs .ns-msg.user.ns-steering-message"),
-  ];
-  for (const el of typed) el.remove();
-  return typed.map((el) => el.textContent?.trim() ?? "").filter(Boolean);
 }

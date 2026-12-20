@@ -15,8 +15,9 @@ it("replaces failed and empty replies", async () => {
       .mockResolvedValue({ text: " " }),
   } as unknown as RuntimeEngine;
   installTurnGuard(engine);
+  // A rate limit ends the turn with no reply (a note goes under the message instead).
   const failed = await engine.runTurn();
-  expect(failed).toMatchObject({ text: expect.stringContaining("HTTP 429") });
+  expect(failed).toEqual({ text: "" });
   expect(JSON.stringify(failed)).not.toContain("organisation details");
   expect(await engine.runTurn()).toEqual({
     text: expect.stringMatching(/could not complete|couldn.t finish/),
@@ -48,7 +49,8 @@ it("bounds hung model calls and stops after partner failure", async () => {
 
 it("distinguishes network failures from rate limits without exposing details", () => {
   expect(failureMessage({ status: 429 })).toBe(BUSY);
-  expect(failureMessage({ status: 429 })).toMatch(/^AI provider rate limit reached \(HTTP 429\)/);
+  expect(failureMessage({ status: 429 })).toMatch(/^Your AI provider's limit was reached/);
+  expect(failureMessage({ status: 429 })).not.toMatch(/\d/); // no counts, no timers
   expect(failureMessage({ status: 503 })).toMatch(/^AI provider overloaded \(HTTP 503\)/);
   expect(failureMessage({ status: 401 })).toMatch(/^AI provider denied access/);
   for (const status of [400, 500, 502]) expect(failureMessage({ status })).not.toBe(BUSY);
@@ -83,7 +85,7 @@ it("reports only confirmed work from the current turn after a timeout", async ()
 });
 
 it.each(["draft_request", "sign_off_request"])(
-  "runs %s once when a follow-up hits 429 and regenerates the action",
+  "runs %s once when a follow-up finds the provider busy (503) and regenerates the action",
   async (action) => {
     vi.useFakeTimers();
     const reply = (id: string) => ({
@@ -92,7 +94,7 @@ it.each(["draft_request", "sign_off_request"])(
     const chat = vi
       .fn()
       .mockResolvedValueOnce(reply("first"))
-      .mockRejectedValueOnce({ status: 429 })
+      .mockRejectedValueOnce({ status: 503 })
       .mockResolvedValueOnce(reply("new-id"));
     const execute = vi.fn(async () => [
       { action: "desk#" + action, status: "succeeded", result: { ok: true, version: 3 } },

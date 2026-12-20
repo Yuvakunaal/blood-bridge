@@ -1,20 +1,7 @@
 import { formatWhen } from "@bb/blood-rules";
 import { TurnPlan, type ModelInput } from "./continuation.js";
-import {
-  CANCELLED,
-  rateLimitedBy,
-  retryModel,
-  type Countdown,
-  type Composition,
-} from "./provider.js";
-import {
-  chatActivity,
-  continuePlan,
-  postNote,
-  postNoteUnderMessage,
-  sendWhenIdle,
-  takeWaitingMessages,
-} from "./chat.js";
+import { CANCELLED, retryModel, type Countdown, type Composition } from "./provider.js";
+import { chatActivity, continuePlan, postNote, postNoteUnderMessage } from "./chat.js";
 import { Outcomes, type Receipt } from "./outcomes.js";
 import {
   HINGLISH_ASK,
@@ -36,7 +23,6 @@ import {
   OVERLOADED,
   RATE_LIMITED,
   TIMEOUT,
-  notAnsweredNote,
 } from "./provider-messages.js";
 /** A rate limit: the usual reason a provider refuses, said plainly. */
 export const BUSY = RATE_LIMITED;
@@ -212,13 +198,6 @@ export interface TurnGuardOptions {
   onReceipts?: (receipts: Receipt[]) => void;
 }
 
-/** Ends a turn that a message interrupted while it waited out the provider's limit. */
-class LimitStop extends Error {
-  constructor() {
-    super("Stopped waiting for the AI provider's limit.");
-  }
-}
-
 /** Said when a message had patient details taken out before it was sent. */
 export const REDACTED_NOTE = "Patient details stay in the form, not the chat.";
 
@@ -327,26 +306,9 @@ export function installTurnGuard(
       ctx.llm = {
         chat: async (input) => {
           if (failed) throw failed;
-          // A message sent while this turn waited out the provider's limit ended it.
-          if (turn.stopForLimit) throw new LimitStop();
           const cancel = turnCancel.signal;
           cancel.throwIfAborted();
           const outer = input.signal ? AbortSignal.any([input.signal, cancel]) : cancel;
-          // The runtime aborts a waiting model call when the visitor sends a message, then
-          // runs it again. During a rate-limit wait that would only hit the limit again,
-          // so the turn stops instead: marked here, synchronously, before the re-run.
-          let waitingOnLimit = false;
-          const onSteer = () => {
-            if (waitingOnLimit) turn.stopForLimit = true;
-          };
-          input.signal?.addEventListener("abort", onSteer, { once: true });
-          const show: Countdown = (seconds, stop, status) => {
-            if (status === 429) turn.limited = true;
-            waitingOnLimit = seconds > 0 && status === 429;
-            if (chatActivity.getState().limitWait !== waitingOnLimit)
-              chatActivity.setState({ limitWait: waitingOnLimit });
-            countdown?.(seconds, stop, status);
-          };
           try {
             const summary = () =>
               current.describe("I skipped a repeated action. Check the page before trying again.");
@@ -392,14 +354,13 @@ export function installTurnGuard(
                   });
                 }),
               outer,
-              show,
+              countdown,
               ctx.composition,
             );
             return engine.mockLLM ? response : turn.protect(response, summary);
           } catch (error) {
             if (cancel.aborted) throw cancel.reason;
             if (input.signal?.aborted) throw error;
-            if ((error as { status?: number } | null)?.status === 429) turn.limited = true;
             // Northgate's front agent already has its action's result: its code-written
             // answer stands in, so a failed reply doesn't lose the stock or the hold.
             const fallback = ctx.isTop === false ? turn.takeFallback() : undefined;
@@ -410,8 +371,6 @@ export function installTurnGuard(
               return fallback;
             }
             return fail(error);
-          } finally {
-            input.signal?.removeEventListener("abort", onSteer);
           }
         },
       };
@@ -480,25 +439,19 @@ export function installTurnGuard(
     const turn = (plan = new TurnPlan(isHinglish(message) ? fromHinglish(message) : message));
     turn.hinglish = isHinglish(message);
     /**
-     * The turn ends unanswered because the provider's limit was reached: no reply bubble,
-     * a note under the message instead, and any message typed while it waited is sent
-     * again as a turn of its own (code answers what it can at once).
+     * The AI provider refused with a rate limit or quota (429): no reply, and one plain
+     * note under the message. No counts and no timers.
      */
     const notAnswered = () => {
       reason = "rate limit: not answered";
-      const note = notAnsweredNote(rateLimitedBy(), current.doneFacts());
-      postNoteUnderMessage(note);
-      chatActivity.setState({ diagnostic: note });
-      const { afterLimit } = chatActivity.getState();
-      const waiting = [...takeWaitingMessages(), ...(afterLimit ? [afterLimit] : [])];
-      chatActivity.setState({ afterLimit: null });
-      if (waiting.length) setTimeout(() => sendWhenIdle(waiting.join("\n")), 0);
+      postNoteUnderMessage(RATE_LIMITED);
+      chatActivity.setState({
+        diagnostic: "Model request: rate limit or quota reached (HTTP 429).",
+      });
       return { text: "" };
     };
-    const unansweredByLimit = (error?: unknown) =>
-      error instanceof LimitStop ||
-      failureMessage(error) === CANCELLED ||
-      (cancel.aborted && turn.limited);
+    /** Whether a turn's text is, or carries, the rate-limit message. */
+    const limitedText = (text = "") => text.includes(RATE_LIMITED.split(".")[0]!);
     options.onTurn?.(typeof args[0] === "string" ? args[0] : "");
     // A message with several steps gets the plan first; each step stops at its card.
     const steps = engine.mockLLM ? [] : turn.steps;
@@ -537,15 +490,8 @@ export function installTurnGuard(
         return { text: "I can help with stock and holds. I can’t share internal settings." };
       const changed = turn.unsignedReason(options.deskState?.());
       if (changed) return { text: changed };
-      const ended = result?.text?.trim() ?? "";
-      if (
-        unansweredByLimit() ||
-        ended === CANCELLED ||
-        ended.endsWith(": " + CANCELLED) ||
-        ended === new LimitStop().message
-      )
-        return notAnswered();
-      if (cancel.aborted) {
+      if (limitedText(result?.text)) return notAnswered();
+      if (cancel.aborted || (result?.text ?? "").trim().endsWith(CANCELLED)) {
         reason = "cancelled";
         return { text: current.cancelled() };
       }
@@ -574,8 +520,8 @@ export function installTurnGuard(
       reason = result?.text?.trim() ? "fallback: widget-only reply" : "fallback: empty reply";
       return { text: current.missingReply() };
     } catch (error) {
-      if (unansweredByLimit(error)) return notAnswered();
-      if (cancel.aborted) {
+      if (failureMessage(error) === RATE_LIMITED) return notAnswered();
+      if (cancel.aborted || failureMessage(error) === CANCELLED) {
         reason = "cancelled";
         return { text: current.cancelled() };
       }
@@ -599,7 +545,6 @@ export function installTurnGuard(
       const queued = chatActivity.getState().followUp;
       chatActivity.setState({
         active: false,
-        limitWait: false,
         followUp: follow ?? (queued && !cancel.aborted && turn.stillDrafting ? queued : null),
       });
       if (

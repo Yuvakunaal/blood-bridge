@@ -53,10 +53,6 @@ export class Outcomes {
       return "I couldn't finish that reply, and nothing was changed. Please try again or rephrase.";
     return this.describe("I couldn't finish my reply. Review the result on the page.");
   }
-  /** What this turn changed, in plain words, leaving out reads. */
-  doneFacts() {
-    return [...this.done].filter((f) => !f.endsWith(" checked."));
-  }
   /** After Cancel: what this turn did, in plain words, and that nothing else ran. */
   cancelled() {
     const facts = [...this.done].filter(
