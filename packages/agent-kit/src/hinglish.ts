@@ -79,6 +79,8 @@ const N = "(\\d+)";
 const UNITS = `${N} units?`;
 /** "in 5 h" → "5 h mein": a time from now, the Hinglish way round. */
 const fromNow = (text: string) => text.replace(/\bin (\d[^()]*?)(?=\)|$)/g, "$1 mein");
+/** "in 1 h (Fri 18 Dec, 14:30)" → "1 h mein (Fri 18 Dec, 14:30)". */
+const soon = (text: string) => fromNow(text.replace(/^in (\d[^(]*?) \(/, "$1 mein ("));
 /** The request line "O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 17:00 (in 5 h)". */
 const REQ = `${"((?:AB|A|B|O)[+−-])"}, (\\d+) units? red cells, (\\w+), needed by ([^.\\n]+)`;
 const reqLine = (g: string, n: string, u: string, w: string) =>
@@ -608,6 +610,216 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [/^The request was signed off\./gm, "Request sign off ho gayi."],
   [/^You're welcome\.$/gm, "Koi baat nahi."],
+  // Code-written desk refusals and answers (audited by state in desk-hinglish.test.ts).
+  // Facts stay as code wrote them: references, banks, groups, counts and times.
+  [
+    /Holds are requested only for a signed-off request\. Sign it off and ask (\S+) for compatible units first\./g,
+    "Hold sirf signed-off request ke liye maanga jaata hai. Pehle sign off kijiye, phir $1 se compatible units poochiye.",
+  ],
+  [
+    /There is no signed-off request, so there is no hold to check\./g,
+    "Koi signed-off request nahi hai, isliye check karne ke liye koi hold nahi hai.",
+  ],
+  [
+    /There is no request to sign off yet\. Draft the request first\./g,
+    "Sign off ke liye abhi koi request nahi hai. Pehle request ka draft banaiye.",
+  ],
+  [
+    /There is no signed-off request to rank offers for\./g,
+    "Offers rank karne ke liye koi signed-off request nahi hai.",
+  ],
+  [
+    /Banks are contacted only after the request is signed off, so no offer can be recorded yet\./g,
+    "Banks se sirf sign-off ke baad baat hoti hai, isliye abhi koi offer record nahi ho sakta.",
+  ],
+  [
+    /The bank's hold reply was not in the expected form, so nothing was recorded\./g,
+    "Bank ka hold jawab sahi form mein nahi tha, isliye kuch record nahi hua.",
+  ],
+  [
+    /The bank's status reply was not in the expected form, so nothing changed\./g,
+    "Bank ka status jawab sahi form mein nahi tha, isliye kuch nahi badla.",
+  ],
+  [/\bNothing was sent to (\S+?)\./g, "$1 ko kuch nahi bheja gaya."],
+  [/\bNothing has been sent to (\S+?)\./g, "$1 ko abhi tak kuch nahi bheja gaya."],
+  [/\bSay when to go on\./g, "Aage badhna ho to bataiye."],
+  [
+    /The request changed since it was read \(version (\d+), now (\d+)\)\. Read it again and show the coordinator the current request before sign-off\./g,
+    "Padhne ke baad request badal gayi (version $1, ab $2). Dobara padhiye aur sign-off se pehle coordinator ko current request dikhaiye.",
+  ],
+  [
+    /I can't tell yet: the request isn't signed off and (\S+) hasn't been asked\./g,
+    "Abhi nahi bata sakta: request sign off nahi hui aur $1 se poocha nahi gaya.",
+  ],
+  [
+    /I can't tell yet: (\S+) hasn't been asked for stock\./g,
+    "Abhi nahi bata sakta: $1 se stock nahi poocha gaya.",
+  ],
+  [/\bIt's needed ([^.\n]+?\))\./g, (_, w: string) => `${soon(w)} chahiye.`],
+  [
+    new RegExp(`Draft version (\\d+) \\(${G}, ${UNITS}\\) stays saved, not signed off\\.`, "g"),
+    (_, v: string, g: string, n: string) =>
+      `Draft version ${v} (${g}, ${n} ${n === "1" ? "unit" : "units"}) save hai, sign off nahi hui.`,
+  ],
+  [/\bUndid the last change \(([^)]+)\)\./g, "Pichhla badlav undo kiya ($1)."],
+  [/This request is already signed off\./g, "Yeh request pehle se sign off hai."],
+  [
+    new RegExp(`Not recorded: ${G} red cells cannot be given to an? ${G} patient\\.`, "g"),
+    "Record nahi hua: $1 red cells $2 patient ko nahi di ja sakti.",
+  ],
+  [
+    new RegExp(`The signed-off request \\(${G}, ${UNITS}\\) stays as it is\\.`, "g"),
+    (_, g: string, n: string) =>
+      `Signed-off request (${g}, ${n} ${n === "1" ? "unit" : "units"}) waise hi rahegi.`,
+  ],
+  [
+    /The request is signed off, so its changes can't be undone\./g,
+    "Request sign off ho chuki hai, isliye uske badlav undo nahi ho sakte.",
+  ],
+  [/Say "cancel the request" to cancel it\./g, 'Cancel karne ke liye "cancel the request" boliye.'],
+  [
+    new RegExp(
+      `\\*\\*(.+?) ranks first\\*\\* with ${UNITS} of ${G}, decided by code from the ranking rules:`,
+      "g",
+    ),
+    (_, bank: string, n: string, g: string) =>
+      `**${bank} sabse upar hai:** ${g} ke ${n} ${n === "1" ? "unit" : "units"}, ranking rules se code ne tay kiya:`,
+  ],
+  [
+    new RegExp(
+      `\\*\\*(.+?)'s stock covers it:\\*\\* ${UNITS} of ${G} for the ${UNITS} needed, (\\d+) min away, and it's needed ([^.\\n]+?\\))\\.`,
+      "g",
+    ),
+    (_, bank: string, n: string, g: string, need: string, min: string, w: string) =>
+      `**${bank} ka stock kaafi hai:** ${g} ke ${n} units, ${need} chahiye, ${min} minute door, aur ${soon(w)} chahiye.`,
+  ],
+  [
+    new RegExp(
+      `\\*\\*(.+?)'s stock covers only part of it:\\*\\* ${N} of the ${UNITS} needed, (\\d+) min away, and it's needed ([^.\\n]+?\\))\\.`,
+      "g",
+    ),
+    (_, bank: string, n: string, need: string, min: string, w: string) =>
+      `**${bank} ka stock sirf kuch hissa poora karta hai:** ${need} mein se ${n} units, ${min} minute door, aur ${soon(w)} chahiye.`,
+  ],
+  [
+    /\*\*Nothing is reserved yet:\*\* say "([^"]+)"\./g,
+    '**Abhi kuch reserve nahi hua:** "$1" boliye.',
+  ],
+  [
+    /\*\*Nothing is reserved yet:\*\* contact (\S+) directly\./g,
+    "**Abhi kuch reserve nahi hua:** $1 se seedha sampark kijiye.",
+  ],
+  [
+    /\b(\S+) was already asked; nothing more will be sent\./g,
+    "$1 se pehle hi poocha ja chuka hai; ab aur kuch nahi bheja jayega.",
+  ],
+  [/\b(\S+) was already asked\./g, "$1 se pehle hi poocha ja chuka hai."],
+  [
+    /Hold (NGH-[A-Z0-9]{6}) at (.+?) is already waiting for staff approval\./g,
+    "Hold $1 $2 par pehle se staff approval ke intezaar mein hai.",
+  ],
+  [/Say "check hold status" to ask again\./g, 'Dobara poochne ke liye "check hold status" boliye.'],
+  [
+    new RegExp(
+      `Hold (NGH-[A-Z0-9]{6}) at (.+?) is already approved: ${UNITS} of ${G} are reserved\\.`,
+      "g",
+    ),
+    (_, ref: string, bank: string, n: string, g: string) =>
+      `Hold ${ref} ${bank} par pehle hi approve ho chuka hai: ${g} ke ${n} ${n === "1" ? "unit" : "units"} reserve hain.`,
+  ],
+  [
+    /Hold (NGH-[A-Z0-9]{6}) is (rejected|expired)\./g,
+    (_, ref: string, status: string) =>
+      `Hold ${ref} ${status === "rejected" ? "reject ho gaya" : "expire ho gaya"} hai.`,
+  ],
+  [
+    /\*\*Not reserved yet:\*\* hold (NGH-[A-Z0-9]{6}) is waiting for (\S+) staff\./g,
+    "**Abhi reserve nahi hua:** hold $1 $2 staff ke approval ke intezaar mein hai.",
+  ],
+  [
+    /\*\*Not reserved:\*\* hold (NGH-[A-Z0-9]{6}) was (rejected|expired)\./g,
+    (_, ref: string, status: string) =>
+      `**Reserve nahi hua:** hold ${ref} ${status === "rejected" ? "reject ho gaya" : "expire ho gaya"}.`,
+  ],
+  [
+    /Hold (NGH-[A-Z0-9]{6}) at (\S+) was still waiting for its staff when last checked, so it stays until they reject it or it expires: tell \S+ it's no longer needed\./g,
+    "Hold $1 $2 par pichhli baar check karne tak staff ke intezaar mein tha, isliye reject ya expire hone tak rahega: $2 ko bataiye ki ab iski zaroorat nahi hai.",
+  ],
+  [
+    new RegExp(
+      `Hold (NGH-[A-Z0-9]{6}) at (\\S+) was approved: \\S+ took ${UNITS} of ${G} from its stock for this request\\.`,
+      "g",
+    ),
+    (_, ref: string, bank: string, n: string, g: string) =>
+      `Hold ${ref} ${bank} par approve ho gaya tha: ${bank} ne is request ke liye apne stock se ${g} ke ${n} ${n === "1" ? "unit" : "units"} le liye.`,
+  ],
+  [
+    new RegExp(
+      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: rejected by \\S+ \\(([^)]*)\\)\\.`,
+      "g",
+    ),
+    (_, ref: string, bank: string, n: string, g: string, why: string) =>
+      `**Hold:** ${ref} (${bank}): ${g} ke ${n} ${n === "1" ? "unit" : "units"}, ${bank} ne reject kiya (${why}).`,
+  ],
+  [
+    new RegExp(
+      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: expired \\(([^)]*)\\)\\.`,
+      "g",
+    ),
+    (_, ref: string, bank: string, n: string, g: string, why: string) =>
+      `**Hold:** ${ref} (${bank}): ${g} ke ${n} ${n === "1" ? "unit" : "units"}, expire ho gaya (${why}).`,
+  ],
+  [/\b(\S+) rejected hold (NGH-[A-Z0-9]{6}): /g, "$1 ne hold $2 reject kar diya: "],
+  [/\bHold (NGH-[A-Z0-9]{6}) expired: /g, "Hold $1 expire ho gaya: "],
+  [
+    new RegExp(
+      `Cancel the signed-off request \\(${G}, ${UNITS}, needed by ([^\\n]+?\\))\\)\\?`,
+      "g",
+    ),
+    (_, g: string, n: string, w: string) =>
+      `Signed-off request cancel karein (${g}, ${n} ${n === "1" ? "unit" : "units"}, ${fromNow(w)} tak chahiye)?`,
+  ],
+  [
+    new RegExp(`Closed the signed-off request \\(${G}, ${UNITS}\\)\\.`, "g"),
+    (_, g: string, n: string) =>
+      `Signed-off request band kar di (${g}, ${n} ${n === "1" ? "unit" : "units"}).`,
+  ],
+  [/\bTell me the new request\./g, "Nayi request bataiye."],
+  [
+    /The needed-by time has passed\. Start a new request with a new time\./g,
+    "Needed-by samay nikal gaya hai. Naye samay ke saath nayi request shuru kijiye.",
+  ],
+  [
+    /No offer met the request, so there is nothing to reserve\./g,
+    "Koi offer request poori nahi karta, isliye reserve karne ko kuch nahi hai.",
+  ],
+  [
+    /No offer met the request, so no bank ranks first\./g,
+    "Koi offer request poori nahi karta, isliye koi bank sabse upar nahi hai.",
+  ],
+  [
+    /No offer met the request, so nothing covers it yet\./g,
+    "Koi offer request poori nahi karta, isliye abhi kuch kaafi nahi hai.",
+  ],
+  [/No offer met the request\./g, "Koi offer request poori nahi karta."],
+  [
+    /Check the exclusions on the desk, or start a new request\./g,
+    "Desk par exclusions dekhiye, ya nayi request shuru kijiye.",
+  ],
+  [
+    /It can supply only (\d+) of (\d+) units, so look for the rest elsewhere\./g,
+    "Yeh $2 mein se sirf $1 units de sakta hai, baaki kahin aur dhoondhiye.",
+  ],
+  [/^- Stock may be out of date\.$/gm, "- Stock purana ho sakta hai."],
+  [/^- Can supply (\d+) of (\d+) units\.$/gm, "- $2 mein se $1 units de sakta hai."],
+  [
+    /Only (\S+) staff can approve hold (NGH-[A-Z0-9]{6}), in \S+'s own Holds panel; this chat can't\. Say "check hold status" to ask \S+ where it stands\./g,
+    'Hold $2 sirf $1 staff approve kar sakte hain, $1 ke apne Holds panel mein; yeh chat nahi kar sakti. $1 se haal poochne ke liye "check hold status" boliye.',
+  ],
+  [
+    /\bHold (NGH-[A-Z0-9]{6}) is already approved by (\S+?)\./g,
+    "Hold $1 $2 pehle hi approve kar chuka hai.",
+  ],
 ];
 
 export function toHinglish(text: string) {

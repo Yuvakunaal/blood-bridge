@@ -613,6 +613,88 @@ def desk_language_matrix(browser):
     return counts
 
 
+ENGLISH_WORDS = re.compile(r"\b(?:the|is|are|was|were|to|of|and|for|not|no|can't|cannot|has|have|this|that|it|be|before|after|only|first|already|been|so|nothing|there|will|your|you|with|yet|any|from|at)\b", re.I)
+HINGLISH_WORDS = re.compile(r"\b(?:hai|hain|nahi|nahin|kar|kijiye|ke|ka|ki|ko|se|mein|par|tak|ho|gaya|gayi|abhi|pehle|aur|ya|sirf|bhi|liye|chahiye|boliye|dijiye|raha|rahi|hua|hui|jaata|jaati|kya|koi|kuch|yeh|woh|phir|bataiye|poochiye|hoga|namaste|main|hoon)\b", re.I)
+
+
+def english_left(reply):
+    """Sentences of a Hinglish reply that are still in English."""
+    sentences = [s.strip() for line in reply.splitlines() for s in re.split(r"(?<=[.!?])\s+", line)]
+    return [s for s in sentences if len(s.split()) >= 4 and ENGLISH_WORDS.search(s) and not HINGLISH_WORDS.search(s)]
+
+
+@scenario
+def hinglish_replies(browser):
+    """With the switch on Hinglish, every code-written desk reply through a whole hold:
+    small talk, refusals, sign-off, offers, consent declined, window cancelled, hold
+    placed, status, approval, and the second reserve. Facts stay as code wrote them."""
+    with isolated_bank() as own:
+        return _hinglish_replies(browser, own)
+
+
+def _hinglish_replies(browser, own):
+    from datetime import datetime, timedelta, timezone
+    chat = Chat(browser)
+    # Its own disposable bank: this run approves a hold, and other scenarios read stock.
+    chat.bank = own
+    # Northgate checks the needed-by against its real clock: use real time here.
+    real = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    chat.page.clock.set_fixed_time(real.isoformat())
+    chat.page.reload()
+    chat.page.wait_for_selector("#ns-send", state="visible")
+    chat.page.get_by_role("button", name="Hinglish", exact=True).click()
+    need = (real + timedelta(hours=3)).replace(second=0, microsecond=0)
+    left = []
+
+    def check(message, reply):
+        left.extend(f"{message!r}: {s}" for s in english_left(reply))
+        return reply
+
+    def say(message, draft=None, consent="allow", window=None):
+        if window is None:
+            _, reply = chat.say(message, draft, confirm_dialog=True, consent=consent)
+            return check(message, reply)
+        chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", message)
+        chat.page.locator("#ns-send").click(force=True)
+        chat.page.locator(".ns-consent button[data-d='allow']").last.wait_for(timeout=30000)
+        chat.page.locator(".ns-consent button[data-d='allow']").last.click()
+        win = chat.page.locator("#ns-msgs .ns-action-window").last
+        win.wait_for(timeout=30000)
+        with chat.page.expect_popup() as pop:
+            win.locator("button[data-d='open']").click()
+        popup = pop.value
+        popup.get_by_role("button", name="Confirm hold").wait_for(timeout=30000)
+        popup.get_by_role("button", name=window).click()
+        for _ in range(600):
+            if chat.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'"):
+                break
+            chat.page.wait_for_timeout(100)
+        chat.page.wait_for_timeout(500)
+        return check(message, chat.last())
+
+    for message in ("hi", "what AI key do you use?", "approve the pending hold"):
+        say(message)
+    say("2 units O neg in 3 hours, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=need.isoformat(), neededByText="in 3 hours"))
+    say("Sign it off")
+    say("Ask Northgate for compatible units")
+    say("Why this bank?")
+    say("reserve 2 units at Northgate", consent="decline")
+    say("reserve 2 units at Northgate", window="Cancel")
+    placed = say("reserve 2 units at Northgate", window="Confirm hold")
+    ref = re.search(r"NGH-[A-Z0-9]{6}", placed)
+    assert ref, placed
+    say("check hold status")
+    say("approve the pending hold")
+    chat.bank.approve(ref[0])
+    say("check hold status")
+    second = say("reserve 2 units at Northgate")
+    assert f"Hold {ref[0]}" in second and "pehle hi approve ho chuka hai" in second, second
+    say("What's the status?")
+    say("approve the pending hold")
+    assert not left, "\n".join(left)
+    return 0
+
+
 @scenario
 def hinglish_span_time(browser):
     """4: "3 ghante mein" on the first message is the needed-by time, read by code like
