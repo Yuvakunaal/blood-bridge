@@ -1,0 +1,73 @@
+{
+  "id": "hillview",
+  "kind": "bank",
+  "name": "Hillview Blood Centre",
+  "shortName": "Hillview",
+  "networkName": "hillview_blood_centre",
+  "address": "27 Ridge Road, Hillview, Sundarpur",
+  "travelMinutes": 50,
+  "agentName": "bank_desk",
+  "accent": "#6D28D9",
+  "database": {
+    "name": "hillview-blood-centre",
+    "binding": "HILLVIEW_DB"
+  },
+  "holdPrefix": "HVH",
+  "unitPrefix": "HVB",
+  "origins": {
+    "local": "http://localhost:8083",
+    "prod": "https://hillview-blood-centre.pages.dev"
+  },
+  "seed": {
+    "stock": [
+      {
+        "group": "O-",
+        "units": 2,
+        "expiresInDays": 11,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "O+",
+        "units": 1,
+        "expiresInDays": 7,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "A-",
+        "units": 4,
+        "expiresInDays": 5,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "A+",
+        "units": 3,
+        "expiresInDays": 9,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "B-",
+        "units": 8,
+        "expiresInDays": 3,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "B+",
+        "units": 6,
+        "expiresInDays": 8,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "AB-",
+        "units": 6,
+        "expiresInDays": 6,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "AB+",
+        "units": 4,
+        "expiresInDays": 10,
+        "updatedMinutesAgo": 4
+      }
+    ]
+  }
+}

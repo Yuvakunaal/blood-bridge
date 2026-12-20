@@ -1,122 +1,124 @@
-// Northgate's local D1 database, for `pnpm local` and the dev servers. Never touches the
-// Cloudflare account: everything runs with --local in apps/blood-bank/.wrangler/state.
-//
-//   node scripts/northgate-d1.mjs migrate   apply apps/blood-bank/migrations (idempotent)
-//   node scripts/northgate-d1.mjs reset     clear holds and put the seed stock back; safe while
-//                                           pnpm local is running
-//   node scripts/northgate-d1.mjs api       migrate, then serve the API on :8788 for the
-//                                           Vite dev server's /api proxy (pnpm dev:bank)
+// Local-only D1 commands. The original Northgate command names and storage stay valid.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ROOT } from "./lib/sites.mjs";
+import { ROOT, loadSites } from "./lib/sites.mjs";
 import { seedSql } from "./northgate-seed.mjs";
 
 export const BANK_DIR = path.join(ROOT, "apps", "blood-bank");
 export const WRANGLER = path.join(BANK_DIR, "node_modules", ".bin", "wrangler");
-export const PERSIST = ".wrangler/state";
-export const DATABASE = "northgate-blood-centre";
-/** The local database id in wrangler.dev.jsonc; `pages dev --d1` uses the same id. */
-export const LOCAL_ID = "northgate-local";
-export const BINDING = "NORTHGATE_DB";
-export const COMPATIBILITY_DATE = "2026-12-01";
+const compatibilityDate = "2026-12-01";
+const localId = (site) => site.id + "-local";
+export function persistence(site) {
+  const root = process.env.BB_LOCAL_STATE || path.join(BANK_DIR, ".wrangler");
+  return path.resolve(root, site.id === "northgate" ? "state" : "state-" + site.id);
+}
 
-export function migrateLocal() {
+// Keep the original migration filenames, including Northgate's already applied seed.
+// Stage SQL outside dist so Pages never serves database files.
+export function stageDatabase(site) {
+  const dir = path.join(BANK_DIR, ".wrangler", "banks", site.id);
+  const migrations = path.join(dir, "migrations");
+  mkdirSync(migrations, { recursive: true });
+  const source = path.join(BANK_DIR, "migrations");
+  for (const file of readdirSync(source).filter((name) => name.endsWith(".sql"))) {
+    const sql =
+      file === "0002_seed.sql" ? seedSql(site) : readFileSync(path.join(source, file), "utf8");
+    writeFileSync(path.join(migrations, file), sql);
+  }
+  const config = path.join(dir, "wrangler.dev.json");
+  writeFileSync(
+    config,
+    JSON.stringify(
+      {
+        name: site.database.name + "-local",
+        compatibility_date: compatibilityDate,
+        d1_databases: [
+          {
+            binding: site.database.binding,
+            database_name: site.database.name,
+            database_id: localId(site),
+            migrations_dir: "migrations",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  );
+  return config;
+}
+
+function d1(site, command, args = []) {
+  const config = stageDatabase(site);
   const result = spawnSync(
     WRANGLER,
     [
       "d1",
-      "migrations",
-      "apply",
-      DATABASE,
+      ...command,
+      site.database.name,
       "--local",
       "-c",
-      "wrangler.dev.jsonc",
+      config,
       "--persist-to",
-      PERSIST,
+      persistence(site),
+      ...args,
     ],
     { cwd: BANK_DIR, stdio: "inherit", env: { ...process.env, CI: "1" } },
   );
-  if (result.status !== 0) throw new Error("Local D1 migration failed.");
+  if (result.status !== 0)
+    throw new Error(site.name + " local D1 " + command.join(" ") + " failed.");
 }
-
-/**
- * Back to the seed: no holds, no audit rows, the seed stock and stock version 1. Runs SQL
- * on the local database, so it is safe while wrangler pages dev has it open.
- */
-export function resetLocal() {
-  migrateLocal();
-  const site = JSON.parse(readFileSync(path.join(ROOT, "sites", "northgate.json"), "utf8"));
-  const dir = mkdtempSync(path.join(tmpdir(), "northgate-reset-"));
-  const file = path.join(dir, "reset.sql");
-  writeFileSync(
-    file,
-    [
-      "DELETE FROM holds;",
-      "DELETE FROM audit;",
-      "DELETE FROM stock;",
-      "UPDATE meta SET value = 1 WHERE key = 'stock_version';",
-      seedSql(site),
-    ].join("\n"),
-  );
-  try {
-    const result = spawnSync(
-      WRANGLER,
-      [
-        "d1",
-        "execute",
-        DATABASE,
-        "--local",
-        "-c",
-        "wrangler.dev.jsonc",
-        "--persist-to",
-        PERSIST,
-        "--file",
-        file,
-      ],
-      { cwd: BANK_DIR, stdio: "inherit", env: { ...process.env, CI: "1" } },
-    );
-    if (result.status !== 0) throw new Error("Local D1 reset failed.");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+export function migrateLocal(site) {
+  d1(site, ["migrations", "apply"]);
 }
-
-/** wrangler pages dev for Northgate: its static files, its Functions and the local D1. */
-export function pagesDevArgs(dir, port) {
+export function resetLocal(site) {
+  migrateLocal(site);
+  const sql = [
+    "DELETE FROM holds;",
+    "DELETE FROM audit;",
+    "DELETE FROM stock;",
+    "UPDATE meta SET value = 1 WHERE key = 'stock_version';",
+    seedSql(site),
+  ].join("\n");
+  d1(site, ["execute"], ["--command", sql]);
+}
+export function pagesDevArgs(site, api = false) {
+  const port = Number(new URL(site.origins.local).port);
   return [
     "pages",
     "dev",
-    dir,
+    (api ? "public/" : "dist/") + site.id,
     "--port",
-    String(port),
+    String(api ? 8788 + port - 8081 : port),
+    "--inspector-port",
+    String(10000 + port + (api ? 100 : 0)),
     "--ip",
     "localhost",
     "--d1",
-    `${BINDING}=${LOCAL_ID}`,
+    `${site.database.binding}=${localId(site)}`,
     "--persist-to",
-    PERSIST,
+    persistence(site),
     "--compatibility-date",
-    COMPATIBILITY_DATE,
+    compatibilityDate,
     "--show-interactive-dev-session=false",
   ];
 }
-
+export function startBank(site, api = false) {
+  return spawn(WRANGLER, pagesDevArgs(site, api), {
+    cwd: BANK_DIR,
+    stdio: "inherit",
+    env: { ...process.env, CI: "1" },
+  });
+}
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const command = process.argv[2];
-  if (command === "migrate") migrateLocal();
-  else if (command === "reset") resetLocal();
+  const [command, id = "northgate"] = process.argv.slice(2);
+  const site = loadSites().banks.find((bank) => bank.id === id);
+  if (!site) throw new Error("Unknown bank: " + id);
+  if (command === "migrate") migrateLocal(site);
+  else if (command === "reset") resetLocal(site);
   else if (command === "api") {
-    migrateLocal();
-    const child = spawn(WRANGLER, pagesDevArgs("public/northgate", 8788), {
-      cwd: BANK_DIR,
-      stdio: "inherit",
-      env: { ...process.env, CI: "1" },
-    });
-    child.on("exit", (code) => process.exit(code ?? 0));
-  } else {
-    console.error("Use: node scripts/northgate-d1.mjs migrate|reset|api");
-    process.exit(1);
-  }
+    migrateLocal(site);
+    startBank(site, true).on("exit", (code) => process.exit(code ?? 0));
+  } else throw new Error("Use migrate|reset|api [bank id]");
 }

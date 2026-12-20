@@ -1,3 +1,6 @@
+import type { BankSite } from "@bb/schemas";
+// @ts-expect-error Plain Node build script.
+import { seedSql } from "../../../scripts/northgate-seed.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
@@ -62,12 +65,15 @@ export class SqliteD1 implements D1Database {
 }
 
 /** A fresh database with every migration applied, as `wrangler d1 migrations apply` does. */
-export function migratedDb(at?: Date): SqliteD1 {
+export function migratedDb(at?: Date, site?: BankSite): SqliteD1 {
   const db = new SqliteD1();
   for (const file of readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
-    let sql = readFileSync(path.join(MIGRATIONS, file), "utf8");
+    let sql =
+      site && file === "0002_seed.sql"
+        ? seedSql(site)
+        : readFileSync(path.join(MIGRATIONS, file), "utf8");
     // Seed times are SQLite's 'now'; tests pin them to the test clock.
     if (at) sql = sql.replaceAll("'now'", `'${at.toISOString().replace("T", " ").slice(0, 19)}'`);
     db.sqlite.exec(sql);

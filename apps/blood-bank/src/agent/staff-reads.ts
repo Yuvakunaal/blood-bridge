@@ -222,7 +222,13 @@ export const staffReads: ActionDefinition[] = [
   read(
     "hold_advice",
     `Simulate one pending ${BANK.holdPrefix}- approval. Report remaining units and status, flag shortfalls or competing holds. If checkExpiry, verify dates against needed-by. Staff decide using Approve or Reject in the Holds panel.`,
-    { reference: { type: "string", minLength: 10, maxLength: 10 } },
+    {
+      reference: {
+        type: "string",
+        minLength: BANK.holdPrefix.length + 7,
+        maxLength: BANK.holdPrefix.length + 7,
+      },
+    },
     (args) => projection(String(args.reference)),
     ["reference"],
   ),

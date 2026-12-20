@@ -196,3 +196,42 @@ Northgate retains NGB- unit IDs and NGH- hold references. No migrations ran.
   reserve 1 and status 1. These counts replace the older M2 zero-call estimates.
   Live provider usage and Otari attribution were not measured.
 - Staff model checks passed 120 cases per width with 1–4 calls per message, no console errors and no writes.
+
+## Step 2 results — 20 December 2026
+
+Run `pnpm local` for all four sites at the ports above. Blood Bridge still
+asks only Northgate until Step 4. Each bank now has its own staff page, bridge,
+manifest, links and network. Vite resolves one site file per bank build.
+The shared Pages Function selects the configured D1 binding and refuses missing,
+ambiguous or mismatched bindings on the configured origins.
+
+| Bank | Local D1 directory under apps/blood-bank/.wrangler | Binding | Unit / hold prefix | Destructive local reset |
+| --- | --- | --- | --- | --- |
+| Northgate | state | NORTHGATE_DB | NGB / NGH | `pnpm db:reset:northgate` |
+| Riverside | state-riverside | RIVERSIDE_DB | RVB / RVH | `pnpm db:reset:riverside` |
+| Hillview | state-hillview | HILLVIEW_DB | HVB / HVH | `pnpm db:reset:hillview` |
+
+Each reset deletes that local bank's holds and audit history and restores
+its seed. Existing Northgate commands still work. Builds stage each bank's
+migrations under `apps/blood-bank/.wrangler/banks/<id>/migrations`, outside
+the public output. Only the seed varies. The checked-in 0002 seed belongs
+to Northgate. Do not use it to initialize the other banks.
+
+- Concurrent Wrangler launches collided on an internal socket. The launcher
+  now assigns separate inspector ports and waits for each bank's stock API
+  to return the expected identity. All four sites ran together.
+- Tested all three reset commands with BB_LOCAL_STATE set to a disposable
+  directory. All 24 seeded counts matched. Normal startup then initialized
+  the two new local databases. Northgate had no pending migrations.
+- All four production builds passed locally. All three partner checks passed.
+  Wrangler redirects the bridge HTML URL to its extensionless path, which
+  the runtime follows. No live resources were created or changed.
+- `python3 scripts/check-bank-sites.py` tested every bank at 1440, 1024 and
+  390 px with disposable databases. Each English and Hinglish stock question
+  took two stand-in provider calls. Staff tools were read-only. Scripted
+  presses saved and approved nothing. Real browser presses succeeded with
+  no console errors. These tests invoke each built confirmation action
+  directly. Multi-bank desk consent and reservation remain in Steps 4 and 5.
+- The desk guided demo passed at all three widths. Five measured runs retained
+  draft 2, sign-off 3, ask Northgate 1, reserve 1 and status 1 provider calls.
+- Lint, typecheck, 1,067 tests in 60 files and agent:check passed.

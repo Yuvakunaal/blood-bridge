@@ -10,7 +10,9 @@ API = "http://localhost:8081/api/"
 
 
 class TestBank:
-    def __init__(self, process):
+    def __init__(self, process, site):
+        self.api = site["origins"]["local"] + "/api/"
+        self.prefix = site["holdPrefix"]
         self.process = process
         self.created = set()
 
@@ -24,8 +26,8 @@ class TestBank:
 
     def handle(self, route):
         req = route.request
-        path = req.url.removeprefix(API)
-        if not req.url.startswith(API):
+        path = req.url.removeprefix(self.api)
+        if not req.url.startswith(self.api):
             raise ValueError("Expected a bank API call")
         # Never forward cookies, headers, model requests or browser state.
         response = self.request(path, req.method, req.post_data)
@@ -43,7 +45,7 @@ class TestBank:
 
     def approve(self, reference):
         if reference not in self.created or not re.fullmatch(
-            "NGH-[A-Z0-9]{6}", reference
+            self.prefix + r"-[A-Z0-9]{6}", reference
         ):
             raise ValueError("Only a hold created by this run can be approved")
         result = self.request(f"holds/{reference}/approve", "POST")["data"]
@@ -53,16 +55,20 @@ class TestBank:
 
 
 @contextmanager
-def isolated_bank():
+def isolated_bank(bank_id="northgate"):
     root = Path(__file__).resolve().parents[1]
+    sites = {p.stem: json.loads(p.read_text()) for p in (root / "sites").glob("*.json")}
+    site = sites[bank_id]
+    if site["kind"] != "bank":
+        raise ValueError("Expected a bank")
     with subprocess.Popen(
-        ["node", "scripts/test-bank.mjs"],
+        ["node", "scripts/test-bank.mjs", bank_id],
         cwd=root,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
     ) as process:
         try:
-            yield TestBank(process)
+            yield TestBank(process, site)
         finally:
             process.stdin.close()

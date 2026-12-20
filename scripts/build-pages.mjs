@@ -2,17 +2,18 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { appDirOf, loadSites, ROOT, originOf } from "./lib/sites.mjs";
+import { stageDatabase } from "./northgate-d1.mjs";
 import { compareRuntime } from "./sync-runtime.mjs";
 import { assertPublicAsset } from "./lib/pages-assets.mjs";
 
 const { desk, banks } = loadSites();
 const site = [desk, ...banks].find((s) => s.id === process.argv[2]);
-if (!site) throw new Error("Choose blood-bridge or northgate");
+if (!site) throw new Error("Unknown site ID");
 const bank = site.kind === "bank";
 const run = (args) => execFileSync(process.execPath, args, { cwd: ROOT, stdio: "inherit" });
 run(["scripts/agent-build.mjs", "--env", "prod"]);
 const app = appDirOf(site);
-execFileSync("pnpm", ["--dir", app, bank ? "build:northgate" : "build"], { stdio: "inherit" });
+execFileSync("pnpm", ["--dir", app, bank ? `build:${site.id}` : "build"], { stdio: "inherit" });
 const dir = join(app, "dist", bank ? site.id : "");
 const required = [
   "index.html",
@@ -35,9 +36,10 @@ for (const file of required) {
   if (!data.trim()) throw new Error("Empty " + file);
   if (file.endsWith(".json")) JSON.parse(data);
 }
-// Northgate's Pages project (root directory apps/blood-bank) deploys its API from
+// Each bank's Pages project (root directory apps/blood-bank) deploys its API from
 // functions/ and needs the D1 migrations applied once (docs/plan-m2.md).
-if (bank)
+if (bank) {
+  stageDatabase(site);
   for (const file of [
     "functions/api/[[route]].ts",
     "migrations/0001_init.sql",
@@ -45,6 +47,7 @@ if (bank)
     "migrations/0003_split_holds.sql",
   ])
     if (!readFileSync(join(app, file), "utf8").trim()) throw new Error("Empty " + file);
+}
 const manifest = JSON.parse(readFileSync(join(dir, "agent-manifest.json"), "utf8"));
 if (manifest.llm_router.base_url !== originOf(site, "prod") + "/demo-llm/v1")
   throw new Error("Unexpected router origin");

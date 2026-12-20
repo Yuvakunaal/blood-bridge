@@ -1,4 +1,4 @@
-import { BankSiteSchema } from "@bb/schemas";
+import { BankSiteSchema, type BankSite } from "@bb/schemas";
 import northgate from "../../../sites/northgate.json";
 import { createApp } from "../server/app.js";
 import { migratedDb, type SqliteD1 } from "./sqlite-d1.js";
@@ -8,11 +8,12 @@ import { migratedDb, type SqliteD1 } from "./sqlite-d1.js";
  * bridge and window code is tested against the server it calls in production. Writes
  * carry the page's own Origin, as a browser sends them.
  */
-export function apiFetch(options: { now?: () => Date; db?: SqliteD1 } = {}) {
-  const db = options.db ?? migratedDb(options.now?.());
+export function apiFetch(options: { now?: () => Date; db?: SqliteD1; site?: BankSite } = {}) {
+  const site = BankSiteSchema.parse(options.site ?? northgate);
+  const db = options.db ?? migratedDb(options.now?.(), site);
   let seq = 0;
   const app = createApp({
-    site: BankSiteSchema.parse(northgate),
+    site,
     ...(options.now ? { now: options.now } : {}),
     random: (bytes) => {
       seq++;
@@ -32,7 +33,7 @@ export function apiFetch(options: { now?: () => Date; db?: SqliteD1 } = {}) {
     });
     const headers = new Headers(init.headers);
     if (method !== "GET") headers.set("origin", url.origin);
-    return app.request(url.href, { ...init, headers }, { NORTHGATE_DB: db });
+    return app.request(url.href, { ...init, headers }, { [site.database.binding]: db });
   };
   return { fetch: fetch as typeof globalThis.fetch, db, calls };
 }

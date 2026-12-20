@@ -8,7 +8,9 @@
     "dev": "vite --mode northgate",
     "build:northgate": "vite build --mode northgate",
     "preview": "vite preview --mode northgate",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build:riverside": "vite build --mode riverside",
+    "build:hillview": "vite build --mode hillview"
   },
   "dependencies": {
     "@bb/blood-rules": "workspace:*",

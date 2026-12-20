@@ -18,6 +18,21 @@ export function loadSites() {
   const desk = sites.find((s) => s.kind === "desk");
   const banks = sites.filter((s) => s.kind === "bank").sort((a, b) => a.id.localeCompare(b.id));
   if (!desk) throw new Error("sites/ has no desk site (kind: desk).");
+  for (const field of [
+    "id",
+    "networkName",
+    "origins.local",
+    "origins.prod",
+    "unitPrefix",
+    "holdPrefix",
+    "database.binding",
+    "database.name",
+  ]) {
+    const values = [desk, ...banks]
+      .map((site) => field.split(".").reduce((value, key) => value?.[key], site))
+      .filter(Boolean);
+    if (new Set(values).size !== values.length) throw new Error("Duplicate site config: " + field);
+  }
   return { desk, banks };
 }
 

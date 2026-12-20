@@ -1,3 +1,4 @@
+// Legacy standalone Northgate config. pnpm local stages each bank under .wrangler/banks/.
 // Local development only: names Northgate's D1 database so `wrangler d1 migrations apply
 // --local` can find the migrations. Deliberately not called wrangler.jsonc: a Pages
 // project ignores its dashboard bindings when its root directory holds a wrangler file.

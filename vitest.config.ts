@@ -1,6 +1,10 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    alias: { "#bank-site": fileURLToPath(new URL("./sites/northgate.json", import.meta.url)) },
+  },
   test: {
     include: [
       "packages/*/test/**/*.test.{ts,tsx}",

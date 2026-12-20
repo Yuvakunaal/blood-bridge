@@ -71,7 +71,7 @@ function serve(site) {
   });
   server.listen(Number(port), hostname, () => console.log(`${site.name} at ${origin}/`));
 }
-// --only <site id> serves one site; pnpm local serves Northgate with wrangler instead.
+// --only <site id> serves one site; pnpm local serves banks with wrangler instead.
 const only = process.argv.includes("--only")
   ? process.argv[process.argv.indexOf("--only") + 1]
   : null;

@@ -24,10 +24,15 @@
     "northgate:db:migrate": "node scripts/northgate-d1.mjs migrate",
     "northgate:db:reset": "node scripts/northgate-d1.mjs reset",
     "northgate:seed": "node scripts/northgate-seed.mjs",
-    "build:local": "pnpm agent:build && pnpm --filter @bb/blood-bridge build && pnpm --filter @bb/blood-bank build:northgate",
-    "build:prod": "pnpm build:pages:bridge && pnpm build:pages:northgate",
+    "build:local": "pnpm agent:build && pnpm --filter @bb/blood-bridge build && pnpm --filter @bb/blood-bank build:northgate && pnpm --filter @bb/blood-bank build:riverside && pnpm --filter @bb/blood-bank build:hillview",
+    "build:prod": "pnpm build:pages:bridge && pnpm build:pages:northgate && pnpm build:pages:riverside && pnpm build:pages:hillview",
     "build:pages:bridge": "node scripts/build-pages.mjs blood-bridge",
-    "build:pages:northgate": "node scripts/build-pages.mjs northgate"
+    "build:pages:northgate": "node scripts/build-pages.mjs northgate",
+    "db:reset:northgate": "node scripts/northgate-d1.mjs reset northgate",
+    "build:pages:riverside": "node scripts/build-pages.mjs riverside",
+    "db:reset:riverside": "node scripts/northgate-d1.mjs reset riverside",
+    "build:pages:hillview": "node scripts/build-pages.mjs hillview",
+    "db:reset:hillview": "node scripts/northgate-d1.mjs reset hillview"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

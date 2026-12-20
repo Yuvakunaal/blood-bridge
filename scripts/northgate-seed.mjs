@@ -1,5 +1,5 @@
-// Write Northgate's D1 seed migration from sites/northgate.json, so the database and the
-// site file never disagree. Seed rows keep their relative offsets: the API reads them
+// Render each bank’s seed from its site file. The legacy CLI keeps Northgate’s checked-in
+// migration in sync. Seed rows keep their relative offsets: the API reads them
 // relative to now until staff change a row.
 //
 //   node scripts/northgate-seed.mjs          write apps/blood-bank/migrations/0002_seed.sql

@@ -1,0 +1,73 @@
+{
+  "id": "riverside",
+  "kind": "bank",
+  "name": "Riverside Blood Bank",
+  "shortName": "Riverside",
+  "networkName": "riverside_blood_bank",
+  "address": "8 Canal Road, Riverside, Sundarpur",
+  "travelMinutes": 20,
+  "agentName": "bank_desk",
+  "accent": "#0F766E",
+  "database": {
+    "name": "riverside-blood-bank",
+    "binding": "RIVERSIDE_DB"
+  },
+  "holdPrefix": "RVH",
+  "unitPrefix": "RVB",
+  "origins": {
+    "local": "http://localhost:8082",
+    "prod": "https://riverside-blood-bank.pages.dev"
+  },
+  "seed": {
+    "stock": [
+      {
+        "group": "O-",
+        "units": 8,
+        "expiresInDays": 5,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "O+",
+        "units": 5,
+        "expiresInDays": 3,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "A-",
+        "units": 2,
+        "expiresInDays": 8,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "A+",
+        "units": 1,
+        "expiresInDays": 2,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "B-",
+        "units": 1,
+        "expiresInDays": 6,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "B+",
+        "units": 4,
+        "expiresInDays": 7,
+        "updatedMinutesAgo": 4
+      },
+      {
+        "group": "AB-",
+        "units": 1,
+        "expiresInDays": 4,
+        "updatedMinutesAgo": 11
+      },
+      {
+        "group": "AB+",
+        "units": 3,
+        "expiresInDays": 5,
+        "updatedMinutesAgo": 4
+      }
+    ]
+  }
+}

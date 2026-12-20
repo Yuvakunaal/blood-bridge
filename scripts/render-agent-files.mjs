@@ -150,6 +150,8 @@ export async function renderAll(env) {
       },
     },
   });
+  // Only publish partners the desk can actually contact. Step 4 expands this list.
+  const peers = banks.filter((bank) => bank.id === "northgate");
   const bankTokens = Object.fromEntries(
     banks.flatMap((bank) => {
       const key = bank.id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
@@ -163,11 +165,11 @@ export async function renderAll(env) {
     ...bankTokens,
     PAGE_POLICY: pagePolicy(
       desk,
-      banks.map((bank) => originOf(bank, env)),
+      peers.map((bank) => originOf(bank, env)),
     ),
     NETWORK: desk.networkName,
     DEMO_ROUTER: `${deskOrigin}/demo-llm/v1`,
-    ALLOWED_PEERS: banks.map((bank) => originOf(bank, env)),
+    ALLOWED_PEERS: peers.map((bank) => originOf(bank, env)),
   };
   written.push([
     desk.id,

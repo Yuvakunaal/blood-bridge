@@ -1,6 +1,8 @@
 import { siteActions } from "@bb/agent-kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
 // One codebase, built once per bank: `vite --mode northgate` builds Northgate from
@@ -11,18 +13,23 @@ export default defineConfig(({ mode }) => {
   if (mode === "development" || mode === "production") {
     throw new Error("Pick a bank with --mode, for example: vite --mode northgate");
   }
+  const siteFile = fileURLToPath(new URL(`../../sites/${mode}.json`, import.meta.url));
+  const config = JSON.parse(readFileSync(siteFile, "utf8"));
+  if (config.kind !== "bank" || config.id !== mode) throw new Error("Invalid bank mode");
+  const port = Number(new URL(config.origins.local).port);
   return {
+    resolve: { alias: { "#bank-site": siteFile } },
     plugins: [react(), tailwindcss(), siteActions()],
     publicDir: `public/${mode}`,
-    // The bank's API runs in wrangler (pnpm --filter @bb/blood-bank dev:api, port 8788)
+    // Wrangler serves each API on its own port (Northgate starts at 8788)
     // with the local D1 database. The dev server passes /api through to it, same-origin.
     server: {
       host: "localhost",
-      port: 8081,
+      port,
       strictPort: true,
-      proxy: { "/api": { target: "http://localhost:8788", changeOrigin: false } },
+      proxy: { "/api": { target: `http://localhost:${8788 + port - 8081}`, changeOrigin: false } },
     },
-    preview: { host: "localhost", port: 8081, strictPort: true },
+    preview: { host: "localhost", port, strictPort: true },
     build: { outDir: `dist/${mode}`, emptyOutDir: true },
   };
 });

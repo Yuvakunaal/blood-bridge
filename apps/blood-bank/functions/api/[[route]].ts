@@ -1,15 +1,16 @@
 import { BankSiteSchema } from "@bb/schemas";
-import siteConfig from "../../../../sites/northgate.json";
+import northgate from "../../../../sites/northgate.json";
+import riverside from "../../../../sites/riverside.json";
+import hillview from "../../../../sites/hillview.json";
 import { createApp } from "../../server/app.js";
 import type { Env } from "../../server/d1.js";
 
-/*
- * Cloudflare Pages Function for every /api/* path on Northgate's origin. Pages runs it
- * only for /api/*: every other path is a static file with the generated _headers.
- * The Northgate Pages project's root directory is apps/blood-bank, so this folder is
- * its functions/ folder (docs/plan-m2.md, decision 1).
- */
-const app = createApp({ site: BankSiteSchema.parse(siteConfig) });
+// Pages projects share this entry point. Only the project's own D1 binding
+// selects an API. A request cannot switch databases through headers or input.
+const banks = [northgate, riverside, hillview].map((config) => {
+  const site = BankSiteSchema.parse(config);
+  return { site, app: createApp({ site }) };
+});
 
 interface PagesContext {
   request: Request;
@@ -18,9 +19,18 @@ interface PagesContext {
   passThroughOnException(): void;
 }
 
-export const onRequest = (context: PagesContext) =>
-  app.fetch(context.request, context.env, {
+export function onRequest(context: PagesContext) {
+  const bound = banks.filter(({ site }) => context.env[site.database.binding]);
+  const selected = bound[0];
+  const origin = new URL(context.request.url).origin;
+  const owner = banks.find(
+    ({ site }) => site.origins.local === origin || site.origins.prod === origin,
+  );
+  if (!selected || bound.length !== 1 || (owner && owner !== selected))
+    return Response.json({ ok: false, reason: "Check this bank's D1 binding." }, { status: 503 });
+  return selected.app.fetch(context.request, context.env, {
     waitUntil: (promise: Promise<unknown>) => context.waitUntil(promise),
     passThroughOnException: () => context.passThroughOnException(),
     props: {},
   });
+}
