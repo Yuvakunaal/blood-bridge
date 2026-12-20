@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { selectHinglish } from "../src/chat.js";
 import { TurnPlan, holdIntentOf } from "../src/continuation.js";
 import {
   HINGLISH_ASK,
-  HINGLISH_NOTE,
   fromHinglish,
   hinglishLabel,
   isHinglish,
@@ -152,21 +152,24 @@ describe("the turn guard", () => {
   };
 
   it("answers Hinglish filler with a Hinglish prompt, running nothing", async () => {
+    selectHinglish(true);
     const e = engine("unused");
     expect(await e.runTurn("kuch bhi")).toEqual({ text: HINGLISH_ASK.desk });
   });
 
   it("gives a code-written reply in Hinglish, and leaves English turns alone", async () => {
+    selectHinglish(true);
     const reply = "The current request is a draft. Sign it off before contacting Northgate.";
     expect((await engine(reply).runTurn("Northgate se stock pucho")) as unknown).toEqual({
       text: "Abhi request draft hai. Northgate se poochne se pehle ise sign off karein.",
     });
+    selectHinglish(false);
     expect((await engine(reply).runTurn("Ask Northgate for stock")) as unknown).toMatchObject({
       text: reply,
     });
   });
 
-  it("tells the model to reply in Hinglish only on a Hinglish turn", async () => {
+  it("uses the switch even when the input is in the other language", async () => {
     const sent: { role: string; content: string }[][] = [];
     const chat = vi.fn(async (input: { messages: { role: string; content: string }[] }) => {
       sent.push(input.messages);
@@ -186,9 +189,12 @@ describe("the turn guard", () => {
       }),
     };
     installTurnGuard(e as unknown as RuntimeEngine);
+    selectHinglish(false);
     await e.runTurn("aaj mausam kaisa hai bhai, kuch batao");
+    selectHinglish(true);
     await e.runTurn("what's the weather like today");
-    expect(sent[0]![0]!.content).toContain(HINGLISH_NOTE);
-    expect(sent[1]![0]!.content).not.toContain(HINGLISH_NOTE);
+    expect(sent[0]![0]!.content).toContain("Reply only in English");
+    expect(sent[1]![0]!.content).toContain("Reply only in short Hinglish");
+    selectHinglish(false);
   });
 });

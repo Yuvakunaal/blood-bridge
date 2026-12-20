@@ -4,7 +4,6 @@ import {
   STAFF_CONTEXT,
   staffStyle,
   formatStaff,
-  staffLanguage,
   staffNotice,
   unsafeStaffAnswer,
   redactStaff,
@@ -28,9 +27,8 @@ it.each([
   expect(formatStaff(before)).toBe(after),
 );
 it("localises staff notices independently of the provider", () => {
-  expect(staffLanguage("kounsa blood group jyada stock hey?")).toBe("Hinglish");
-  expect(staffNotice("uska expiry kab hai?", "offline")).toContain("nahi");
-  expect(staffNotice("कितनी यूनिट?", "offline")).toContain("बोर्ड");
+  expect(staffNotice(true, "offline")).toContain("nahi");
+  expect(staffNotice(false, "offline")).toContain("Model unavailable");
 });
 
 it.each([
@@ -55,5 +53,5 @@ it("keeps the expanded bank agent plus staff context and style below the instruc
   const expanded = block("instructions")
     .replaceAll("{grounding_rules}", block("grounding_rules"))
     .replaceAll("{site_name}", "Northgate Blood Centre");
-  expect((expanded + STAFF_CONTEXT + staffStyle("kitne hain")).length).toBeLessThan(5000);
+  expect((expanded + STAFF_CONTEXT + staffStyle(true)).length).toBeLessThan(5000);
 });

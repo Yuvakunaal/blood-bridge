@@ -26,7 +26,6 @@ export { REDACTED_NOTE, installTurnGuard } from "./turn-guard.js";
 export type { TurnGuardOptions } from "./turn-guard.js";
 export {
   HINGLISH_ASK,
-  HINGLISH_NOTE,
   fromHinglish,
   hinglishLabel,
   isHinglish,

@@ -12,14 +12,7 @@ import { TurnPlan, type ModelInput } from "./continuation.js";
 import { CANCELLED, retryModel, type Countdown, type Composition } from "./provider.js";
 import { chatActivity, continuePlan, postNote, postNoteUnderMessage } from "./chat.js";
 import { Outcomes, type Receipt } from "./outcomes.js";
-import {
-  HINGLISH_ASK,
-  HINGLISH_NOTE,
-  fromHinglish,
-  isHinglish,
-  isHinglishFiller,
-  toHinglish,
-} from "./hinglish.js";
+import { HINGLISH_ASK, fromHinglish, isHinglishFiller, toHinglish } from "./hinglish.js";
 export const MODEL_TIMEOUT_MS = 45_000;
 /** Vite replaces import.meta.env.DEV at build time, so a production build drops dev-only code. */
 const DEV = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
@@ -372,19 +365,19 @@ export function installTurnGuard(
                         content:
                           m.content +
                           STAFF_CONTEXT +
-                          staffStyle(
-                            input.messages?.findLast((m) => m.role === "user")?.content ?? "",
-                          ),
+                          "Use plain sentences and 24-hour IST. Copy figures only from fresh results.",
                       }
                     : m,
                 ),
               };
             }
-            if (!options.staffReply && turn.hinglish && ctx.isTop !== false)
+            if (ctx.isTop !== false)
               input = {
                 ...input,
                 messages: (input.messages ?? []).map((m) =>
-                  m.role === "system" ? { ...m, content: `${m.content}\n\n${HINGLISH_NOTE}` } : m,
+                  m.role === "system"
+                    ? { ...m, content: `${m.content}\n\n${staffStyle(turn.hinglish)}` }
+                    : m,
                 ),
               };
             if (!options.staffReply && !engine.mockLLM) {
@@ -457,9 +450,13 @@ export function installTurnGuard(
   // the model gets a note to reply the same way (hinglish.ts).
   engine.runTurn = async (...args) => {
     const said = typeof args[0] === "string" ? args[0] : "";
-    const hinglish = isHinglish(said);
-    if (hinglish && !options.staffReply && isHinglishFiller(said))
-      return { text: HINGLISH_ASK.desk };
+    const { hinglish } = chatActivity.getState();
+    if (!options.staffReply && isHinglishFiller(said))
+      return {
+        text: hinglish
+          ? HINGLISH_ASK.desk
+          : "What blood group, how many units, by when and how urgently?",
+      };
     // The runtime trims history to 24 entries and stores its raw model response.
     // On staff pages keep the complete, displayed exchange in the engine's own
     // tab-local history. Its normal clear-chat action still empties that history.
@@ -510,18 +507,19 @@ export function installTurnGuard(
     const cancel = turnCancel.signal;
     const current = (outcomes = new Outcomes());
     const message = typeof args[0] === "string" ? args[0] : "";
-    const turn = (plan = new TurnPlan(
-      options.staffReply ? "" : isHinglish(message) ? fromHinglish(message) : message,
-    ));
-    turn.hinglish = isHinglish(message);
-    chatActivity.setState({ hinglish: turn.hinglish });
+    const turn = (plan = new TurnPlan(options.staffReply ? "" : fromHinglish(message)));
+    turn.hinglish = chatActivity.getState().hinglish;
     /**
      * The AI provider refused with a rate limit or quota (429): no reply, and one plain
      * note under the message. No counts and no timers.
      */
     const notAnswered = () => {
       reason = "rate limit: not answered";
-      postNoteUnderMessage(RATE_LIMITED);
+      postNoteUnderMessage(
+        turn.hinglish
+          ? "AI provider ki limit aa gayi hai. Usage check kijiye ya AI model settings mein key badaliye."
+          : RATE_LIMITED,
+      );
       chatActivity.setState({
         diagnostic: "Model request: rate limit or quota reached (HTTP 429).",
       });
@@ -540,9 +538,9 @@ export function installTurnGuard(
       const answer = await options.staffReply?.(message);
       return {
         text:
-          formatStaff(answer ?? staffNotice(message, "board")) +
+          formatStaff(answer ?? staffNotice(turn.hinglish, "board")) +
           "\n\n" +
-          staffNotice(message, "offline"),
+          staffNotice(turn.hinglish, "offline"),
       };
     };
     staffReads = [];
@@ -569,10 +567,10 @@ export function installTurnGuard(
       if (options.staffReply && !cancel.aborted) {
         if (staffFailed || !result?.text?.trim() || limitedText(result.text))
           return await staffFallback();
-        if (unsafeStaffAnswer(result.text)) return { text: staffNotice(message, "settings") };
+        if (unsafeStaffAnswer(result.text)) return { text: staffNotice(turn.hinglish, "settings") };
         const text = formatStaff(result.text);
         if (!supportedFigures(text, staffReads))
-          return { text: staffNotice(message, "unverified") };
+          return { text: staffNotice(turn.hinglish, "unverified") };
         return { text };
       }
       const changed = turn.unsignedReason(options.deskState?.());

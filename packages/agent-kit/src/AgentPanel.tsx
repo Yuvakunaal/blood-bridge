@@ -17,6 +17,7 @@ import { attachChat, chatActivity, resetChatContext } from "./chat.js";
 import { installChatFeel } from "./chat-input.js";
 import { startWorker, removeDemo } from "./demo-model/lifecycle.js";
 import { steps, offScript, prefix } from "./demo-model/protocol.js";
+import { ReplyLanguage } from "./ReplyLanguage.js";
 import { installProgress } from "./progress.js";
 import { installTurnGuard } from "./turn-guard.js";
 import { bootRuntime } from "./boot-runtime.js";
@@ -331,15 +332,21 @@ export function AgentPanel({
         )
       }
       badges={
-        running ? (
-          <Badge icon={Play} tone="info">
-            Guided demo
-          </Badge>
-        ) : status === "ready" ? (
-          <StatusBadge status={locked ? "needs_key" : "ready"} />
-        ) : status === "failed" ? (
-          <StatusBadge status="not_loaded" />
-        ) : null
+        <>
+          {" "}
+          <ReplyLanguage />
+          <span className="max-[550px]:sr-only">
+            {running ? (
+              <Badge icon={Play} tone="info">
+                Guided demo
+              </Badge>
+            ) : status === "ready" ? (
+              <StatusBadge status={locked ? "needs_key" : "ready"} />
+            ) : status === "failed" ? (
+              <StatusBadge status="not_loaded" />
+            ) : null}
+          </span>
+        </>
       }
       className={cn("[&>header]:gap-x-1 [&>header]:px-3 [&>header>div]:gap-1", className)}
       bodyClassName="p-0"

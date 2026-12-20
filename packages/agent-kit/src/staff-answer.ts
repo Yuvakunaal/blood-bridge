@@ -1,4 +1,3 @@
-import { isHinglish } from "./hinglish.js";
 import type { Receipt } from "./outcomes.js";
 
 // Only successful, current-turn reads can supply figures. Never scrape the prompt,
@@ -36,19 +35,10 @@ export function supportedFigures(text: string, reads: Receipt[]) {
   return true;
 }
 
-export function staffLanguage(message: string) {
-  if (/reply in hindi|answer in hindi|[\u0900-\u097f]/i.test(message)) return "Hindi";
-  if (
-    isHinglish(message) ||
-    /\b(?:hinglish|kounsa|jyada|zyada|hey hamara|sabse|kiska|uska)\b/i.test(message)
-  )
-    return "Hinglish";
-  return "English";
-}
-
-export function staffStyle(message: string) {
-  const language = staffLanguage(message);
-  return `Mirror the latest wording (likely ${language}); keep the previous language for neutral fragments. Use Devanagari for Hindi, Latin letters for Hinglish. Use plain sentences, lists only for several items, 24-hour IST, O− and 1 unit. Use digits only from fresh results. Do not repeat a quantity when asking for clarification.`;
+export function staffStyle(hinglish: boolean) {
+  return hinglish
+    ? "Reply only in short Hinglish (Hindi in Latin letters), regardless of input or history."
+    : "Reply only in English, regardless of input or history.";
 }
 
 export function formatStaff(text: string) {
@@ -66,29 +56,25 @@ export function formatStaff(text: string) {
 }
 
 export function staffNotice(
-  message: string,
+  hinglish: boolean,
   kind: "unverified" | "settings" | "offline" | "board",
 ) {
-  const lang = staffLanguage(message);
+  const lang = hinglish ? "Hinglish" : "English";
   const text = {
     offline: {
       English: "Model unavailable. Answered from the board.",
-      Hindi: "मॉडल उपलब्ध नहीं है। जवाब बोर्ड से है।",
       Hinglish: "Model available nahi hai. Jawab board se hai.",
     },
     board: {
       English: "Check the stock table or Holds panel.",
-      Hindi: "स्टॉक तालिका या Holds पैनल देखें।",
       Hinglish: "Stock table ya Holds panel dekhiye.",
     },
     unverified: {
       English: "I couldn’t verify those figures. Please check the board.",
-      Hindi: "इन आँकड़ों की पुष्टि नहीं हुई। कृपया बोर्ड देखें।",
       Hinglish: "Ye aankde verify nahi hue. Board dekhiye.",
     },
     settings: {
       English: "I can help with stock and holds. I can’t share internal settings.",
-      Hindi: "मैं आंतरिक सेटिंग साझा नहीं कर सकता। स्टॉक या होल्ड के बारे में पूछें।",
       Hinglish: "Internal settings share nahi kar sakta. Stock ya holds ke baare mein poochiye.",
     },
   };

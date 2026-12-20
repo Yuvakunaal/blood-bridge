@@ -25,7 +25,7 @@ it("retains displayed exchanges past twelve turns, drops unsafe replies and resp
     await engine.runTurn(question);
   expect(seen.at(-1)).toHaveLength(30);
   expect(seen.at(-1)?.[0]).toBe("Which group expires first?");
-  expect(seen.at(-1)?.at(-1)).toContain("Internal settings");
+  expect(seen.at(-1)?.at(-1)).toContain("internal settings");
   expect(seen.at(-1)).not.toContain("website_stock_summary");
   engine.history = [];
   await engine.runTurn("hi");

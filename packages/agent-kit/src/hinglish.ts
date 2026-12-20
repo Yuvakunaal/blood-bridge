@@ -545,7 +545,3 @@ export const HINGLISH_ASK = {
     'Stock ya holds ke baare mein kya jaanna hai? Jaise: "O− kitne hain" ya "pending holds dikhao".',
   desk: 'Kya chahiye, bataiye: blood group, units, kab tak aur kitna urgent. Jaise: "2 unit O negative chahiye aaj 9 baje tak, urgent".',
 };
-
-/** The model's note for a Hinglish message: same style, facts unchanged. */
-export const HINGLISH_NOTE =
-  "The user writes Hindi in English letters (Hinglish). Reply the same way, in short Hinglish. Copy numbers, blood groups, references, times and status labels exactly as the tools give them.";
