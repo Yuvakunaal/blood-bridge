@@ -531,7 +531,7 @@ it('6.1: "what\'s there at northgate?" brings up the consent card in the same tu
   expect(askedNorthgate("what's there at northgate?")).toBe(COMPATIBLE);
 });
 
-const COMPATIBLE = "Red cells B+, B-, O+, O-: units, earliest expiry, last update?";
+const COMPATIBLE = "Red cells B+, B−, O+, O−: units, earliest expiry, last update?";
 const ALL = "Red cells, all groups: units, earliest expiry, last update?";
 it.each([
   ["Ask Northgate for compatible units", COMPATIBLE],
@@ -581,7 +581,7 @@ it("10.6: “ok sign off and ask northgate” asks only for the patient's compat
   const card = names(plan.next({ tools: TOOLS, messages }, false))[0]!;
   expect(card.function.name).toBe("northgate_blood_centre");
   expect(JSON.parse(card.function.arguments).request).toBe(
-    "Red cells O-: units, earliest expiry, last update?",
+    "Red cells O−: units, earliest expiry, last update?",
   );
 });
 

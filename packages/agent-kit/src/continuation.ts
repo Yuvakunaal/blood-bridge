@@ -6,7 +6,13 @@ import {
   stockReply,
   type StockAsk,
 } from "./stock-reply.js";
-import { formatFromNow, formatGroup, withArticle, type BloodGroup } from "@bb/blood-rules";
+import {
+  formatFromNow,
+  formatGroup,
+  parseWireTime,
+  withArticle,
+  type BloodGroup,
+} from "@bb/blood-rules";
 import {
   isProviderProblem,
   providerAlert,
@@ -202,7 +208,7 @@ export const TYPED_OFFER_REPLY =
  * it back here in code and calls its own hold action, so no model rewrites it.
  */
 export const HOLD_TEXT =
-  /^Hold (\d{1,2}) units? of ((?:AB|A|B|O)[+-]) red cells, needed by (\S+), request (BB-[A-Z0-9]{6})\.$/;
+  /^Hold (\d{1,2}) units? of ((?:AB|A|B|O)[+−-]) red cells, needed by (.+?), request (BB-[A-Z0-9]{6})\.$/;
 export const STATUS_TEXT = /^Status of hold ([A-Z]{2,4}H-[A-Z0-9]{6})\?$/;
 type HoldIntent = "reserve" | "status";
 
@@ -1012,22 +1018,27 @@ export class TurnPlan {
       if (asked) {
         // The desk's prepared hold text, read in code: the bank's own hold action runs.
         const split =
-          /^Hold (\d{1,2} (?:AB|A|B|O)[+-](?: \+ \d{1,2} (?:AB|A|B|O)[+-]){1,7}) red cells, needed by (\S+), request (BB-[A-Z0-9]{6})\.$/.exec(
+          /^Hold (\d{1,2} (?:AB|A|B|O)[+−-](?: \+ \d{1,2} (?:AB|A|B|O)[+−-]){1,7}) red cells, needed by (.+?), request (BB-[A-Z0-9]{6})\.$/.exec(
             asked,
           );
-        if (split && has("website_request_hold")) {
+        // The text reads "O−" and "today 16:43, 20 Dec 2026 (UTC+05:30)"; the hold action
+        // takes "O-" and the exact ISO time, read back in code.
+        const ascii = (group = "") => group.replace("−", "-");
+        const split2 = split && parseWireTime(split[2]!);
+        if (split && split2 && has("website_request_hold")) {
           const [first, ...additional] = split[1]!.split(" + ").map((line) => {
             const [units, group] = line.split(" ");
-            return { units: Number(units), group };
+            return { units: Number(units), group: ascii(group) };
           });
           return calls("website_request_hold", [
-            { ...first, additional, neededBy: split[2], requestRef: split[3] },
+            { ...first, additional, neededBy: split2, requestRef: split[3] },
           ]);
         }
         const hold = HOLD_TEXT.exec(asked);
-        if (hold && has("website_request_hold"))
+        const neededBy = hold && parseWireTime(hold[3]!);
+        if (hold && neededBy && has("website_request_hold"))
           return calls("website_request_hold", [
-            { group: hold[2], units: Number(hold[1]), neededBy: hold[3], requestRef: hold[4] },
+            { group: ascii(hold[2]), units: Number(hold[1]), neededBy, requestRef: hold[4] },
           ]);
         const status = STATUS_TEXT.exec(asked);
         if (status && has("website_get_hold_status"))
@@ -1167,7 +1178,9 @@ export class TurnPlan {
           );
         this.enquiry = this.allGroups
           ? "Red cells, all groups: units, earliest expiry, last update?"
-          : "Red cells " + groups.donors.join(", ") + ": units, earliest expiry, last update?";
+          : "Red cells " +
+            groups.donors.map((g) => formatGroup(g as BloodGroup)).join(", ") +
+            ": units, earliest expiry, last update?";
         return calls("northgate_blood_centre", [{ request: this.enquiry }]);
       }
       case "website_draft_request": {

@@ -31,13 +31,16 @@ const OFFER = {
   travelMinutes: 35,
   updatedAt: "2026-12-18T07:56:00Z",
 };
-const TEXT = "Hold 2 units of O- red cells, needed by 2026-12-18T09:00:00.000Z, request BB-AAAAAB.";
+// As the consent card shows it: minus signs and the local time, with its date and offset.
+const TEXT =
+  "Hold 2 units of O− red cells, needed by today 14:30, 18 Dec 2026 (UTC+05:30), request BB-AAAAAB.";
 
 function setup() {
   let clock = START;
   let seq = 0;
   const desk = createDeskStore({
     now: () => clock,
+    timeZone: "Asia/Kolkata",
     holdBanks: [NORTHGATE],
     random: (bytes) => {
       seq++;
@@ -492,7 +495,7 @@ it("combines exact B− and compatible O− once and checks both receipts", () =
   expect(chat.brief().answers.time).toContain("reserve 3 units");
   expect(desk.prepareHold({ purpose: "reserve", units: 3 })).toMatchObject({
     ok: true,
-    request: expect.stringContaining("Hold 2 B- + 1 O- red cells"),
+    request: expect.stringContaining("Hold 2 B− + 1 O− red cells"),
   });
   const lines = [
     { group: "B-", units: 2, reference: PLACED.reference, status: "pending" },

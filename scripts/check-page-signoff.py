@@ -28,7 +28,7 @@ def respond(route):
     else:
         assert json.loads(results[1])["result"]["donors"] == ["O-"]
         name = "northgate_blood_centre"
-        args = {"request": "O- red cells: units, earliest expiry and last update?"}
+        args = {"request": "O− red cells: units, earliest expiry and last update?"}
     call = dict(index=0, id=f"step{len(results)}", type="function",
                 function=dict(name=name, arguments=json.dumps(args)))
     choice = dict(index=0, delta=dict(role="assistant", tool_calls=[call]),

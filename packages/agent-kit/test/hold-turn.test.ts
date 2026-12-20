@@ -389,3 +389,41 @@ it("in a hold turn Northgate's agent is offered only its hold actions, never a s
     stockTurn.scope({ tools: tools(["stock_checker"]) }).tools!.map((t) => t.function.name),
   ).toEqual(["stock_checker"]);
 });
+
+describe("6: the hold text reads as people read it and Northgate's code reads it back", () => {
+  const bankCall = (asked: string) =>
+    new TurnPlan(asked).next(
+      {
+        tools: [
+          { function: { name: "stock_checker" } },
+          { function: { name: "website_request_hold" } },
+        ],
+        messages: [{ role: "user", content: asked }],
+      },
+      true,
+    ) as { toolCalls: { function: { name: string; arguments: string } }[] };
+  it("one group: minus sign and local time become O- and the exact ISO time", () => {
+    const call = bankCall(
+      "Hold 2 units of O− red cells, needed by today 16:43, 20 Dec 2026 (UTC+05:30), request BB-4M8XQ2.",
+    ).toolCalls[0]!;
+    expect(call.function.name).toBe("website_request_hold");
+    expect(JSON.parse(call.function.arguments)).toEqual({
+      group: "O-",
+      units: 2,
+      neededBy: "2026-12-20T11:13:00.000Z",
+      requestRef: "BB-4M8XQ2",
+    });
+  });
+  it("split lines too", () => {
+    const call = bankCall(
+      "Hold 2 B− + 1 O− red cells, needed by tomorrow 09:00, 21 Dec 2026 (UTC+05:30), request BB-4M8XQ2.",
+    ).toolCalls[0]!;
+    expect(JSON.parse(call.function.arguments)).toEqual({
+      units: 2,
+      group: "B-",
+      additional: [{ units: 1, group: "O-" }],
+      neededBy: "2026-12-21T03:30:00.000Z",
+      requestRef: "BB-4M8XQ2",
+    });
+  });
+});

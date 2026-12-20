@@ -13,6 +13,7 @@ export type {
   ValidRequest,
 } from "./request.js";
 export { STALE_AFTER_MINUTES, rankOffers } from "./rank.js";
+export { parseWireTime, wireTime } from "./wire-time.js";
 export { EXPIRES_SOON_DAYS, LOW_STOCK_UNITS, stockLevel } from "./stock.js";
 export type { StockLevel } from "./stock.js";
 export type {

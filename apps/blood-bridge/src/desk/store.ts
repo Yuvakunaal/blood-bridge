@@ -12,6 +12,7 @@ import {
   normalizeBloodGroup,
   rankOffers as rankByRules,
   validateRequest,
+  wireTime,
   type BloodGroup,
   type RankResult,
   type RequestField,
@@ -181,6 +182,8 @@ export interface DeskStoreOptions {
   random?: (bytes: Uint8Array) => Uint8Array;
   /** Banks that take holds through their own site. Others are reserved by phone. */
   holdBanks?: readonly HoldBank[];
+  /** The desk's time zone, for times in messages to banks. The browser's by default. */
+  timeZone?: string;
 }
 
 export interface DeskStore {
@@ -692,7 +695,9 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         requestRef: state.reference,
         holdRef: null,
         ...(split ? { lines } : {}),
-        request: `Hold ${split ? lines.map((l) => l.units + " " + l.group).join(" + ") : unitsOf(units) + " of " + o.group} red cells, needed by ${r.neededBy}, request ${state.reference}.`,
+        // Shown as it is sent on the consent card: minus signs and local time, exact
+        // still (the date and UTC offset), which Northgate's side reads back.
+        request: `Hold ${split ? lines.map((l) => l.units + " " + formatGroup(l.group)).join(" + ") : unitsOf(units) + " of " + formatGroup(o.group)} red cells, needed by ${wireTime(r.neededBy, now(), options.timeZone)}, request ${state.reference}.`,
       };
       return { ok: true, ...intent };
     },

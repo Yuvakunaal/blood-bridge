@@ -6,7 +6,7 @@ export const steps = [
 export const prefix = "Scripted demo: ";
 export const offScript =
   prefix + "I can only follow the guided steps here. Add your own AI key to ask anything.";
-export const stockQuery = "O- red cells: units, earliest expiry and last update?";
+export const stockQuery = "O− red cells: units, earliest expiry and last update?";
 export const reviewQuery = "Review the current draft for sign-off.";
 export interface Message {
   role: string;

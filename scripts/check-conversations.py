@@ -270,9 +270,31 @@ def readback_and_consent(browser):
     calls, _ = chat.say("Ask Northgate for compatible stock.")
     exact = chat.page.evaluate("window.__exact")
     assert exact and "Sends exactly this to Northgate Blood Centre:" in exact, exact
-    assert "Red cells O-: units, earliest expiry, last update?" in exact or "Red cells O−" in exact, exact
+    # Proper minus signs on the card, exactly as sent.
+    assert "Red cells O−: units, earliest expiry, last update?" in exact and "O-" not in exact, exact
     assert "Not sent: patient name and record number." in exact, exact
     return calls
+
+@scenario
+def hold_consent(browser):
+    """The hold's consent card: minus signs and the needed-by time in local time, no ISO.
+    Declined, so nothing is sent."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    chat.say("Ask Northgate for compatible units")
+    chat.page.evaluate("""() => new MutationObserver((_, o) => {
+        const cards = document.querySelectorAll('#ns-msgs .bb-consent-exact');
+        const e = cards[cards.length - 1];
+        if (e && e.innerText.includes('Hold')) { window.__hold = e.innerText; o.disconnect(); }
+        }).observe(document.body, {childList: true, subtree: true})""")
+    calls, reply = chat.say("reserve 2 units at Northgate", consent="decline")
+    exact = chat.page.evaluate("window.__hold")
+    assert exact and "Hold 2 units of O− red cells, needed by today 15:00, 18 Dec 2026 (UTC+05:30), request BB-" in exact, exact
+    assert not re.search(r"\d{4}-\d{2}-\d{2}T|O-", exact), exact
+    assert "nothing was sent" in reply, reply
+    return calls
+
 
 @scenario
 def correction_before_signoff(browser):
@@ -817,7 +839,7 @@ def replay_drawer_signoff(browser):
     assert "ranks first" in reply, reply
     assert "Signed off" in chat.desk(), chat.desk()
     # Northgate was asked only for what an O− patient can receive.
-    assert "Red cells O-: units, earliest expiry, last update?" in chat.page.locator("#ns-msgs").inner_text()
+    assert "Red cells O−: units, earliest expiry, last update?" in chat.page.locator("#ns-msgs").inner_text()
     return calls
 
 

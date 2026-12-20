@@ -149,7 +149,7 @@ describe("what Northgate has, asked in the chat", () => {
       },
       false,
     );
-    expect(JSON.stringify(next)).toContain("Red cells O-: units, earliest expiry, last update?");
+    expect(JSON.stringify(next)).toContain("Red cells O−: units, earliest expiry, last update?");
   });
 
   it("before sign-off, nobody is contacted and the reply says why, with Northgate's page", () => {
