@@ -79,3 +79,15 @@ it("bounds chat history before the next model turn", async () => {
   await target.runTurn();
   expect(target.history).toEqual(history.slice(-4));
 });
+
+it("preserves all Northgate exchanges through the key gate", async () => {
+  const { engine } = fakeEngine("demo");
+  const history = Array.from({ length: 32 }, (_, i) => ({
+    role: i % 2 ? "assistant" : "user",
+    content: String(i),
+  }));
+  const target = Object.assign(engine, { history });
+  installKeyGate(target, true).unlockForDemo();
+  await target.runTurn();
+  expect(target.history).toHaveLength(32);
+});

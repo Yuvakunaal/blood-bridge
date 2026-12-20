@@ -25,7 +25,7 @@ export function hasSavedKey(engine: Pick<RuntimeEngine, "byokKey">): boolean {
 }
 
 /** Wrap the engine's turn entry points so a locked gate refuses every turn. */
-export function installKeyGate(engine: RuntimeEngine): KeyGate {
+export function installKeyGate(engine: RuntimeEngine, keepStaffHistory = false): KeyGate {
   let locked = !hasSavedKey(engine);
   const listeners = new Set<() => void>();
   const refuse = () => new Error(LOCKED_MESSAGE);
@@ -38,7 +38,12 @@ export function installKeyGate(engine: RuntimeEngine): KeyGate {
         return Promise.reject(refuse());
       }
       // Keep two recent exchanges. Actions re-read live state each turn.
-      if (method === "runTurn" && engine.history && engine.history.length > 4) {
+      if (
+        !keepStaffHistory &&
+        method === "runTurn" &&
+        engine.history &&
+        engine.history.length > 4
+      ) {
         engine.history = engine.history.slice(-4);
       }
       return original(...args);

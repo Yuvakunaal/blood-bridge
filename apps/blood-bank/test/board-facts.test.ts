@@ -86,3 +86,22 @@ it("projects a low balance and flags competing holds without changing the row", 
   expect(stock.units).toBe(5);
   expect(stockFacts([stock], now)).toMatchObject({ expiryWithinTwoDays: ["A+"], lowOrEmpty: [] });
 });
+
+it("keeps hold quantities distinct from the board total in a joint shift summary", () => {
+  const shift = { ...stockFacts([row], now), ...holdReport([hold], {}, new Date(now)) };
+  expect(shift.totalUnits).toBe(4);
+  expect(shift.unitsOnMatchingHolds).toBe(1);
+});
+it("orders decisions by decision time rather than placement, ignoring outstanding holds", () => {
+  const latest = {
+    ...hold,
+    reference: "NGH-AAAAAZ",
+    createdAt: "2026-12-15T08:00:00Z",
+    decidedAt: "2026-12-18T19:12:00Z",
+  };
+  const pending = { ...hold, status: "pending" as const, decidedAt: null };
+  const report = holdReport([hold, latest, pending], { event: "decision" }, new Date(now));
+  expect(report.count).toBe(2);
+  expect(report.holds[0]?.reference).toBe(latest.reference);
+  expect(report.latestPlaced?.reference).toBe(hold.reference);
+});

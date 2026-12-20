@@ -51,7 +51,7 @@ export interface AgentPanelProps {
   consentNotSent?: string;
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
-  /** Told each message as the model gets it, then "" when its turn ends. */
+  /** Enables staff-only read tools. Called only after a failed model turn. */
   staffReply?: (message: string) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
   deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
@@ -188,7 +188,7 @@ export function AgentPanel({
             }
           };
         }
-        const keyGate = installKeyGate(engine);
+        const keyGate = installKeyGate(engine, !!staffReply);
         // Save and start reloads the document. Override restored disclosure state once.
         const settings = mount.querySelector<HTMLDetailsElement>(".ns-settings");
         if (!keyGate.locked && settings) settings.open = false;

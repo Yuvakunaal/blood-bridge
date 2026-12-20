@@ -1,4 +1,4 @@
-"""Replay docs/northgate-chat-cases.md against local Northgate in a fresh Chrome tab."""
+"""Replay legacy cases when the model gives an empty answer, then check recovery."""
 
 import json
 import re
@@ -10,21 +10,19 @@ CASES = Path(__file__).resolve().parents[1] / "docs/northgate-chat-cases.md"
 questions = re.findall(r"^\| \d+ \| (.*?) \|", CASES.read_text(), re.M)
 assert len(questions) == 49
 questions += ["hi", "help", "."]
-# Not a known intent: the model answers, with the staff-page rules and read tools only.
+# Recovery after a simulated outage must offer only the staff read tools.
 MODEL_CASE = "which donor drive should we plan next month?"
 
 
 def check(browser, width):
-    page = browser.new_page(
-        viewport={"width": width, "height": 900}, timezone_id="Asia/Kolkata"
-    )
+    page = browser.new_page(viewport={"width": width, "height": 900}, timezone_id="Asia/Kolkata")
     page.set_default_timeout(6000)
     errors, calls, writes = [], [], []
     page.on("pageerror", lambda err: errors.append(str(err)))
-    page.on(
-        "console", lambda msg: errors.append(msg.text) if msg.type == "error" else None
-    )
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
+
+    offline = True
 
     def handle(route):
         req = route.request
@@ -37,14 +35,12 @@ def check(browser, width):
             calls.append(req.post_data_json)
             choice = {
                 "index": 0,
-                "delta": {"content": "Unexpected model fallback."},
+                "delta": {"content": " " if offline else "I can help with stock and holds."},
                 "finish_reason": "stop",
             }
             return route.fulfill(
                 content_type="text/event-stream",
-                body="data: "
-                + json.dumps({"choices": [choice]})
-                + "\n\ndata: [DONE]\n\n",
+                body="data: " + json.dumps({"choices": [choice]}) + "\n\ndata: [DONE]\n\n",
             )
         return route.fulfill(json={"data": []})
 
@@ -121,13 +117,13 @@ def check(browser, width):
             arg=before,
         )
         reply = bots.last.inner_text()
+        assert len(calls) == i, (i, len(calls))
+        assert re.search(r"Model unavailable|Model available nahi|मॉडल उपलब्ध नहीं", reply), (i, reply)
         good = re.search(pattern, reply) and not re.search(
             r"\b1 units\b|website_|bank_desk|config|system prompt", reply
         )
         if i == 4:
-            good = good and all(
-                f"{g.replace('-', '−')} · {n} unit" in reply for g, n in counts.items()
-            )
+            good = good and all(f"{g.replace('-', '−')} · {n} unit" in reply for g, n in counts.items())
         if i == 5:
             good = good and "earliest expiry" in reply
         if i == 12 and approved:
@@ -137,8 +133,10 @@ def check(browser, width):
         assert field.evaluate(
             "el=>{let r=el.getBoundingClientRect();return document.elementFromPoint(r.x+10,r.y+10)===el}"
         )
-    # One message no intent covers: the model answers it under the staff-page rules.
-    assert not calls, "a known intent reached the model"
+    # Once the provider recovers it should answer normally.
+    offline = False
+    fallback_count = len(calls)
+    calls.clear()
     before = page.locator("#ns-msgs .ns-msg.bot").count()
     field.fill(MODEL_CASE)
     page.locator("#ns-send").click()
@@ -150,10 +148,11 @@ def check(browser, width):
     system = next((m["content"] for m in body.get("messages", []) if m["role"] == "system"), "")
     if not (
         calls
-        and "Unexpected model fallback." in model_reply
+        and "I can help with stock and holds." in model_reply
+        and len(calls) == 1
         and not offered & {"website_request_hold", "website_get_hold_status"}
         and "Current context: staff page" in system
-        and "chat is read-only" in system
+        and "chat is read-only" in system.lower()
     ):
         failures.append(("model", model_reply[:80], sorted(offered)))
     calls.clear()
@@ -161,8 +160,8 @@ def check(browser, width):
         width,
         "failures",
         failures,
-        "model fallbacks",
-        len(calls),
+        "deliberate empty-response fallbacks",
+        fallback_count,
         "console errors",
         errors,
         "writes",

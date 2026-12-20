@@ -28,7 +28,7 @@ export function period(when: unknown, now = new Date()) {
 export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: number) {
   const today = day(new Date(readAt));
   const rows = stock.map(({ group, units, held, earliestExpiry, updatedAt, editedAt }) => {
-    const free = units - held;
+    const free = Math.max(0, units - held);
     return {
       group: formatGroup(group),
       units,
@@ -89,27 +89,29 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
   const date = period(args.day, now);
   const selected = all.filter(
     (h) =>
-      (!args.group || h.group === String(args.group).replace("−", "-")) &&
+      (args.event !== "decision" || h.status === "approved" || h.status === "rejected") &&
+      (!args.group || h.group === String(args.group).toUpperCase().replace("−", "-")) &&
       (!args.status || args.status === h.status) &&
       (!date || local(args.event === "decision" ? h.decidedAt : h.createdAt)?.startsWith(date)),
   );
   const decisions = selected
     .filter((h) => h.status === "approved" || h.status === "rejected")
     .sort((a, b) => b.decidedAt!.localeCompare(a.decidedAt!));
-  const holds = selected.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(holdFacts);
+  const placed = selected.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const holds = (args.event === "decision" ? decisions : placed).map(holdFacts);
   return {
     ok: true,
     today: day(now),
     attribution:
       "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
     count: holds.length,
-    totalUnits: holds.reduce((sum, h) => sum + h.units, 0),
+    unitsOnMatchingHolds: holds.reduce((sum, h) => sum + h.units, 0),
     pending: holds.filter((h) => h.status === "pending").length,
     approved: holds.filter((h) => h.status === "approved").length,
     rejected: holds.filter((h) => h.status === "rejected").length,
     decisions: decisions.length,
     latestDecision: decisions[0] ? holdFacts(decisions[0]) : null,
-    latestPlaced: holds[0] ?? null,
+    latestPlaced: placed[0] ? holdFacts(placed[0]) : null,
     holds,
   };
 }

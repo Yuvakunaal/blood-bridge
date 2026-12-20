@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REPLIES, intentOf, normalize } from "../src/agent/staff.js";
 
-/*
- * Northgate's staff chat is answered by intent, so rephrasings land on the same answer
- * as the 24 recorded cases (docs/northgate-chat-cases.md, 25–39). Anything no intent
- * covers goes to the model under the same rules.
- */
-
+/** Legacy offline answers used only if the provider cannot answer. */
 const reply = (text: string) => ({ kind: "reply", text });
 
 describe("15 rephrased staff messages", () => {
