@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stockFacts, holdReport } from "../src/agent/board-facts.js";
+import { approvalFacts, stockFacts, holdReport } from "../src/agent/board-facts.js";
 import type { ApiHold, ApiStockRow } from "../src/bank/api.js";
 const now = "2026-12-18T18:45:00Z";
 const row: ApiStockRow = {
@@ -57,4 +57,32 @@ it("separates placements from decisions across IST midnight and excludes expiry"
     decisions: 1,
     latestDecision: { status: "approved", decided: "2026-12-19 00:15" },
   });
+});
+
+it("projects a low balance and flags competing holds without changing the row", () => {
+  const stock = { ...row, units: 5, held: 6 };
+  const pending = {
+    ...hold,
+    group: stock.group,
+    status: "pending" as const,
+    decidedAt: null,
+    neededBy: "2026-12-22T11:00:00Z",
+    units: 2,
+  };
+  expect(approvalFacts(stock, pending, now)).toMatchObject({
+    statusBefore: "Available",
+    after: 3,
+    statusAfter: "Low stock",
+    otherPending: 4,
+    otherHoldsAtRisk: true,
+    checkExpiry: true,
+  });
+  expect(approvalFacts(stock, { ...pending, units: 7 }, now)).toMatchObject({
+    after: null,
+    sufficient: false,
+    shortBy: 2,
+    statusAfter: null,
+  });
+  expect(stock.units).toBe(5);
+  expect(stockFacts([stock], now)).toMatchObject({ expiryWithinTwoDays: ["A+"], lowOrEmpty: [] });
 });

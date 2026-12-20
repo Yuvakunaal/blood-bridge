@@ -61,6 +61,10 @@ export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: num
     readAt: local(readAt),
     totalUnits: counts.reduce((a, b) => a + b, 0),
     totalFree: rows.reduce((a, b) => a + b.free, 0),
+    lowOrEmpty: rows.filter((r) => stockLevel(r.units) !== "available").map((r) => r.group),
+    expiryWithinTwoDays: rows
+      .filter((r) => r.daysToExpiry !== null && r.daysToExpiry <= 2)
+      .map((r) => r.group),
     most: groups(Math.max(...counts)),
     least: groups(Math.min(...counts)),
     firstExpiry: rows.filter((r) => r.earliestExpiry === first).map((r) => r.group),
@@ -104,5 +108,27 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
     latestDecision: decisions[0] ? holdFacts(decisions[0]) : null,
     latestPlaced: holds[0] ?? null,
     holds,
+  };
+}
+
+/** A projection never changes the stock or makes the staff decision. */
+export function approvalFacts(row: ApiStockRow, hold: ApiHold, readAt: string) {
+  const left = row.units - hold.units;
+  const otherPending = Math.max(0, row.held - hold.units);
+  const expiry = row.earliestExpiry;
+  return {
+    ok: true,
+    hold: holdFacts(hold),
+    inStock: row.units,
+    otherPending,
+    statusBefore: STATUSES[stockLevel(row.units)].label,
+    earliestExpiry: expiry,
+    checkExpiry: expiry !== null && expiry <= day(new Date(hold.neededBy)),
+    minutesUntilNeeded: Math.floor((Date.parse(hold.neededBy) - Date.parse(readAt)) / 60000),
+    sufficient: left >= 0,
+    shortBy: Math.max(0, -left),
+    otherHoldsAtRisk: otherPending > 0 && left < otherPending,
+    after: left >= 0 ? left : null,
+    statusAfter: left >= 0 ? STATUSES[stockLevel(left)].label : null,
   };
 }

@@ -1,4 +1,4 @@
-import { holdFacts, stockFacts, holdReport, local, period, day } from "./board-facts.js";
+import { approvalFacts, stockFacts, holdReport, local, period, day } from "./board-facts.js";
 import { formatGroup, normalizeBloodGroup, stockLevel } from "@bb/blood-rules";
 import { formatRelative, formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
 import { bank } from "../bank.js";
@@ -188,16 +188,7 @@ async function projection(reference: string) {
   if (!hold) return { ok: false, reason: "No matching pending hold. Check the Holds panel." };
   const row = stock.rows.find((r) => r.group === hold.group);
   if (!row) return { ok: false, reason: "Group missing from stock." };
-  const left = row.units - hold.units;
-  return {
-    ok: true,
-    hold: holdFacts(hold),
-    inStock: row.units,
-    earliestExpiry: row.earliestExpiry,
-    sufficient: left >= 0,
-    after: left >= 0 ? left : null,
-    statusAfter: left >= 0 ? level(left) : null,
-  };
+  return approvalFacts(row, hold, stock.readAt);
 }
 
 const dayFilter = {
@@ -236,7 +227,7 @@ export const staffReads: ActionDefinition[] = [
   ),
   read(
     "stock_summary",
-    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. Answer only the requested comparison or fact.",
+    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. For watch-outs highlight low or empty groups and expiry within two days. Answer only the requested comparison or fact.",
     { requested: { type: "integer", minimum: 1, maximum: 999 } },
     readStock,
   ),
@@ -248,7 +239,7 @@ export const staffReads: ActionDefinition[] = [
   ),
   read(
     "hold_advice",
-    "Simulate approval of one pending NGH- reference. Only staff decide.",
+    "Simulate one pending NGH- approval. Report remaining units and status, flag shortfalls or competing holds. If checkExpiry, verify dates against needed-by. Staff decide using Approve or Reject in the Holds panel.",
     { reference: { type: "string", minLength: 10, maxLength: 10 } },
     (args) => projection(String(args.reference)),
     ["reference"],
