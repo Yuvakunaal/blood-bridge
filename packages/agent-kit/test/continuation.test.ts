@@ -986,6 +986,7 @@ describe("1: Northgate's front agent writes its own reply over the bridge", () =
     expect(sent.messages!.some((m) => m.tool_calls || m.role === "tool")).toBe(false);
     const context = sent.messages!.at(-1)!.content;
     expect(context).toContain("Partner bridge: you are answering the hospital desk");
+    expect(context).toContain("Reply in English to the hospital desk");
     expect(context).toContain("| O− | 6 |");
     expect(context).not.toContain('"cruse"');
     expect(sent.messages![1]!.content).toBe(asked);

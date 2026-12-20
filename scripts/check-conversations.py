@@ -279,6 +279,35 @@ def readback_and_consent(browser):
     return calls
 
 @scenario
+def english_bridge(browser):
+    """Selections on either origin never enter a partner request or consent text."""
+    for mixed_desk in (True, False):
+        chat = Chat(browser)
+        bank = chat.page.context.new_page()
+        bank.goto("http://localhost:8081/")
+        bank.get_by_role("button",name="Hinglish",exact=True).click()
+        if mixed_desk:
+            chat.page.get_by_role("button",name="Hinglish",exact=True).click()
+        chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+        chat.say("Sign off the request.")
+        chat.page.evaluate("""() => new MutationObserver((_, o) => {
+            const e = document.querySelector('#ns-msgs .bb-consent-exact');
+            if (e) { window.__exact = e.innerText; o.disconnect(); }
+            }).observe(document.body, {childList: true, subtree: true})""")
+        calls,_ = chat.say("Ask Northgate for compatible stock.")
+        request="Red cells O−: units, earliest expiry, last update?"
+        assert request in chat.page.evaluate("window.__exact")
+        partner=[json.loads(b) for b in chat.bodies if front_reply(json.loads(b))]
+        assert len(partner)==1
+        messages=partner[0]["messages"]
+        assert any(m["content"]==request for m in messages)
+        assert "Reply in English to the hospital desk" in messages[-1]["content"]
+        assert not any("Reply only in short Hinglish" in m["content"] for m in messages)
+        chat.page.context.close()
+    return calls
+
+
+@scenario
 def hold_consent(browser):
     """The hold's consent card: minus signs and the needed-by time in local time, no ISO.
     Declined, so nothing is sent."""
