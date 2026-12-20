@@ -97,6 +97,7 @@ it("uses each stock timestamp at the instant of reply", async () => {
     earliestExpiry: null,
     unitIds: [],
     updatedAt: "2026-12-20T10:00:00Z",
+    editedAt: null,
   };
   expect(formatStock([row], "O negative", new Date("2026-12-20T10:04:00Z"))).toContain(
     "updated 4 min ago",

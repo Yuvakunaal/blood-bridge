@@ -54,6 +54,8 @@ interface Row {
   units: number;
   earliestExpiry: string | null;
   updatedAt: string;
+  /** When Northgate staff last edited this group, from its audit log; absent if never. */
+  editedAt?: string | null;
 }
 interface Rank {
   split?: string;
