@@ -422,3 +422,19 @@ it("keeps today's decisions and the last approval beyond the recent eight", asyn
   expect(await decisions()).toHaveLength(9);
   expect((await decisions()).at(-1)?.status).toBe("approved");
 });
+
+it("reports only configured desk names, including after a decision", async () => {
+  await place();
+  const first = (await call("GET", "/holds?history=all")).body as ApiHoldList;
+  expect(first.pending[0]?.requestingDesk).toBe("Blood Bridge");
+  await call("POST", "/holds/" + first.pending[0]!.reference + "/approve");
+  await call("POST", "/holds", {
+    ...request({ requestRef: "BB-AAAAAC" }),
+    callerOrigin: "unknown.example",
+  });
+  const next = (await call("GET", "/holds?history=all")).body as ApiHoldList;
+  expect(next.recent[0]?.requestingDesk).toBe("Blood Bridge");
+  expect(next.pending).toHaveLength(1);
+  expect(next.pending[0]?.requestingDesk).toBeUndefined();
+  expect(JSON.stringify(next)).not.toContain("unknown.example");
+});

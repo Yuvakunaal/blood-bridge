@@ -1,6 +1,7 @@
 import { isCompatible, MAX_UNITS, formatGroup, type BloodGroup } from "@bb/blood-rules";
 import { BloodGroupSchema, IsoDateSchema, IsoDateTimeSchema, describeIssues } from "@bb/schemas";
 import type { BankSite } from "@bb/schemas";
+import desk from "../../../sites/blood-bridge.json";
 import { z } from "zod";
 import type { D1Database } from "./d1.js";
 import type {
@@ -507,10 +508,18 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         .bind(Number(all), now().toISOString())
         .all<HoldDbRow>(),
     ]);
+    // The caller origin identifies a configured desk, never an individual or
+    // a hospital. Do not pass arbitrary caller-supplied strings to a model.
+    const staffHold = (row: HoldDbRow): ApiHold => ({
+      ...holdOf(row),
+      ...(Object.values(desk.origins).includes(row.caller_origin)
+        ? { requestingDesk: desk.name }
+        : {}),
+    });
     return {
       ok: true,
-      pending: pending.results.map(holdOf),
-      recent: recent.results.map(holdOf),
+      pending: pending.results.map(staffHold),
+      recent: recent.results.map(staffHold),
     };
   }
 

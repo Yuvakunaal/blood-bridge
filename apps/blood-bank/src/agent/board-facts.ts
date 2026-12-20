@@ -74,6 +74,7 @@ export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: num
 
 export function holdFacts(h: ApiHold) {
   return {
+    requestingDesk: h.requestingDesk ?? null,
     reference: h.reference,
     requestRef: h.requestRef,
     group: formatGroup(h.group),
@@ -99,6 +100,8 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
   return {
     ok: true,
     today: day(now),
+    attribution:
+      "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
     count: holds.length,
     totalUnits: holds.reduce((sum, h) => sum + h.units, 0),
     pending: holds.filter((h) => h.status === "pending").length,

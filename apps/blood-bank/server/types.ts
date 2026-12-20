@@ -46,6 +46,7 @@ export const HOLD_STATUSES = ["pending", "approved", "rejected", "expired"] as c
 export type HoldStatus = (typeof HOLD_STATUSES)[number];
 
 export interface ApiHold {
+  requestingDesk?: string;
   additional?: ApiHold[];
   /** Northgate's hold reference, such as NGH-7K2Q9D. */
   reference: string;
