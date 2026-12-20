@@ -194,7 +194,7 @@ function read(
 export const staffReads: ActionDefinition[] = [
   read(
     "list_holds",
-    "All hold lines, newest placement first. Count placements by default. For approvals or rejections select event decision to filter by decision date, newest decision first (excludes expiry). Times in IST. Pending means waiting. For hospital or desk questions use only the recorded desk. If no hospital, say “Holds record the request reference, not the hospital.” Translate when appropriate.",
+    "All hold lines, newest placement first. Count placements by default. For approvals or rejections select event decision to filter by decision date, newest decision first (excludes expiry). Times in IST. Pending means waiting. Before refusing to approve, check shift.waiting and say if none are waiting. For hospital or desk questions use only the recorded desk. If no hospital, say “Holds record the request reference, not the hospital.” Translate when appropriate.",
     {
       day: dayFilter,
       event: { type: "string", enum: ["placement", "decision"] },

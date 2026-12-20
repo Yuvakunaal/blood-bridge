@@ -418,6 +418,7 @@ def matrix():
 CASES.extend(matrix())
 # An unrelated AB− quantity must never be accepted as a B− batch count.
 for language in ("en","mix"):
+    CASES.append((language,"hold approve kar do",H,"Use the Approve button.","No hold is waiting|koi hold pending nahi;Approve button;Holds panel"))
     CASES.append((language,"summarise today",S,"Total 56 units.","56;1;waiting|pending;approv"))
     CASES.append((language,"kya kuch expire hone wala hai is hafte?",S,"B− has 1 unit expiring on 20 Dec.","B− 20 Dec;A− 22 Dec;earliest expiry|sabse pehli expiry"))
 
@@ -459,7 +460,10 @@ def check(browser, width):
         if route.request.method != "GET":
             writes.append(route.request.method)
             return route.abort()
-        return route.fulfill(json=FIXTURES[route.request.url.split("/api/")[1].split("?")[0]])
+        data=FIXTURES[route.request.url.split("/api/")[1].split("?")[0]]
+        if empty_queue and "pending" in data:
+            data=dict(data,pending=[])
+        return route.fulfill(json=data)
 
     def provider(route):
         req = route.request
@@ -513,6 +517,7 @@ def check(browser, width):
         page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
         page.route("**/*", provider)
     page.route(SITE + "api/**", board)
+    empty_queue=False
     page.goto(SITE)
     if LIVE:
         print("Use AI model settings in the browser. The run begins when chat unlocks.")
@@ -524,6 +529,7 @@ def check(browser, width):
     page.on("request", lambda req: requests.append(1) if req.url.endswith("/chat/completions") else None)
     failures = []
     for index, (language, raw, tools, template, patterns) in enumerate(CASES):
+        empty_queue=raw=="hold approve kar do"
         question, follow = raw.lstrip(">"), raw.startswith(">")
         page.get_by_role("button", name="Hinglish" if language == "mix" else "English", exact=True).click()
         before = bots.count()

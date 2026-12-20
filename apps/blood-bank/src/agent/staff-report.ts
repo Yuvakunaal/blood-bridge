@@ -44,6 +44,34 @@ export async function staffReport(
         : "Shift report incomplete. Refresh stock and holds.";
     return shiftLines(stock, holds, mixed);
   }
+  // A decision request needs the real queue state even when the model
+  // supplied only a generic read-only refusal. Leave simulations alone.
+  const approve =
+    /^(?:(?:please|can you|could you|kindly|ok|just)\s+)*(?:approve|accept)\b|\bholds?\s+approve\s+(?:karo|kar\s*do|kijiye)|(?:मंज़?ूर|स्वीकृत)\s*(?:कर दो|करें|कर दीजिए)/i.test(
+      question.trim(),
+    ) &&
+    !/\b(?:if|should|would|after|what|which|can i|could i|how|karne|toh|agar|kya|risk)\b|अगर|क्या/i.test(
+      question,
+    );
+  if (approve) {
+    const holds = await holdsFor(results);
+    if (!holds)
+      return mixed
+        ? "Queue nahi mili. Holds panel refresh kijiye."
+        : "Couldn’t check the queue. Refresh the Holds panel.";
+    const queue =
+      holds.shift.waiting === 0
+        ? mixed
+          ? "Abhi koi hold pending nahi hai. "
+          : "No hold is waiting right now. "
+        : "";
+    return (
+      queue +
+      (mixed
+        ? "Chat se approve nahi kar sakta. Holds panel mein request dekh kar Approve button dabaiye."
+        : "Chat is read-only. Review the request in the Holds panel and use the Approve button.")
+    );
+  }
   const expiry = /expir|मियाद|एक्सपायरी/i.test(question);
   const weekly = /week|7\s*(?:days?|din|दिन)|hafte|hafta|हफ्त|सप्ताह|soon\b|hone wal/i.test(question);
   const claimsBatch =

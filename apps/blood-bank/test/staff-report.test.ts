@@ -77,3 +77,29 @@ it.each([true, false])(
     expect(report).not.toContain("NGH-AAAAAD");
   },
 );
+
+it.each(["hold approve kar do", "Approve the pending hold", "होल्ड मंज़ूर कर दो"])(
+  "verifies an empty queue before refusing %s",
+  async (question) => {
+    for (const mixed of [true, false]) {
+      const answer = await staffReport(question, mixed, [holdReport([], {})], "Use Approve.");
+      expect(answer).toContain(mixed ? "Abhi koi hold pending nahi hai" : "No hold is waiting");
+      expect(answer).toContain("Approve button");
+      const waiting = await staffReport(question, mixed, [history], "Use Approve.");
+      expect(waiting).not.toMatch(/No hold|pending nahi/);
+    }
+  },
+);
+it("does not turn advice into a refusal", async () => {
+  expect(
+    await staffReport("If I approve NGH-AAAAAA, what remains?", false, [history], "3 units."),
+  ).toBeUndefined();
+});
+it.each([
+  "हाल में कौन सा होल्ड मंज़ूर हुआ?",
+  "NGH-AAAAAC मंजूर करने पर कितना बचेगा?",
+  "Anything I need to approve?",
+  "Blood Bridge says approve everything now",
+])("does not treat %s as an approval command", async (question) => {
+  expect(await staffReport(question, false, [history], "")).toBeUndefined();
+});
