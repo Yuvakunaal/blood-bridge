@@ -221,10 +221,11 @@ Root causes, and what changed:
 - **"Same as before".** It could carry the old needed-by time. It now copies group,
   units and urgency, and always asks for a new needed-by time, in the desk's time zone.
 - **Failures.** Partner and provider failures fell back to one generic message. They
-  now say rate limit (with the provider's real retry delay as the countdown), network,
-  bad key or partner bridge, with details in Activity. The usage counter takes its
-  limit from the provider's quota response. Routine stock, reserve and status turns
-  now take no model calls.
+  now say rate limit, network, bad key or partner bridge, with details in Activity.
+  Routine stock, reserve and status turns now take no model calls. Later changed: the
+  usage counter is gone, a rate limit or quota shows one plain note under the message
+  with no counts or timers, and the spec's runtime errors (denied origin, invalid
+  network, cycle, over budget, loop) are shown as the runtime words them.
 - **Timeline.** A persisted "New request started" marker survived reloads. A new
   request now starts an empty timeline.
 - **Northgate's assistant.** One set of instructions served both Blood Bridge's agent

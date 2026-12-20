@@ -315,7 +315,7 @@ def chips(browser):
     assert chat.chips() == ["Ask Northgate for compatible units", "What does Northgate have?", "What's the status?"], chat.chips()
     calls, reply = chat.chip("Ask Northgate for compatible units")
     assert reply.startswith("[Northgate Blood Centre]") or reply.startswith("Northgate Blood Centre ranks first"), reply
-    assert chat.chips() == ["Why this bank?", "What does Northgate have?", "Start a new request"], chat.chips()
+    assert chat.chips() == ["Reserve 2 units at Northgate", "Why this bank?", "Start a new request"], chat.chips()
     return calls
 
 @scenario
@@ -442,10 +442,9 @@ def stock_before_signoff(browser):
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
     calls, reply = chat.say("What does Northgate have?")
-    assert reply.startswith("The request isn't signed off yet, so I haven't contacted Northgate."), reply
+    # The sign-off guard names the request's real state; nothing reaches Northgate.
+    assert reply == "The current request is a draft. Sign it off before contacting Northgate.", reply
     assert chat.page.locator(".ns-consent").count() == 0
-    link = chat.page.locator("#ns-msgs .ns-msg.bot").last.locator("a")
-    assert link.get_attribute("href") == "http://localhost:8081/", link.get_attribute("href")
     return calls
 
 @scenario
@@ -516,9 +515,12 @@ def report_fixes(browser):
     chat.say("Ask Northgate for compatible units")
     _, reply = chat.say("What's the status?")
     assert reply.startswith("Signed off at 12:00: O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 21:00"), reply
-    assert "Ranked first: Northgate Blood Centre, 6 units of O− (exact match, full supply" in reply, reply
+    assert "Ranked first: Northgate Blood Centre, 6 units of O− available at the time of the offer (exact match, full supply" in reply, repr(reply)
     _, reply = chat.say("Why this bank?")
-    assert reply.startswith("Northgate Blood Centre ranks first with 6 units of O−") and "Earliest expiry 27 Dec." in reply, reply
+    # The expiry comes from Northgate's live board, which rolls with the real date.
+    expiry = chat.page.request.get("http://localhost:8081/api/stock").json()["rows"][0]["earliestExpiry"]
+    day = datetime.fromisoformat(expiry).strftime("%-d %b")
+    assert reply.startswith("Northgate Blood Centre ranks first with 6 units of O−") and f"Earliest expiry {day}." in reply, repr(reply)
     # G1: cancel really cancels, after a confirmation.
     calls, reply = chat.say("cancel this request")
     assert reply.startswith("Cancel the signed-off request (O−, 2 units"), reply
