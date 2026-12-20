@@ -80,7 +80,9 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
     }),
     column.accessor((r) => r.offer.unitsAvailable, {
       id: "units",
-      header: "Units",
+      // The bank's figure when it offered, not live stock: an approval since then has
+      // taken units, so the bank's own board can show fewer now.
+      header: "Units at time of offer",
       cell: (c) => {
         const { offer, coversAll } = c.row.original;
         const reserved =
@@ -90,7 +92,7 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
         return (
           <span className="inline-flex flex-col items-end gap-1">
             <span className="text-sm text-muted">
-              <span className="num">{c.getValue()}</span> at offer
+              <span className="num">{c.getValue()}</span> offered
             </span>
             {reserved ? (
               <span className="text-available">
