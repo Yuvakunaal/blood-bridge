@@ -289,10 +289,14 @@ export function createConversation(options: ConversationOptions = {}) {
       out.push(`Group ${formatGroup(before.recipient)} → ${formatGroup(after.recipient)}`);
     if (before.units !== undefined && after.units !== undefined && before.units !== after.units)
       out.push(`Units ${before.units} → ${after.units}`);
-    if (before.neededBy && after.neededBy && before.neededBy !== after.neededBy)
-      out.push(
-        `Needed by ${when(before.neededBy).replace(/ \(.*\)$/, "")} → ${when(after.neededBy).replace(/ \(.*\)$/, "")}`,
-      );
+    // Compared as shown: a time that differs only in its seconds didn't change.
+    const shownTime = (iso: string) => when(iso).replace(/ \(.*\)$/, "");
+    if (
+      before.neededBy &&
+      after.neededBy &&
+      shownTime(before.neededBy) !== shownTime(after.neededBy)
+    )
+      out.push(`Needed by ${shownTime(before.neededBy)} → ${shownTime(after.neededBy)}`);
     if (before.urgency && after.urgency && before.urgency !== after.urgency)
       out.push(`Urgency ${URGENCY_LABEL[before.urgency]} → ${URGENCY_LABEL[after.urgency]}`);
     return out.length ? `Changed: ${out.join(", ")}. ` : "";
@@ -445,7 +449,7 @@ export function createConversation(options: ConversationOptions = {}) {
       const h = d.hold;
       const rest = top.coversAll
         ? ""
-        : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`;
+        : ` It can supply only ${o.unitsAvailable} of ${unitsText(r.units)}, so look for the rest elsewhere.`;
       if (h) next = holdNext(h, r.units);
       else if (takesHolds(o.bankId) && lines.length > 1)
         next = `Reserve ${quantities(lines)} at ${bank} in one window. Staff approve each line separately.`;

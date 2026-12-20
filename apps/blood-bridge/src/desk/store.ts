@@ -337,6 +337,19 @@ function aggregate(lines: { status: HoldStatus }[]) {
 export function holdActive(h: DeskHold) {
   return (h.lines ?? [h]).some((l) => l.status === "pending" || l.status === "approved");
 }
+/**
+ * The request badge once any bank approved: "Reserved" when approved lines cover every
+ * unit and no leg is still pending, else "Partially reserved". Null before any approval.
+ */
+export function reservationLabel(state: DeskState): "Reserved" | "Partially reserved" | null {
+  const lines = state.holds.flatMap((h) => h.lines ?? [h]);
+  const approved = lines.reduce((n, l) => n + (l.status === "approved" ? l.units : 0), 0);
+  if (!approved) return null;
+  const pending = lines.some((l) => l.status === "pending");
+  return approved >= (state.request?.units ?? Infinity) && !pending
+    ? "Reserved"
+    : "Partially reserved";
+}
 export function remainingUnits(state: DeskState) {
   const covered = state.holds
     .flatMap((h) => h.lines ?? [h])
@@ -809,7 +822,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         return refuse(
           state.hold.status === "pending"
             ? `Hold ${state.hold.reference} at ${state.hold.bankName} is already waiting for staff approval. Say "check hold status" to ask again.`
-            : `Hold ${state.hold.reference} at ${state.hold.bankName} is already approved: ${unitsOf(state.hold.units)} of ${formatGroup(state.hold.group)} are reserved.`,
+            : `Hold ${state.hold.reference} at ${state.hold.bankName} is already approved: ${unitsOf(state.hold.units)} of ${formatGroup(state.hold.group)} ${state.hold.units === 1 ? "is" : "are"} reserved.`,
         );
       if (!state.offers.length)
         return refuse(

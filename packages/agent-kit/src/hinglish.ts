@@ -484,7 +484,7 @@ const REPLIES: [RegExp, Reply][] = [
       `\\*\\*Hold:\\*\\* ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: approved by \\S+, units reserved\\.`,
       "g",
     ),
-    "**Hold:** $1 ($2): $4 ke $3 units, approve ho gaya, units reserve hain.",
+    "**Hold:** $1 ($2): $4 ke $3 units, approve ho gaya, reserve hain.",
   ],
   [
     new RegExp(
@@ -588,7 +588,7 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [
     new RegExp(
-      `^\\*\\*(\\S+) approved hold (\\S+):\\*\\* ${UNITS} of ${G} red cells are reserved for this request\\.$`,
+      `^\\*\\*(\\S+) approved hold (\\S+):\\*\\* ${UNITS} of ${G} red cells (?:is|are) reserved for this request\\.$`,
       "gm",
     ),
     "**$1 ne hold $2 approve kar diya:** $4 ke $3 units is request ke liye reserve hain.",
@@ -743,7 +743,7 @@ const REPLIES: [RegExp, Reply][] = [
   [/Say "check hold status" to ask again\./g, 'Dobara poochne ke liye "check hold status" boliye.'],
   [
     new RegExp(
-      `Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (.+?) is already approved: ${UNITS} of ${G} are reserved\\.`,
+      `Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (.+?) is already approved: ${UNITS} of ${G} (?:is|are) reserved\\.`,
       "g",
     ),
     (_, ref: string, bank: string, n: string, g: string) =>
@@ -851,7 +851,13 @@ export function toHinglish(text: string) {
       typeof hinglish === "string"
         ? out.replace(pattern, hinglish)
         : out.replace(pattern, (...m) => hinglish(...(m as string[])));
-  return out.replace(/\b1 units\b/g, "1 unit");
+  // One unit takes a singular verb in its own clause: "1 unit reserve hai", "1 unit bachega".
+  return out
+    .replace(/\b1 units\b/g, "1 unit")
+    .replace(
+      /\b1 unit\b([^.\n:;]{0,60}?)\b(hain|bachenge)\b/g,
+      (_, mid: string, verb: string) => `1 unit${mid}${verb === "hain" ? "hai" : "bachega"}`,
+    );
 }
 
 /** The desk's answer buttons in Hinglish. Each still applies its answer by id, in code. */

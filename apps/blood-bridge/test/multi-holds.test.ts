@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { rankBanks } from "@bb/blood-rules";
 import { BANKS, networkUrlOf } from "../src/sites.js";
-import { createDeskStore, remainingUnits } from "../src/desk/store.js";
+import { createDeskStore, remainingUnits, reservationLabel } from "../src/desk/store.js";
 import { observeBankReceipts } from "../src/desk/bank-receipts.js";
 
 function setup() {
@@ -137,5 +137,25 @@ describe("per-bank holds", () => {
     // Approved: still no second hold.
     expect(desk.updateHold("riverside", { ...fresh, status: "approved" }).ok).toBe(true);
     expect(desk.prepareHold({ purpose: "reserve", bankId: "riverside" }, rank).ok).toBe(false);
+  });
+  it("labels the request Reserved only when approved legs cover every unit and none is pending", () => {
+    const { desk, plan, result, rank, receipt } = setup();
+    expect(reservationLabel(desk.getSnapshot())).toBeNull();
+    desk.beginWrite(plan.tool, plan.request);
+    observeBankReceipts([receipt(1, "request_hold", result)], desk);
+    // Riverside 3 of 4, pending: nothing approved yet.
+    expect(reservationLabel(desk.getSnapshot())).toBeNull();
+    desk.updateHold("riverside", { ...result, status: "approved" });
+    // Approved, but 1 unit is still unheld.
+    expect(reservationLabel(desk.getSnapshot())).toBe("Partially reserved");
+    const northgate = desk.prepareHold({ purpose: "reserve", bankId: "northgate" }, rank);
+    expect(northgate.ok).toBe(true);
+    const second = { ...result, reference: "NGH-654321", units: 1 };
+    expect(desk.recordHold("northgate", second).ok).toBe(true);
+    // Every unit held, but Northgate's leg is still pending.
+    expect(remainingUnits(desk.getSnapshot())).toBe(0);
+    expect(reservationLabel(desk.getSnapshot())).toBe("Partially reserved");
+    desk.updateHold("northgate", { ...second, status: "approved" });
+    expect(reservationLabel(desk.getSnapshot())).toBe("Reserved");
   });
 });

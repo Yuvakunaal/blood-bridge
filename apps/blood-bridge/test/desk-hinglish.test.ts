@@ -32,9 +32,12 @@ const EN =
 const HI =
   /\b(?:hai|hain|nahi|nahin|kar|kijiye|ke|ka|ki|ko|se|mein|par|tak|ho|gaya|gayi|abhi|pehle|aur|ya|sirf|bhi|liye|chahiye|boliye|dijiye|raha|rahi|hua|hui|jaata|jaati|kya|koi|kuch|yeh|woh|phir|bataiye|poochiye|kijiye|hoga)\b/i;
 const out = new Set<string>();
+/** Every reply seen, in English and in Hinglish, for the unit-count check. */
+const texts: string[] = [];
 const add = (where: string, text: unknown) => {
   if (typeof text !== "string" || !text.trim()) return;
   const h = toHinglish(text);
+  texts.push(text, h);
   for (const s of h.split(/\n+/).flatMap((l) => l.split(/(?<=[.!?])\s+/))) {
     const t = s.trim();
     if (
@@ -239,4 +242,43 @@ it("words the second-reserve refusal in Hinglish, with every fact as code wrote 
   expect(toHinglish(refused.reason)).toBe(
     "Hold NGH-ECY6VK Northgate Blood Centre par pehle hi approve ho chuka hai: A+ ke 2 units reserve hain.",
   );
+});
+
+it("agrees one unit with its verb in every code-written reply, in English and Hinglish", () => {
+  texts.length = 0;
+  for (const status of [undefined, "approved", "rejected", "expired"]) {
+    const { desk, chat } = fresh();
+    desk.draftRequest({ ...DRAFT, units: 1 } as never);
+    desk.signOff(1);
+    desk.recordOffer({ ...OFFER, unitsAvailable: 1 });
+    probe("one unit before hold", desk, chat);
+    desk.prepareHold({ purpose: "reserve" });
+    const ref = desk.getSnapshot().reference;
+    desk.recordHold("northgate", {
+      ok: true,
+      reference: "NGH-ECY6VK",
+      status: "pending",
+      group: "O-",
+      units: 1,
+      neededBy: "2026-12-18T09:00:00.000Z",
+      requestRef: ref,
+    });
+    if (status)
+      desk.updateHold("northgate", {
+        ok: true,
+        reference: "NGH-ECY6VK",
+        requestRef: ref,
+        status,
+        decidedAt: START.toISOString(),
+        ...(status === "rejected" ? { reason: "Units reserved for theatre." } : {}),
+      });
+    probe("one unit " + (status ?? "pending"), desk, chat);
+    add("one unit stop cancel", chat.stop("cancel").message);
+  }
+  const wrong = texts.filter(
+    (t) => /\b1 units\b/.test(t) || /\b1 unit\b[^.:;\n]*?\b(are|were|hain|bachenge)\b/.test(t),
+  );
+  expect(texts.length).toBeGreaterThan(20);
+  expect(wrong).toEqual([]);
+  expect(texts.some((t) => /1 unit of O− (is|are) reserved/.test(t))).toBe(true);
 });

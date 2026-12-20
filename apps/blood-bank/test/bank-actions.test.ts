@@ -167,6 +167,20 @@ describe("get_hold_status through the bridge", () => {
       ok: false,
       reason: "Northgate Blood Centre has no hold NGH-ZZZZZZ.",
     });
+    // One unit takes a singular verb.
+    const one = await client.createHold({
+      group: "A+",
+      units: 1,
+      neededBy: new Date(Date.now() + 3_600_000).toISOString(),
+      requestRef: "BB-ONE111",
+      callerOrigin: DESK_ORIGIN,
+    });
+    if (!one.ok) throw new Error(one.reason);
+    const ref = one.hold.reference;
+    await client.approveHold(ref);
+    expect(await action.execute({ reference: ref })).toMatchObject({
+      summary: `Northgate staff approved hold ${ref}: 1 unit of A+ is reserved for request BB-ONE111.`,
+    });
   });
 
   it("says why a hold was rejected", async () => {

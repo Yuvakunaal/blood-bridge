@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HOLD_TEXT, STATUS_TEXT, TurnPlan, holdIntentOf } from "../src/continuation.js";
 import type { Receipt } from "../src/outcomes.js";
+import { toHinglish } from "../src/hinglish.js";
 
 /*
  * Reserving and checking a hold, run by code on both sides of the partner call: the
@@ -339,6 +340,32 @@ describe("check hold status", () => {
       { role: "tool", name: "northgate_blood_centre", content: "{}" },
     );
     expect(textOf(reply)).toBe(expected);
+  });
+
+  it("says one unit is reserved, in English and Hinglish", () => {
+    const one = { ...STATUS_PLAN, units: 1 };
+    const plan = new TurnPlan("Check hold status");
+    deskTurn(plan, "Check hold status", SIGNED, tool("website_prepare_hold", one));
+    plan.observe([
+      {
+        action: `${NG}#get_hold_status`,
+        status: "succeeded",
+        result: { ok: true, reference: "NGH-7K2Q9D", status: "approved", reason: null } as never,
+      },
+    ]);
+    const reply = textOf(
+      deskTurn(plan, "Check hold status", SIGNED, tool("website_prepare_hold", one), {
+        role: "tool",
+        name: "northgate_blood_centre",
+        content: "{}",
+      }),
+    );
+    expect(reply).toBe(
+      "**Northgate approved hold NGH-7K2Q9D:** 1 unit of O− red cells is reserved for this request.",
+    );
+    expect(toHinglish(reply!)).toBe(
+      "**Northgate ne hold NGH-7K2Q9D approve kar diya:** O− ke 1 unit is request ke liye reserve hai.",
+    );
   });
 });
 it("routes one split consent to one bridge action", () => {

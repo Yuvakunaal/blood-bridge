@@ -199,12 +199,13 @@ async function quantityAnswer(question: string, mixed: boolean, results: unknown
   const free = row.free;
   const units = (k: number) => (k === 1 ? "1 unit" : `${k} units`);
   // Free excludes units already on hold for other requests: said when there are some.
+  const are = free === 1 ? "hai" : "hain";
   const onHold = row.held
     ? mixed
-      ? ` free hain (${row.held} hold par)`
+      ? ` free ${are} (${row.held} hold par)`
       : ` free (${row.held} on hold)`
     : mixed
-      ? " hain"
+      ? ` ${are}`
       : "";
   if (approval) {
     if (n > free)
@@ -212,7 +213,7 @@ async function quantityAnswer(question: string, mixed: boolean, results: unknown
         ? `${group} ke ${units(free)}${onHold}, to ${n} stock se ${n - free} zyada hai.`
         : `${group} has ${free}${onHold}, so ${n} is ${n - free} more than stock.`;
     return mixed
-      ? `${group} ke ${units(free)}${onHold}, ${n} approve karne par ${free - n} bachenge.`
+      ? `${group} ke ${units(free)}${onHold}, ${n} approve karne par ${free - n} ${free - n === 1 ? "bachega" : "bachenge"}.`
       : `${group} has ${free}${onHold}, so approving ${n} leaves ${free - n}.`;
   }
   if (free >= n)

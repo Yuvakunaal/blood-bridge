@@ -227,3 +227,22 @@ it.each([
       ).toBe(want);
   },
 );
+
+it.each([
+  [true, "do we have enough AB- for 1 unit?", "Haan, AB− ke 1 unit hai, 1 ke liye kaafi."],
+  [false, "do we have enough AB- for 1 unit?", "Yes, AB− has 1 unit, enough for 1."],
+  [
+    true,
+    "if I approve 1 unit of B−, what happens?",
+    "B− ke 2 units hain, 1 approve karne par 1 bachega.",
+  ],
+])("agrees one unit with its verb, mixed=%s: %s", async (mixed, q, want) => {
+  const board = stockFacts(
+    [
+      { ...base, group: "AB-", units: 1, earliestExpiry: "2027-01-01" },
+      { ...base, group: "B-", units: 2, earliestExpiry: "2026-12-24" },
+    ],
+    now,
+  );
+  expect(await staffReport(q, mixed, [board], "x")).toBe(want);
+});

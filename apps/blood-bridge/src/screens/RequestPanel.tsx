@@ -43,7 +43,7 @@ import { useStore } from "zustand";
 import { z } from "zod";
 import { conversation } from "../desk/conversation.js";
 import { patientPrivate } from "../desk/private.js";
-import { desk, type DeskProblem } from "../desk/store.js";
+import { desk, reservationLabel, type DeskProblem } from "../desk/store.js";
 import { SignOffDialog } from "./SignOffDialog.js";
 
 const FormSchema = z.object({
@@ -124,6 +124,7 @@ export interface RequestPanelProps {
 /** The request form, the request as recorded, and sign-off. Works with no assistant. */
 export function RequestPanel({ onGroupChange }: RequestPanelProps) {
   const state = useStore(desk.store);
+  const reservation = reservationLabel(state);
   // Values understood in the chat but not saved: New request clears them too.
   const unsaved = useStore(conversation.store, (s) => s.pending !== null || s.question !== null);
   const [confirming, setConfirming] = useState(false);
@@ -245,12 +246,7 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
         state.request ? (
           <>
             <StatusBadge status={locked ? "signed_off" : "draft"} />
-            {state.hold?.status === "approved" && (
-              <StatusBadge
-                status="approved"
-                label={state.hold.units < state.request.units ? "Partially reserved" : "Reserved"}
-              />
-            )}
+            {reservation && <StatusBadge status="approved" label={reservation} />}
           </>
         ) : null
       }

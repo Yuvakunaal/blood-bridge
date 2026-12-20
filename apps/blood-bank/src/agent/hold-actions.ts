@@ -162,7 +162,7 @@ export function holdStatusAction(
       const what = `${unitsText(hold.units)} of ${formatGroup(hold.group)}`;
       const summary = {
         pending: `Hold ${hold.reference} for ${what} is waiting for ${shortName} staff to approve it.`,
-        approved: `${shortName} staff approved hold ${hold.reference}: ${what} are reserved for request ${hold.requestRef}.`,
+        approved: `${shortName} staff approved hold ${hold.reference}: ${what} ${hold.units === 1 ? "is" : "are"} reserved for request ${hold.requestRef}.`,
         rejected: `${shortName} staff rejected hold ${hold.reference} for ${what}: ${hold.reason ?? "no reason given"}`,
         expired: `Hold ${hold.reference} for ${what} expired: ${hold.reason ?? "no staff decision in time."}`,
       }[hold.status];

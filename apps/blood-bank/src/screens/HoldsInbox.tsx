@@ -235,8 +235,9 @@ function ApproveForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) 
         <DialogHeader>
           <DialogTitle>Approve hold {hold.reference}?</DialogTitle>
           <DialogDescription id={`${id}-description`}>
-            {unitsText(hold.units)} of {group} leave {BANK.shortName}&apos;s stock now and are held
-            for {DESK.name} request {hold.requestRef}. This can&apos;t be undone here.
+            {unitsText(hold.units)} of {group} {hold.units === 1 ? "leaves" : "leave"}{" "}
+            {BANK.shortName}&apos;s stock now and {hold.units === 1 ? "is" : "are"} held for{" "}
+            {DESK.name} request {hold.requestRef}. This can&apos;t be undone here.
           </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 rounded-md border border-line bg-subtle px-4 py-3">
@@ -301,7 +302,7 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
       return;
     }
     toast.success(`Hold ${hold.reference} rejected`, {
-      description: `${unitsText(hold.units)} of ${group} are free again. Stock is unchanged.`,
+      description: `${unitsText(hold.units)} of ${group} ${hold.units === 1 ? "is" : "are"} free again. Stock is unchanged.`,
     });
     onClose();
   };
@@ -312,8 +313,8 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Reject hold {hold.reference}?</DialogTitle>
           <DialogDescription id={`${id}-description`}>
-            The {unitsText(hold.units)} of {group} are freed and stock is unchanged. {DESK.name}{" "}
-            sees your reason when it checks the hold.
+            The {unitsText(hold.units)} of {group} {hold.units === 1 ? "is" : "are"} freed and stock
+            is unchanged. {DESK.name} sees your reason when it checks the hold.
           </DialogDescription>
         </DialogHeader>
         <form

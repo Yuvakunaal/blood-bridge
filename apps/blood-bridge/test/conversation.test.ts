@@ -1213,3 +1213,35 @@ describe("after a reload, a fresh request message starts a new request", () => {
     },
   );
 });
+
+describe("what a correction changed", () => {
+  it("shows no before → after for a needed-by that reads the same", () => {
+    const { chat } = setup();
+    chat.heard("2 units O neg by 3 PM today, urgent");
+    chat.draft({
+      group: "O neg",
+      units: 2,
+      urgency: "urgent",
+      neededBy: at("2026-12-18T15:00:00"),
+    });
+    // The model sends the same minute back with seconds, along with a real change.
+    chat.heard("make it 3 units");
+    const out = chat.draft({ units: 3, neededBy: "2026-12-18T09:30:34.567Z" });
+    expect(out.message).toMatch(/^Changed: Units 2 → 3\. Draft saved \(version 2\)/);
+    expect(out.message).not.toMatch(/Needed by .* → /);
+  });
+
+  it("still shows a needed-by that really moved", () => {
+    const { chat } = setup();
+    chat.heard("2 units O neg by 3 PM today, urgent");
+    chat.draft({
+      group: "O neg",
+      units: 2,
+      urgency: "urgent",
+      neededBy: at("2026-12-18T15:00:00"),
+    });
+    chat.heard("make it 4 PM");
+    const out = chat.draft({ neededBy: at("2026-12-18T16:00:00") });
+    expect(out.message).toContain("Needed by Fri 18 Dec, 15:00 → Fri 18 Dec, 16:00");
+  });
+});

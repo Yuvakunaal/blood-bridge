@@ -1024,7 +1024,7 @@ export class TurnPlan {
       return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.`;
     switch (result.status) {
       case "approved":
-        return `**${bank} approved hold ${ref}:** ${what} red cells are reserved for this request.`;
+        return `**${bank} approved hold ${ref}:** ${what} red cells ${plan.units === 1 ? "is" : "are"} reserved for this request.`;
       case "rejected":
         return `**${bank} rejected hold ${ref}:** ${result.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
