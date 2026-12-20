@@ -76,7 +76,7 @@ def check(browser, width):
         "Nothing can be reserved",
         "What would you like",
         "hold of 2 units",
-        f"A\\+ की {counts['A+']} यूनिट",
+        f"A\\+ · {counts['A+']} units",
         "NGH-" if holds["pending"] else "No holds waiting",
         "No units|No groups are out of stock",
         "Blood Bridge",
@@ -108,6 +108,8 @@ def check(browser, width):
     ]
     failures = []
     for i, (q, pattern) in enumerate(zip(questions, tests, strict=True), 1):
+        if i in (40,50):
+            page.get_by_role("button",name="Hinglish" if i==40 else "English",exact=True).click()
         bots = page.locator("#ns-msgs .ns-msg.bot")
         before = bots.count()
         field.fill(q)

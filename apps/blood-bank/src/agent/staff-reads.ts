@@ -58,31 +58,6 @@ export async function holdAdvice(reference: string) {
   return `${holdLine(h)}. Approval would leave ${units(left)} of ${formatGroup(h.group)} (${level(left)}). Staff decide in the Holds panel.`;
 }
 
-export async function hindiStock(text: string) {
-  const group = normalizeBloodGroup(
-    text
-      .replace(/पॉजिटिव|पॉज़िटिव/g, "positive")
-      .replace(/नेगेटिव/g, "negative")
-      .match(/\b(?:AB|A|B|O)\s*(?:positive|negative|pos|neg|[+−-])/i)?.[0],
-  );
-  if (!group.ok || /approve|reserve|change|set |delete|मंज़ूर|बदल|आरक्षित/i.test(text))
-    return "मैं चैट से कोई बदलाव नहीं कर सकता। हिंदी में किसी रक्त समूह की उपलब्ध मात्रा पूछें।";
-  const stock = await bank.refreshStock();
-  const row = stock.ok && stock.rows.find((r) => r.group === group.group);
-  if (!row) return "स्टॉक नहीं मिला। कृपया स्टॉक तालिका देखें।";
-  const latest = new Date(Math.max(...stock.rows.map((r) => Date.parse(r.updatedAt))));
-  // 24-hour time, as the English replies and the page use.
-  const date = new Intl.DateTimeFormat("hi-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-  return `नॉर्थगेट में ${formatGroup(row.group)} की ${row.units} यूनिट उपलब्ध हैं। अंतिम अपडेट ${date.format(new Date(row.updatedAt))}। पूरी तालिका का नवीनतम अपडेट ${date.format(latest)}।`;
-}
-
 export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
   const describe = (r: ApiStockRow) =>
     `${formatGroup(r.group)} · ${units(r.units)} · ${level(r.units)} · earliest expiry ${r.earliestExpiry ? formatDate(r.earliestExpiry) : "none"} · updated ${formatRelative(r.updatedAt, now)}`;

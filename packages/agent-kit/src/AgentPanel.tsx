@@ -53,7 +53,7 @@ export interface AgentPanelProps {
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
   /** Enables staff-only read tools. Called only after a failed model turn. */
-  staffReply?: (message: string) => Promise<string | undefined>;
+  staffReply?: (message: string, hinglish: boolean) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
   deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
   /** The desk's next step, written by code ("**Next:** …"), offered after a refusal. */

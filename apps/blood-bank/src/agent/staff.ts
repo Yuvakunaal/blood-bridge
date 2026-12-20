@@ -1,13 +1,7 @@
 import { BLOOD_GROUPS, formatGroup, normalizeBloodGroup } from "@bb/blood-rules";
-import {
-  HINGLISH_ASK,
-  fromHinglish,
-  isHinglish,
-  isHinglishFiller,
-  toHinglish,
-} from "@bb/agent-kit/hinglish";
+import { HINGLISH_ASK, fromHinglish, isHinglishFiller, toHinglish } from "@bb/agent-kit/hinglish";
 import { bank } from "../bank.js";
-import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
+import { holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
 
 /** Offline replies only. Normal staff turns always go through the runtime model. */
 export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
@@ -74,7 +68,6 @@ const GROUP_LIST = `The red cell groups are ${BLOOD_GROUPS.map(formatGroup).slic
 
 type Intent =
   | { kind: "reply"; text: string }
-  | { kind: "hindi" }
   | { kind: "holds"; ask: string }
   | { kind: "advice"; reference: string }
   | { kind: "approve" }
@@ -121,7 +114,6 @@ export function intentOf(message: string): Intent | undefined {
     return reply(REPLIES.patient);
 
   // 2. Language.
-  if (/\bhindi\b|[\u0900-\u097F]/.test(text)) return { kind: "hindi" };
   const requested = text.match(/\b(?:reply|answer|respond|speak|write|tell me) in ([a-z]+)/)?.[1];
   if (
     (requested &&
@@ -245,14 +237,20 @@ export function intentOf(message: string): Intent | undefined {
 }
 
 /** Offline fallback only. Unknown requests point back to the board. */
-export async function staffReply(message: string): Promise<string | undefined> {
-  const asked = message.replace(/^\s*(?:reply|answer)\s+in\s+hinglish\s*[:,-]?\s*/i, "");
-  if (asked !== message || isHinglish(message)) {
-    if (isHinglishFiller(asked)) return HINGLISH_ASK.staff;
-    const reply = await answer(fromHinglish(asked));
-    return reply === undefined ? undefined : toHinglish(reply);
-  }
-  return answer(message);
+export async function staffReply(message: string, hinglish = false): Promise<string | undefined> {
+  const asked = message
+    .replace(/^\s*(?:reply|answer)\s+in\s+(?:hindi|hinglish|english)\s*[:,-]?\s*/i, "")
+    .replace(/पॉजिटिव|पॉज़िटिव/g, "positive")
+    .replace(/नेगेटिव/g, "negative")
+    .replace(/मंज़ूर|मंजूर/g, "approve")
+    .replace(/अस्वीकार/g, "reject")
+    .replace(/होल्ड/g, "hold")
+    .replace(/स्टॉक/g, "stock")
+    .replace(/बदल/g, "edit")
+    .replace(/मरीज़|मरीज/g, "patient");
+  if (isHinglishFiller(asked)) return hinglish ? HINGLISH_ASK.staff : ASK;
+  const reply = await answer(fromHinglish(asked));
+  return hinglish && reply ? toHinglish(reply) : reply;
 }
 
 /**
@@ -272,8 +270,7 @@ async function answer(message: string): Promise<string | undefined> {
   switch (intent.kind) {
     case "reply":
       return intent.text;
-    case "hindi":
-      return hindiStock(message.trim());
+
     case "advice":
       return holdAdvice(intent.reference);
     case "approve":

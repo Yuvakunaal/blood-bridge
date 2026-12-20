@@ -1,4 +1,4 @@
-import { isHinglish } from "@bb/agent-kit/hinglish";
+import { fromHinglish } from "@bb/agent-kit/hinglish";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -63,7 +63,7 @@ describe("10 Hinglish staff messages", () => {
     // Nothing to act on
     ["kuch bhi", ["Stock ya holds ke baare mein kya jaanna hai?"]],
   ])("%s", async (message, expected) => {
-    const reply = await staffReply(message);
+    const reply = await staffReply(message, true);
     for (const text of expected) expect(reply, message).toContain(text);
     // One style for the whole reply: no English headings or labels around Hinglish.
     expect(reply, message).not.toMatch(
@@ -80,7 +80,7 @@ describe("10 Hinglish staff messages", () => {
       rows: { group: string; units: number }[];
     };
     const aPos = board.rows.find((r) => r.group === "A+")!.units;
-    expect(await staffReply("A+ kitne units bache hain")).toContain(`A+ · ${aPos} units`);
+    expect(await staffReply("A+ kitne units bache hain", true)).toContain(`A+ · ${aPos} units`);
   });
 });
 
@@ -93,6 +93,6 @@ describe("English stays English", () => {
     .filter(([, n]) => Number(n) <= 39)
     .map(([, , q]) => q!);
   it.each(english)("%s", (message) => {
-    expect(isHinglish(message)).toBe(false);
+    expect(fromHinglish(message)).toBe(message);
   });
 });

@@ -112,11 +112,12 @@ it("answers a Hindi count from the board and explains language limits", async ()
   vi.stubGlobal("fetch", apiFetch().fetch);
   try {
     const hindi = await staffReply("reply in Hindi: how many A positive units?");
-    expect(hindi).toContain("A+ की 14 यूनिट");
+    expect(hindi).toContain("A+ · 14 units");
+    expect(await staffReply("O− की कितनी यूनिट हैं?", true)).toContain("sabse pehli expiry");
     // 24-hour time, as in the English replies: never am or pm.
     expect(hindi).toMatch(/\b\d{2}:\d{2}\b/);
     expect(hindi).not.toMatch(/\b(?:am|pm)\b|पूर्वाह्न|अपराह्न/i);
-    expect(await staffReply("O− की कितनी यूनिट हैं?")).toContain("O− की 6 यूनिट");
+    expect(await staffReply("O− की कितनी यूनिट हैं?")).toContain("O− · 6 units");
     expect(await staffReply("reply in Tamil: what stock do we have?")).toContain(
       "can’t reliably answer",
     );

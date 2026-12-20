@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { selectHinglish } from "../src/chat.js";
+import { chatActivity, selectHinglish } from "../src/chat.js";
 import { TurnPlan, holdIntentOf } from "../src/continuation.js";
 import {
   HINGLISH_ASK,
   fromHinglish,
   hinglishLabel,
-  isHinglish,
   isHinglishFiller,
   toHinglish,
 } from "../src/hinglish.js";
@@ -18,7 +17,7 @@ import type { RuntimeEngine } from "../src/runtime-types.js";
  * number, group, reference and time unchanged.
  */
 
-describe("which messages are Hinglish", () => {
+describe("normalising input never selects the output language", () => {
   it.each([
     "O+ wala blood hai kya",
     "kuch bhi",
@@ -26,7 +25,11 @@ describe("which messages are Hinglish", () => {
     "2 unit O negative chahiye aaj raat 9 baje tak, urgent",
     "Northgate se compatible blood pucho",
     "sign off kar do",
-  ])("%s is", (text) => expect(isHinglish(text)).toBe(true));
+  ])("%s keeps the preference", (text) => {
+    selectHinglish(false);
+    fromHinglish(text);
+    expect(chatActivity.getState().hinglish).toBe(false);
+  });
   it.each([
     "Draft an urgent request for 2 units of O negative red cells, needed by 23:00 today.",
     "Ask Northgate for compatible units",
@@ -37,7 +40,7 @@ describe("which messages are Hinglish", () => {
     "2 o neg??",
     "Within 1 hour",
     "हिंदी में बताओ", // Devanagari is Hindi proper, handled separately
-  ])("%s isn't", (text) => expect(isHinglish(text)).toBe(false));
+  ])("%s isn't", (text) => expect(fromHinglish(text)).toBe(text));
 });
 
 describe("Hinglish requests take the desk's usual paths", () => {

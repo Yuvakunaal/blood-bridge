@@ -530,6 +530,7 @@ def hinglish_desk(browser):
     """A Hinglish draft, its question, a change and the sign-off: answered in Hinglish, with
     every fact from code."""
     chat = Chat(browser)
+    chat.page.get_by_role("button",name="Hinglish",exact=True).click()
     _, reply = chat.say("O+ wala blood chahiye, 2 unit, jaldi", dict(group="O+", units=2, urgency="urgent"))
     assert reply == "Kab tak chahiye?", reply
     assert chat.choices() == ["1 ghante ke andar", "Aaj raat 23:00", "Samay chuniye"], chat.choices()

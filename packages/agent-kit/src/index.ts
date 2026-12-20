@@ -28,7 +28,6 @@ export {
   HINGLISH_ASK,
   fromHinglish,
   hinglishLabel,
-  isHinglish,
   isHinglishFiller,
   toHinglish,
 } from "./hinglish.js";

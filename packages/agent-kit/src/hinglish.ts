@@ -1,30 +1,3 @@
-/*
- * Hinglish: Hindi written in English letters, as hospital and blood bank staff often type
- * ("O+ wala blood hai kya", "pending holds dikhao"). Three parts:
- *
- *   isHinglish(text)    whether a message is written that way
- *   fromHinglish(text)  the same request with its Hindi action words in English, so the
- *                       sites' own intent code understands it
- *   toHinglish(text)    a reply written by code, in Hinglish. Only fixed wording changes:
- *                       every number, blood group, reference, time and status label is
- *                       copied from the code's own reply, so facts still come from code.
- *
- * A sentence with no Hinglish template stays as code wrote it, in English.
- */
-
-/** Words that are Hindi, not English, when written in English letters. */
-const STRONG =
-  /\b(?:hai|hain|hei|kya|kyun|kyon|kitne|kitna|kitni|dikhao|dikha|dikhado|batao|bata|bataiye|chahiye|chaiye|wala|wale|wali|kuch|kuchh|nahi|nahin|nhi|kar|karo|kardo|kijiye|mujhe|hamare|humare|hamara|hamari|abhi|bacha|bache|bachi|khatam|khatm|kaun|konsa|kaunsa|kaunse|sabhi|bolo|matlab|pucho|poocho|puchho|rakh|rakho|rakhna|hatao|mitao|badlo|badal|kab|kahan|aaj|kal|jaldi|pehle|baad|wapas|theek|thik|accha|acha|haan|ruko|naya|nayi|mat)\b/i;
-const WEAK =
-  /\b(?:bhi|aur|ka|ki|ke|ko|se|mein|ye|yeh|wo|woh|toh|jo|ho|tha|thi|raha|rahe|sab|do)\b/gi;
-
-/** Whether a message is Hindi written in English letters. Plain English never is. */
-export function isHinglish(text: string) {
-  if (!text || /[\u0900-\u097F]/.test(text)) return false; // Devanagari is Hindi proper
-  if (STRONG.test(text)) return true;
-  return (text.match(WEAK) ?? []).length >= 3;
-}
-
 /**
  * Hindi action words in English, in order, for the sites' intent code. Words the intent
  * code already reads, such as blood groups, "stock", "units" or "kal subah 9 baje", stay.
