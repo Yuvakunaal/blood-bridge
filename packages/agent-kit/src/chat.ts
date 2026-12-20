@@ -15,6 +15,8 @@ import type { RuntimeEngine } from "./runtime-types.js";
 export const chatActivity = createStore<{
   redacted?: boolean;
   diagnostic?: string;
+  /** A calm note about the last turn, such as an answer written from a bank's records. */
+  notice?: string;
   active: boolean;
   demo: boolean;
   /**

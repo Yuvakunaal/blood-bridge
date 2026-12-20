@@ -231,4 +231,10 @@ it("Northgate's front agent makes one model call, and its code-written answer st
   await engine.runTurn("Ask Northgate for compatible units");
   expect(chat).toHaveBeenCalledTimes(1);
   expect((answer as { content: string }).content).toContain("O−");
+  // The answer is right, so Activity gets a calm note, not "Please try again".
+  const { chatActivity } = await import("../src/chat.js");
+  expect(chatActivity.getState().notice).toBe(
+    "Northgate's assistant didn't answer, so these figures come straight from its stock records.",
+  );
+  expect(chatActivity.getState().diagnostic ?? "").not.toMatch(/try again/i);
 });

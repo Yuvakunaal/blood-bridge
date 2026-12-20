@@ -60,6 +60,8 @@ def plan(body, needed_iso):
     tools = {t["function"]["name"] for t in body.get("tools") or []}
     done, said = receipts(body)
     said = said.lower()
+    if not tools:  # Northgate's front agent's reply, from its action's result
+        return text("Northgate: done.")
     if tools & {"stock_checker", "website_request_hold", "website_get_hold_status"}:  # Northgate's front agent
         # Code runs its tool; its model writes the answer to the desk from the result.
         if done:

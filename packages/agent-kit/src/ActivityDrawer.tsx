@@ -73,6 +73,7 @@ function RecentActivity() {
 
 export function ActivityDrawer() {
   const diagnostic = useStore(chatActivity, (s) => s.diagnostic);
+  const notice = useStore(chatActivity, (s) => s.notice);
   const redacted = useStore(chatActivity, (s) => s.redacted);
   return (
     <dialog
@@ -106,6 +107,7 @@ export function ActivityDrawer() {
             Recent activity
           </h3>
           {redacted && <p className="text-sm text-muted">{REDACTED_NOTE}</p>}
+          {notice && <p className="text-sm text-muted">{notice}</p>}
           {diagnostic && <p className="text-sm text-urgent">{diagnostic}</p>}
           <RecentActivity />
         </section>

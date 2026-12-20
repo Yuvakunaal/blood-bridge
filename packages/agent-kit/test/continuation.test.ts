@@ -926,3 +926,88 @@ it("allows staff reads only when operating on the bank page", () => {
   plan.scope(tools("website_get_stock", ...reads));
   expect(plan.protect(batch(...reads), () => "")).toMatchObject(batch(...reads));
 });
+
+describe("1: Northgate's front agent writes its own reply over the bridge", () => {
+  // Gemini 3 refuses (HTTP 400) to continue a turn whose function calls lack its thought
+  // signature. Code made the stock_checker call, so it has none: the reply call carries
+  // the result as context, with no function call and no tools.
+  const asked = "Red cells O-: units, earliest expiry, last update?";
+  const rows = [
+    { group: "O-", units: 6, earliestExpiry: "2026-12-28", updatedAt: new Date().toISOString() },
+  ];
+  function ranStock() {
+    const plan = new TurnPlan("Ask Northgate for compatible stock");
+    const tools = [
+      { function: { name: "stock_checker" } },
+      { function: { name: "website_request_hold" } },
+    ];
+    const handoff = plan.next({ tools, messages: [{ role: "user", content: asked }] }, true) as {
+      toolCalls: { id: string; function: { name: string; arguments: string } }[];
+    };
+    plan.next(
+      {
+        messages: [
+          { role: "user", content: asked },
+          {
+            role: "tool",
+            name: "website_get_stock",
+            content: JSON.stringify({
+              status: "succeeded",
+              result: { rows, bank: { id: "northgate", name: "Northgate Blood Centre" } },
+            }),
+          },
+        ],
+      },
+      true,
+    );
+    const call = handoff.toolCalls[0]!;
+    const input = {
+      tools,
+      messages: [
+        { role: "system", content: "You are the assistant on the Northgate website." },
+        { role: "user", content: asked },
+        { role: "assistant", content: "", tool_calls: [{ id: call.id }] },
+        {
+          role: "tool",
+          name: "stock_checker",
+          content: JSON.stringify({ cruse: 1, text: "| Group | Units |\n| O− | 6 |" }),
+        },
+      ],
+    };
+    expect(plan.next(input, true)).toBeUndefined(); // the model writes this step
+    return { plan, input };
+  }
+
+  it("sends the stock agent's answer as context, with no function call and no tools", () => {
+    const { plan, input } = ranStock();
+    const sent = plan.scope(input);
+    expect(sent.tools).toBeUndefined();
+    expect(sent.messages!.map((m) => m.role)).toEqual(["system", "user", "user"]);
+    expect(sent.messages!.some((m) => m.tool_calls || m.role === "tool")).toBe(false);
+    const context = sent.messages!.at(-1)!.content;
+    expect(context).toContain("Partner bridge: you are answering the hospital desk");
+    expect(context).toContain("| O− | 6 |");
+    expect(context).not.toContain('"cruse"');
+    expect(sent.messages![1]!.content).toBe(asked);
+  });
+
+  it("leaves a turn alone when the model made the call itself (it carries its signature)", () => {
+    const { plan, input } = ranStock();
+    const own = {
+      ...input,
+      messages: input.messages.map((m) =>
+        m.role === "assistant" ? { ...m, tool_calls: [{ id: "call_from_model" }] } : m,
+      ),
+    };
+    expect(plan.scope(own)).toEqual(own);
+  });
+
+  it("the calm note names the stock records, or the hold record on a hold turn", () => {
+    expect(new TurnPlan("Ask Northgate for compatible stock").fallbackNote()).toBe(
+      "Northgate's assistant didn't answer, so these figures come straight from its stock records.",
+    );
+    expect(new TurnPlan("Reserve 2 units at Northgate").fallbackNote()).toBe(
+      "Northgate's assistant didn't answer, so this comes straight from its hold record.",
+    );
+  });
+});

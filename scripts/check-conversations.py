@@ -27,8 +27,31 @@ def sse(message):
 
 
 def tool(name, args):
+    # Signed as Gemini 3 signs its function calls; the runtime sends the field back as is.
     return {"role": "assistant", "tool_calls": [dict(index=0, id="call_" + name, type="function",
-            function=dict(name=name, arguments=json.dumps(args)))]}
+            function=dict(name=name, arguments=json.dumps(args)),
+            extra_content={"google": {"thought_signature": "stand-in"}})]}
+
+
+def unsigned(body):
+    """Function calls of the current turn without a thought signature. Gemini 3 refuses
+    to continue such a turn (HTTP 400), so code-made calls must never reach it."""
+    msgs = body["messages"]
+    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+    return [c["function"]["name"] for m in msgs[last_user + 1:] for c in m.get("tool_calls") or []
+            if not ((c.get("extra_content") or {}).get("google") or {}).get("thought_signature")]
+
+
+def front_reply(body):
+    """Northgate's front agent's one reply call: its action's result as context, no tools."""
+    said = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+    return not body.get("tools") and said.startswith("Partner bridge:")
+
+
+def activity(page):
+    """Activity's calm note and its error line, as shown."""
+    box = page.locator("#assistant-activity")
+    return (box.locator("p.text-muted").all_inner_texts(), box.locator("p.text-urgent").all_inner_texts())
 
 
 def text(content):
@@ -63,6 +86,8 @@ class Model:
         tools = {t["function"]["name"] for t in body.get("tools") or []}
         self.offered.append(tools)
         done, said = done_tools(body)
+        if not tools:  # Northgate's front agent writes its reply from its action's result
+            return text("Northgate Blood Centre: stock as listed by its stock records.")
         if "stock_checker" in tools:  # Northgate's front agent: ask its stock agent
             return tool("stock_checker", {"request": said}) if "stock_checker" not in done else text("Stock listed.")
         if "website_get_stock" in tools:
@@ -112,9 +137,15 @@ class Chat:
             body = r.request.post_data_json
             tools = {t["function"]["name"] for t in body.get("tools") or []}
             # A provider that refuses: a rate limit on Northgate's call, or on every call.
-            if getattr(self, "limit", None) == "all" or (getattr(self, "limit", None) == "partner" and "stock_checker" in tools):
+            if getattr(self, "limit", None) == "all" or (getattr(self, "limit", None) == "partner" and front_reply(body)):
                 return r.fulfill(status=429, headers={"retry-after": "1", "content-type": "application/json"},
                                  body=json.dumps({"error": {"code": 429, "message": "Resource has been exhausted (e.g. check quota).", "status": "RESOURCE_EXHAUSTED"}}))
+            missing = unsigned(body)
+            if missing:
+                self.refused = getattr(self, "refused", []) + missing
+                return r.fulfill(status=400, content_type="application/json", body=json.dumps({"error": {
+                    "code": 400, "status": "INVALID_ARGUMENT",
+                    "message": "Function call is missing a thought_signature in functionCall parts."}}))
             said = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
             if said == "hang" and any(m["role"] == "tool" for m in body["messages"][-1:]):
                 self.model.calls += 1
@@ -592,6 +623,10 @@ def provider_limit(browser):
     text = " ".join(seen + added)
     assert not re.search(r"\b\d+ ?s\b|429|rate limit|Trying again|limit was reached", " ".join(seen)), seen
     assert "Northgate Blood Centre" in chat.last() and LIMIT_NOTE not in text, added
+    # A calm note, not "Please try again": the figures are Northgate's own.
+    calm, errors = activity(chat.page)
+    assert "Northgate's assistant didn't answer, so these figures come straight from its stock records." in calm, calm
+    assert not errors, errors
     # The desk's own model call is refused: no reply, one plain note under the message.
     chat.limit = "all"
     seen, added = run("Summarise the request for the shift handover in one line.")
@@ -600,6 +635,28 @@ def provider_limit(browser):
     assert not re.search(r"\d+ ?s\b|429|Trying again|Retry cancelled", " ".join(seen + added)), (seen, added)
     assert added[-1] == LIMIT_NOTE, added
     return 0
+
+
+@scenario
+def partner_reply(browser):
+    """Ask Northgate: Northgate's own agent writes its reply. The stand-in refuses, as
+    Gemini 3 does, any turn whose function calls lack a thought signature, so a code-made
+    call must never reach it. No fallback note, no error."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    calls, reply = chat.say("Ask Northgate for compatible units")
+    assert reply.startswith("Northgate Blood Centre ranks first") or reply.startswith("[Northgate Blood Centre]"), reply
+    assert not getattr(chat, "refused", []), f"unsigned function calls reached the model: {chat.refused}"
+    replies = [json.loads(b) for b in chat.bodies if front_reply(json.loads(b))]
+    assert len(replies) == 1, f"Northgate's agent wrote {len(replies)} replies"
+    asked = replies[0]["messages"][-1]["content"]
+    assert "O−" in asked and "| Group |" in asked, asked[:200]
+    calm, errors = activity(chat.page)
+    assert not any("didn't answer" in t for t in calm) and not errors, (calm, errors)
+    spans = chat.page.evaluate("[...window.__nsweb.trace.spans.values()].map(s => [s.kind, s.agent || s.tool || '', s.status])")
+    assert not [s for s in spans if s[2] == "error"], spans
+    return calls
 
 
 # ---- Replays from the exploratory test (docs: fix round of 19 Dec 2026) ----

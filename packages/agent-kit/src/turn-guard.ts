@@ -370,9 +370,9 @@ export function installTurnGuard(
             // answer stands in, so a failed reply doesn't lose the stock or the hold.
             const fallback = ctx.isTop === false ? turn.takeFallback() : undefined;
             if (fallback) {
-              chatActivity.setState({
-                diagnostic: `Partner reply: ${failureMessage(error)} Northgate's answer was written by code from its own result.`,
-              });
+              // The answer is right (it is Northgate's own result), so this is a calm
+              // note, not an error to retry. The trace keeps the failed call's details.
+              chatActivity.setState({ notice: turn.fallbackNote() });
               return fallback;
             }
             return fail(error);
@@ -435,7 +435,7 @@ export function installTurnGuard(
         postNote(REDACTED_NOTE);
       }
     }
-    chatActivity.setState({ active: true });
+    chatActivity.setState({ active: true, diagnostic: undefined, notice: undefined });
     turnCancel = new AbortController();
     turnRunning = true;
     const cancel = turnCancel.signal;
