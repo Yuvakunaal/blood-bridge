@@ -1,4 +1,5 @@
 import { formatWhen } from "@bb/blood-rules";
+import { supportedFigures } from "./staff-answer.js";
 import { TurnPlan, type ModelInput } from "./continuation.js";
 import { CANCELLED, retryModel, type Countdown, type Composition } from "./provider.js";
 import { chatActivity, continuePlan, postNote, postNoteUnderMessage } from "./chat.js";
@@ -264,6 +265,7 @@ export function installTurnGuard(
         trace.spans.get(id)?.kind === "model_call" ? new Error(failureMessage(error)) : error,
       );
   }
+  let staffReads: Receipt[] = [];
   let staffFailed = false;
   let outcomes = new Outcomes();
   let plan = new TurnPlan();
@@ -285,6 +287,7 @@ export function installTurnGuard(
         ctx.actions = Object.assign(Object.create(actions), {
           execute: async (...args: unknown[]) => {
             const receipts = await actions.execute(...args);
+            if (options.staffReply) staffReads.push(...(receipts ?? []));
             current.record(receipts ?? []);
             turn.observe(receipts ?? []);
             try {
@@ -515,6 +518,7 @@ export function installTurnGuard(
           "\n\nModel unavailable. Answered from the board.",
       };
     };
+    staffReads = [];
     staffFailed = false;
     try {
       const blocked = turn.unsignedReason(options.deskState?.());
@@ -545,6 +549,8 @@ export function installTurnGuard(
       if (options.staffReply && !cancel.aborted) {
         if (staffFailed || !result?.text?.trim() || limitedText(result.text))
           return await staffFallback();
+        if (!supportedFigures(result.text, staffReads))
+          return { text: "I couldn’t verify those figures. Please check the board." };
         return { text: result.text.trim() };
       }
       const changed = turn.unsignedReason(options.deskState?.());

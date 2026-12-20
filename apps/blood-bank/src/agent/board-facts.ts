@@ -1,0 +1,108 @@
+import { formatGroup, stockLevel } from "@bb/blood-rules";
+import { STATUSES } from "@bb/ui";
+import type { ApiHold, ApiStockRow } from "../bank/api.js";
+
+// Use the bank's calendar even when a visiting browser is in another time zone.
+const calendar = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const day = (date: Date) => calendar.format(date);
+export const local = (iso: string | null) =>
+  iso ? day(new Date(iso)) + " " + clock.format(new Date(iso)) : null;
+export function period(when: unknown, now = new Date()) {
+  return when === "today"
+    ? day(now)
+    : when === "yesterday"
+      ? day(new Date(now.getTime() - 86400000))
+      : undefined;
+}
+export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: number) {
+  const today = day(new Date(readAt));
+  const rows = stock.map(({ group, units, held, earliestExpiry, updatedAt, editedAt }) => {
+    const free = units - held;
+    return {
+      group: formatGroup(group),
+      units,
+      held,
+      free,
+      status: STATUSES[stockLevel(units)].label,
+      earliestExpiry,
+      daysToExpiry: earliestExpiry
+        ? (Date.parse(earliestExpiry) - Date.parse(today)) / 86400000
+        : null,
+      updatedAt: local(updatedAt),
+      editedAt: local(editedAt),
+      ...(requested === undefined
+        ? {}
+        : {
+            requested,
+            enough: free >= requested,
+            shortBy: Math.max(0, requested - free),
+            freeAfter: Math.max(0, free - requested),
+          }),
+    };
+  });
+  const counts = rows.map((r) => r.units);
+  const groups = (count: number) => rows.filter((r) => r.units === count).map((r) => r.group);
+  const first = rows
+    .flatMap((r) => (r.earliestExpiry && r.units ? [r.earliestExpiry] : []))
+    .sort()[0];
+  return {
+    ok: true,
+    readAt: local(readAt),
+    totalUnits: counts.reduce((a, b) => a + b, 0),
+    totalFree: rows.reduce((a, b) => a + b.free, 0),
+    most: groups(Math.max(...counts)),
+    least: groups(Math.min(...counts)),
+    firstExpiry: rows.filter((r) => r.earliestExpiry === first).map((r) => r.group),
+    rows,
+  };
+}
+
+export function holdFacts(h: ApiHold) {
+  return {
+    reference: h.reference,
+    requestRef: h.requestRef,
+    group: formatGroup(h.group),
+    units: h.units,
+    status: h.status,
+    placed: local(h.createdAt),
+    neededBy: local(h.neededBy),
+    decided: local(h.decidedAt),
+  };
+}
+export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = new Date()) {
+  const date = period(args.day, now);
+  const selected = all.filter(
+    (h) =>
+      (!args.group || h.group === String(args.group).replace("−", "-")) &&
+      (!args.status || args.status === h.status) &&
+      (!date || local(args.event === "decision" ? h.decidedAt : h.createdAt)?.startsWith(date)),
+  );
+  const decisions = selected
+    .filter((h) => h.status === "approved" || h.status === "rejected")
+    .sort((a, b) => b.decidedAt!.localeCompare(a.decidedAt!));
+  const holds = selected.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(holdFacts);
+  return {
+    ok: true,
+    today: day(now),
+    count: holds.length,
+    totalUnits: holds.reduce((sum, h) => sum + h.units, 0),
+    pending: holds.filter((h) => h.status === "pending").length,
+    approved: holds.filter((h) => h.status === "approved").length,
+    rejected: holds.filter((h) => h.status === "rejected").length,
+    decisions: decisions.length,
+    latestDecision: decisions[0] ? holdFacts(decisions[0]) : null,
+    latestPlaced: holds[0] ?? null,
+    holds,
+  };
+}

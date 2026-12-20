@@ -1,3 +1,4 @@
+import { holdFacts, stockFacts, holdReport, local, period, day } from "./board-facts.js";
 import { formatGroup, normalizeBloodGroup, stockLevel } from "@bb/blood-rules";
 import { formatRelative, formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
 import { bank } from "../bank.js";
@@ -149,43 +150,34 @@ export async function stockSummary(text: string) {
 }
 
 // Staff actions expose only the fields needed to answer board questions.
-function holdFacts(h: ApiHold) {
-  const { reference, requestRef, group, units, status, createdAt, neededBy, decidedAt } = h;
-  return {
-    reference,
-    requestRef,
-    group: formatGroup(group),
-    units,
-    status,
-    createdAt,
-    neededBy,
-    decidedAt,
-  };
-}
-
-async function readStock() {
+async function readStock(args: Record<string, unknown>) {
   const stock = await bank.refreshStock();
-  if (!stock.ok) return stock;
-  return {
-    ok: true,
-    readAt: stock.readAt,
-    rows: stock.rows.map(({ group, units, held, earliestExpiry, updatedAt, editedAt }) => ({
-      group: formatGroup(group),
-      units,
-      held,
-      free: units - held,
-      status: level(units),
-      earliestExpiry,
-      updatedAt,
-      editedAt,
-    })),
-  };
+  return stock.ok
+    ? stockFacts(
+        stock.rows,
+        stock.readAt,
+        typeof args.requested === "number" ? args.requested : undefined,
+      )
+    : stock;
 }
-
-async function readHolds() {
+async function readHolds(args: Record<string, unknown>) {
   const holds = await bank.holdHistory();
-  if (!holds.ok) return holds;
-  return { ok: true, holds: [...holds.pending, ...holds.recent].map(holdFacts) };
+  return holds.ok ? holdReport([...holds.pending, ...holds.recent], args) : holds;
+}
+async function readEdits(args: Record<string, unknown>) {
+  const result = await bank.stockEdits();
+  if (!result.ok) return result;
+  const now = new Date(),
+    date = period(args.day, now);
+  const edits = result.edits
+    .map((e) => ({
+      ...e,
+      at: local(e.at),
+      bloodGroup: e.bloodGroup.replace("-", "−"),
+      change: e.previousUnits === null ? null : e.units - e.previousUnits,
+    }))
+    .filter((e) => !date || e.at?.startsWith(date));
+  return { ok: true, today: day(now), count: edits.length, edits };
 }
 
 async function projection(reference: string) {
@@ -208,45 +200,57 @@ async function projection(reference: string) {
   };
 }
 
+const dayFilter = {
+  type: "string",
+  enum: ["today", "yesterday"],
+  description: "Kolkata calendar day. Omit for all dates.",
+};
+function read(
+  name: string,
+  description: string,
+  properties: Record<string, unknown>,
+  execute: ActionDefinition["execute"],
+  required: string[] = [],
+): ActionDefinition {
+  return {
+    name,
+    description,
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", additionalProperties: false, properties, required },
+    execute,
+  };
+}
+
 export const staffReads: ActionDefinition[] = [
-  {
-    name: "list_holds",
-    description:
-      "All hold lines, including waiting (pending), approved, rejected and expired. createdAt is placement, decidedAt is the outcome. Exclude expiry from staff decisions. Use requestRef for the desk request.",
-    run: readHolds,
-  },
-  {
-    name: "stock_summary",
-    description:
-      "Live stock for all red cell groups. Units include pending holds. Free excludes them. editedAt is the last manual edit, updatedAt the latest stock change.",
-    run: readStock,
-  },
-  {
-    name: "stock_edits",
-    description:
-      "Manual stock edit history, newest first. Previous and new unit counts, group and edit time. Approvals are separate in list_holds.",
-    run: () => bank.stockEdits(),
-  },
-  {
-    name: "hold_advice",
-    description:
-      "Calculate stock and status after approving one pending NGH- reference. Simulation only.",
-    run: projection,
-  },
-].map(({ name, description, run }) => ({
-  name,
-  description,
-  effect: "read",
-  availability: "local-only",
-  inputSchema: {
-    type: "object",
-    additionalProperties: false,
-    ...(name === "hold_advice"
-      ? {
-          required: ["reference"],
-          properties: { reference: { type: "string", minLength: 10, maxLength: 10 } },
-        }
-      : { properties: {} }),
-  },
-  execute: (args) => run(String(args.reference ?? "")),
-}));
+  read(
+    "list_holds",
+    "All hold lines, newest placement first. Count placements by default. For decisions select event decision and use latestDecision (excludes expiry). Times in IST. Pending means waiting.",
+    {
+      day: dayFilter,
+      event: { type: "string", enum: ["placement", "decision"] },
+      status: { type: "string", enum: ["pending", "approved", "rejected", "expired"] },
+      group: { type: "string", description: "One group, e.g. A+ or O-." },
+    },
+    readHolds,
+  ),
+  read(
+    "stock_summary",
+    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. Answer only the requested comparison or fact.",
+    { requested: { type: "integer", minimum: 1, maximum: 999 } },
+    readStock,
+  ),
+  read(
+    "stock_edits",
+    "Manual stock edits in IST, newest first. Includes previous and new counts. For shift summaries also read stock and hold decisions.",
+    { day: dayFilter },
+    readEdits,
+  ),
+  read(
+    "hold_advice",
+    "Simulate approval of one pending NGH- reference. Only staff decide.",
+    { reference: { type: "string", minLength: 10, maxLength: 10 } },
+    (args) => projection(String(args.reference)),
+    ["reference"],
+  ),
+];
