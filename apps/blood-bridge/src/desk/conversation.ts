@@ -1127,6 +1127,8 @@ export function createConversation(options: ConversationOptions = {}) {
           ? ["Same as before", `Who can donate to ${formatGroup(previous.recipient)}?`]
           : ["Who can donate to O−?", "What can you help with?"];
       if (d.status === "draft") return ["Sign off", "Change something"];
+      // An approved hold is final: nothing more to check. Reserve stays hidden either way.
+      if (d.hold?.status === "approved") return ["What's the status?", "Start a new request"];
       if (d.hold) return ["Check hold status", "What's the status?", "Start a new request"];
       if (!d.offers.length)
         return [

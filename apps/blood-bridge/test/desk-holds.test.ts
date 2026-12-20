@@ -357,7 +357,7 @@ describe("the receipts observer", () => {
 });
 
 describe("the desk's written answers and chips once a hold exists", () => {
-  it("say Waiting for Northgate staff and offer Check hold status, then the approval", () => {
+  it("say Waiting for Northgate staff and offer Check hold status until the approval", () => {
     const { desk } = ranked();
     const chat = createConversation({ desk, now: () => START, timeZone: "Asia/Kolkata" });
     expect(chat.nextSteps()[0]).toBe("Reserve 2 units at Northgate");
@@ -385,11 +385,8 @@ describe("the desk's written answers and chips once a hold exists", () => {
       decidedAt: START.toISOString(),
     });
     expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
-    expect(chat.nextSteps()).toEqual([
-      "Check hold status",
-      "What's the status?",
-      "Start a new request",
-    ]);
+    // Approved is final: no Check hold status, and no Reserve.
+    expect(chat.nextSteps()).toEqual(["What's the status?", "Start a new request"]);
     expect(chat.brief().answers.status).toContain(
       "6 units of O− available at the time of the offer",
     );

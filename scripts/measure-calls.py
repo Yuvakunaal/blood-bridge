@@ -180,6 +180,9 @@ def main(language, switch=False, seconds=False):
             counts[name] = len(calls)
             print(f"{name:10} {len(calls)} model calls   reply: {reply[-200:]!r}")
         hold = page.evaluate("JSON.parse(sessionStorage.getItem('blood-bridge.desk.v1')).hold")
+        # Approved is final: the chips drop Check hold status, and Reserve stays hidden.
+        assert not page.get_by_role("button", name="Check hold status", exact=True).count()
+        assert not page.get_by_role("button", name="Reserve 2 units at Northgate").count()
         print("desk hold:", json.dumps(hold)[:200])
         browser.close()
     print("console errors:", errors or "none")
