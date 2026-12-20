@@ -318,7 +318,10 @@ export function HoldWindow({
                 {phase.error}
               </p>
             ) : null}
-            <div className="mt-4 flex flex-wrap gap-2">
+            <p className="mt-4 text-sm text-muted">
+              Asked because {siteName} saves a hold only when you confirm it here, on its own site.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 variant="primary"
                 icon={phase.name === "saving" ? Hourglass : CircleCheck}

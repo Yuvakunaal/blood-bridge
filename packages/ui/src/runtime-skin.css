@@ -609,6 +609,15 @@ body:has(#assistant-activity[open]) {
   gap: 4px;
   margin-bottom: 10px;
 }
+#agent-app .bb-consent-why {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+#agent-app .ns-action-window .bb-consent-why {
+  margin: 0 0 8px;
+}
 #agent-app .bb-consent-label {
   color: var(--color-muted);
   font-size: var(--text-sm);

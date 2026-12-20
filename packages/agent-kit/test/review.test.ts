@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { installReview, showExactRequest } from "../src/review.js";
+import { CONSENT_WHY, installReview, installWindowWhy, showExactRequest } from "../src/review.js";
 import type { ReviewItem, RuntimeEngine } from "../src/runtime-types.js";
 
 const own = (action: string, args: Record<string, unknown> = {}): ReviewItem => ({
@@ -90,5 +90,44 @@ describe("the consent card shows exactly what is sent", () => {
     card();
     showExactRequest({ kind: "network", requestText: "<img src=x onerror=alert(1)>" });
     expect(document.querySelector(".bb-consent-text img")).toBeNull();
+  });
+});
+
+describe("7: each reserve confirmation says in one line why it is needed", () => {
+  it("the consent card (Allow): approval before each contact", () => {
+    document.body.innerHTML = `<div id="ns-msgs"><div class="ns-msg bot ns-consent">
+      <div class="ns-consent-title">Contact <b>Northgate</b>?</div>
+      <div class="ns-consent-actions"><button data-d="allow">Allow</button></div></div></div>`;
+    showExactRequest({ kind: "network", requestText: "Hold 2 units of O− red cells…" });
+    expect(CONSENT_WHY).toBe(
+      "Asked because this page contacts another site only with your approval, each time.",
+    );
+    expect(document.querySelectorAll(".bb-consent-why")).toHaveLength(1);
+    expect(document.querySelector(".bb-consent-why")!.textContent).toBe(CONSENT_WHY);
+    // With no request text, the line still shows, once.
+    document.body.innerHTML = `<div id="ns-msgs"><div class="ns-msg bot ns-consent">
+      <div class="ns-consent-actions"><button data-d="allow">Allow</button></div></div></div>`;
+    showExactRequest({ kind: "network" });
+    showExactRequest({ kind: "network" });
+    expect(document.querySelectorAll(".bb-consent-why")).toHaveLength(1);
+  });
+
+  it("the runtime's Open message: the partner's own window, opened by a click", async () => {
+    document.body.innerHTML = `<div id="agent-app"><div id="ns-msgs"></div></div>`;
+    installWindowWhy(document.getElementById("agent-app")!);
+    const msgs = document.getElementById("ns-msgs")!;
+    msgs.insertAdjacentHTML(
+      "beforeend",
+      `<div class="ns-msg bot ns-consent ns-action-window">
+        <div class="ns-consent-title"><b>Northgate Blood Centre</b> will open its own window, so you can check and finish this there.</div>
+        <div class="ns-consent-actions"><button data-d="open">Open Northgate Blood Centre</button></div></div>`,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    const why = msgs.querySelectorAll(".bb-consent-why");
+    expect(why).toHaveLength(1);
+    expect(why[0]!.textContent).toBe(
+      "Asked because Northgate Blood Centre saves this on its own site, in its own window, and your browser opens that window only from your click.",
+    );
+    expect(why[0]!.nextElementSibling?.className).toBe("ns-consent-actions");
   });
 });

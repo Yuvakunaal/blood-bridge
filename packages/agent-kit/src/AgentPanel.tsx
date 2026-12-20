@@ -21,7 +21,7 @@ import { installProgress } from "./progress.js";
 import { installTurnGuard } from "./turn-guard.js";
 import { bootRuntime } from "./boot-runtime.js";
 import { installKeyGate, type KeyGate } from "./key-gate.js";
-import { installConsentFocus } from "./review.js";
+import { installConsentFocus, installWindowWhy } from "./review.js";
 import type { Receipt } from "./outcomes.js";
 import type { RuntimeEngine } from "./runtime-types.js";
 
@@ -196,6 +196,7 @@ export function AgentPanel({
           actions.before(fields);
         }
         installConsentFocus(engine, consentNotSent);
+        installWindowWhy(mount);
         onBoot?.(engine, keyGate);
         gates.set(mount, keyGate);
       },

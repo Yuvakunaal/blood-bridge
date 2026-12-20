@@ -63,7 +63,7 @@ export function showExactRequest(info: ConsentInfo, notSent?: string): void {
   const cards = document.querySelectorAll("#ns-msgs .ns-consent");
   const card = cards[cards.length - 1];
   const actions = card?.querySelector(".ns-consent-actions");
-  if (!card || !actions || card.querySelector(".bb-consent-exact")) return;
+  if (!card || !actions || card.querySelector(".bb-consent-exact, .bb-consent-why")) return;
   const exact = document.createElement("div");
   exact.className = "bb-consent-exact";
   if (info.requestText) {
@@ -81,7 +81,46 @@ export function showExactRequest(info: ConsentInfo, notSent?: string): void {
     note.textContent = notSent;
     exact.append(note);
   }
-  if (exact.childElementCount) actions.before(exact);
+  // Why this step: the spec's consent rule, approval before each contact with another site.
+  const why = document.createElement("div");
+  why.className = "bb-consent-why";
+  why.textContent = CONSENT_WHY;
+  if (exact.childElementCount) {
+    exact.append(why);
+    actions.before(exact);
+  } else actions.before(why);
+}
+
+/** Said on the consent card: why the visitor is asked. */
+export const CONSENT_WHY =
+  "Asked because this page contacts another site only with your approval, each time.";
+
+/** Said under the runtime's "Open <partner>" message: why a window opens. */
+export function windowWhy(partner: string) {
+  return `Asked because ${partner} saves this on its own site, in its own window, and your browser opens that window only from your click.`;
+}
+
+/**
+ * The runtime asks in the chat before a partner's window opens (runtime/ui.js,
+ * setActionWindowPrompt). Each such message gets one line saying why it is needed.
+ */
+export function installWindowWhy(mount: HTMLElement): void {
+  const msgs = mount.querySelector("#ns-msgs");
+  if (!msgs) return;
+  const add = () => {
+    for (const card of msgs.querySelectorAll(".ns-action-window:not(:has(.bb-consent-why))")) {
+      const actions = card.querySelector(".ns-consent-actions");
+      if (!actions) continue;
+      const partner =
+        card.querySelector(".ns-consent-title b")?.textContent?.trim() || "The partner";
+      const why = document.createElement("div");
+      why.className = "bb-consent-why";
+      why.textContent = windowWhy(partner);
+      actions.before(why);
+    }
+  };
+  new MutationObserver(add).observe(msgs, { childList: true });
+  add();
 }
 
 function focusConsentCard(): void {
