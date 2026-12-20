@@ -338,7 +338,7 @@ export function AgentPanel({
         <>
           {" "}
           <ReplyLanguage />
-          <span className="max-[550px]:sr-only">
+          <span className="@max-[450px]:sr-only">
             {running ? (
               <Badge icon={Play} tone="info">
                 Guided demo
@@ -351,7 +351,10 @@ export function AgentPanel({
           </span>
         </>
       }
-      className={cn("[&>header]:gap-x-1 [&>header]:px-3 [&>header>div]:gap-1", className)}
+      className={cn(
+        "[&>header]:@container [&>header]:gap-x-1 [&>header]:px-3 [&>header>div]:gap-1",
+        className,
+      )}
       bodyClassName="p-0"
       busy={status === "loading"}
     >

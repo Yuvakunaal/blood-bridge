@@ -21,3 +21,16 @@ it("starts in English, allows keyboard selection and remembers across chat reset
   await user.click(english);
   expect(savedHinglish()).toBe(false);
 });
+
+it("leaves prior replies unchanged and applies the new language to the next turn", async () => {
+  const { installTurnGuard } = await import("../src/turn-guard.js");
+  const engine = { runTurn: async (_message: string) => ({ text: "By when are they needed?" }) };
+  installTurnGuard(engine as unknown as import("../src/runtime-types.js").RuntimeEngine);
+  const first = await engine.runTurn("kab tak?");
+  const { selectHinglish } = await import("../src/chat.js");
+  selectHinglish(true);
+  const second = await engine.runTurn("When?");
+  selectHinglish(false);
+  expect(first.text).toBe("By when are they needed?");
+  expect(second.text).toBe("Kab tak chahiye?");
+});
