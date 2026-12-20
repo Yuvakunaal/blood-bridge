@@ -1,5 +1,5 @@
 import { BankSiteSchema } from "@bb/schemas";
-import northgate from "../../../../sites/northgate.json";
+import siteConfig from "../../../../sites/northgate.json";
 import { createApp } from "../../server/app.js";
 import type { Env } from "../../server/d1.js";
 
@@ -9,7 +9,7 @@ import type { Env } from "../../server/d1.js";
  * The Northgate Pages project's root directory is apps/blood-bank, so this folder is
  * its functions/ folder (docs/plan-m2.md, decision 1).
  */
-const app = createApp({ site: BankSiteSchema.parse(northgate) });
+const app = createApp({ site: BankSiteSchema.parse(siteConfig) });
 
 interface PagesContext {
   request: Request;

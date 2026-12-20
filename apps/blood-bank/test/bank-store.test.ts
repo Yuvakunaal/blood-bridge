@@ -1,10 +1,11 @@
 import { BankSiteSchema } from "@bb/schemas";
 import { describe, expect, it } from "vitest";
 import northgateJson from "../../../sites/northgate.json";
-import { UNREACHABLE, createBankApi } from "../src/bank/api.js";
+import { createBankApi } from "../src/bank/api.js";
 import { createBankStore } from "../src/bank/store.js";
 import { apiFetch } from "./api-fetch.js";
 
+const UNREACHABLE = "Couldn't reach Northgate's stock service. Check the connection and try again.";
 const NORTHGATE = BankSiteSchema.parse(northgateJson);
 const NOW = new Date("2026-12-18T08:00:00Z");
 const BASE = "http://localhost:8081/api/";
@@ -12,7 +13,7 @@ const BASE = "http://localhost:8081/api/";
 function board(fetch: typeof globalThis.fetch) {
   return createBankStore({
     site: NORTHGATE,
-    api: createBankApi({ base: BASE, fetch, retryDelayMs: 0 }),
+    api: createBankApi({ shortName: "Northgate", base: BASE, fetch, retryDelayMs: 0 }),
     now: () => NOW,
   });
 }
@@ -104,7 +105,10 @@ describe("the stock board reads the bank's database", () => {
     await bank.refresh();
     down = true;
     expect(await bank.getStock()).toEqual({ ok: false, reason: UNREACHABLE });
-    expect(bank.store.getState()).toMatchObject({ status: "ready", error: UNREACHABLE });
+    expect(bank.store.getState()).toMatchObject({
+      status: "ready",
+      error: UNREACHABLE,
+    });
     expect(bank.store.getState().rows).toHaveLength(8);
   });
 
@@ -145,6 +149,7 @@ describe("a failed read is retried once, a write never", () => {
   it("never sends a write twice", async () => {
     let calls = 0;
     const client = createBankApi({
+      shortName: "Northgate",
       base: BASE,
       retryDelayMs: 0,
       fetch: () => {

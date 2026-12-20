@@ -10,6 +10,7 @@ export const bank = createBankStore({
   site: BANK,
   // Same origin as the page. Tests in Node have no location, so they use the bank's own.
   api: createBankApi({
+    shortName: BANK.shortName,
     base: new URL("/api/", typeof location === "undefined" ? originOf(BANK) : location.href),
   }),
 });

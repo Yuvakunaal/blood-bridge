@@ -113,6 +113,23 @@ async function bundleBridgeActions(bank, deskOrigin, bankOrigin) {
 
 export async function renderAll(env) {
   const { desk, banks } = loadSites();
+  // Validate the same schema used by the browser and Functions before writing any output.
+  // Vite's validation server otherwise defaults NODE_ENV to development, which
+  // makes the subsequent bridge build request React's development JSX helpers.
+  process.env.NODE_ENV = "production";
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    configFile: false,
+    root: ROOT,
+    server: { middlewareMode: true, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { BankSiteSchema } = await server.ssrLoadModule("/packages/schemas/src/index.ts");
+    for (const bank of banks) BankSiteSchema.parse(bank);
+  } finally {
+    await server.close();
+  }
   const deskOrigin = originOf(desk, env);
   const written = [];
 
@@ -177,6 +194,8 @@ export async function renderAll(env) {
       PAGE_POLICY: pagePolicy(bank, []),
       NETWORK: bank.networkName,
       BANK_NAME: bank.name,
+      BANK_AGENT: bank.agentName,
+      ACCENT: bank.accent,
       DEMO_ROUTER: `${bankOrigin}/demo-llm/v1`,
     };
     written.push([

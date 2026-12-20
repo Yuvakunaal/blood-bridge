@@ -22,3 +22,5 @@ export const DESK: DeskSite = DeskSiteSchema.parse(deskJson);
 export function originOf(site: DeskSite | BankSite): string {
   return import.meta.env.PROD && site.origins.prod ? site.origins.prod : site.origins.local;
 }
+
+export const holdPattern = new RegExp(`\\b${BANK.holdPrefix}-[A-Z0-9]{6}\\b`, "i");

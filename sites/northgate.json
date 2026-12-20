@@ -6,6 +6,10 @@
   "networkName": "northgate_blood_centre",
   "address": "14 Ring Road, Northgate, Sundarpur",
   "travelMinutes": 35,
+  "agentName": "bank_desk",
+  "accent": "#24292f",
+  "database": { "name": "northgate-blood-centre", "binding": "NORTHGATE_DB" },
+  "holdPrefix": "NGH",
   "unitPrefix": "NGB",
   "origins": { "local": "http://localhost:8081", "prod": "https://northgate-blood-centre.pages.dev" },
   "seed": {

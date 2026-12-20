@@ -12,6 +12,7 @@ export interface HoldActionOptions {
   api: BankApi;
   callers: string[];
   siteName: string;
+  accent: string;
   shortName: string;
 }
 
@@ -77,6 +78,7 @@ export function requestHoldAction(options: HoldActionOptions): ActionDefinition 
       return startHoldWindow(args as never, context, {
         api: options.api,
         siteName: options.siteName,
+        accent: options.accent,
         shortName: options.shortName,
       });
     },
@@ -86,11 +88,13 @@ export function requestHoldAction(options: HoldActionOptions): ActionDefinition 
 const unitsText = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
 
 /** A read of one hold's status, by its reference. Shares nothing about other holds. */
-export function holdStatusAction(options: Omit<HoldActionOptions, "siteName">): ActionDefinition {
+export function holdStatusAction(
+  options: Pick<HoldActionOptions, "api" | "callers" | "shortName"> & { holdPrefix: string },
+): ActionDefinition {
   const { shortName } = options;
   return {
     name: "get_hold_status",
-    description: `Read the status of one ${shortName} hold by its reference, such as NGH-7K2Q9D: pending (waiting for ${shortName} staff), approved (units taken from stock for the request), rejected (with staff's reason) or expired. Changes nothing.`,
+    description: `Read the status of one ${shortName} hold by its reference, such as ${options.holdPrefix}-7K2Q9D: pending (waiting for ${shortName} staff), approved (units taken from stock for the request), rejected (with staff's reason) or expired. Changes nothing.`,
     effect: "read",
     availability: "bridge",
     callerOrigins: [...options.callers],
@@ -101,9 +105,9 @@ export function holdStatusAction(options: Omit<HoldActionOptions, "siteName">): 
       properties: {
         reference: {
           type: "string",
-          minLength: 10,
-          maxLength: 10,
-          description: `The ${shortName} hold reference, such as NGH-7K2Q9D.`,
+          minLength: options.holdPrefix.length + 7,
+          maxLength: options.holdPrefix.length + 7,
+          description: `The ${shortName} hold reference, such as ${options.holdPrefix}-7K2Q9D.`,
         },
       },
     },

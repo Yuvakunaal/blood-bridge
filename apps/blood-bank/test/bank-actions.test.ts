@@ -129,11 +129,16 @@ describe("get_hold_status through the bridge", () => {
     vi.stubGlobal("fetch", api.fetch);
     const { holdStatusAction } = await import("../src/agent/hold-actions.js");
     const { createBankApi } = await import("../src/bank/api.js");
-    const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+    const client = createBankApi({
+      shortName: "Northgate",
+      base: "http://localhost:8081/api/",
+      fetch: api.fetch,
+    });
     const action = holdStatusAction({
       api: client,
       callers: [DESK_ORIGIN],
       shortName: "Northgate",
+      holdPrefix: northgate.holdPrefix,
     });
     validateData(action.inputSchema, { reference: "NGH-AAAAAB" });
     expect(() =>
@@ -168,11 +173,16 @@ describe("get_hold_status through the bridge", () => {
     const api = apiFetch();
     const { holdStatusAction } = await import("../src/agent/hold-actions.js");
     const { createBankApi } = await import("../src/bank/api.js");
-    const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+    const client = createBankApi({
+      shortName: "Northgate",
+      base: "http://localhost:8081/api/",
+      fetch: api.fetch,
+    });
     const action = holdStatusAction({
       api: client,
       callers: [DESK_ORIGIN],
       shortName: "Northgate",
+      holdPrefix: northgate.holdPrefix,
     });
     await client.createHold({
       group: "A-",

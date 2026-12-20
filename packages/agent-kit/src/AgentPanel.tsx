@@ -54,6 +54,7 @@ export interface AgentPanelProps {
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
   /** Enables staff-only read tools. Called only after a failed model turn. */
+  staffBank?: { shortName: string; agentName: string };
   staffReport?: TurnGuardOptions["staffReport"];
   staffReply?: (message: string, hinglish: boolean) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
@@ -100,6 +101,7 @@ export function AgentPanel({
   chatExtras,
   consentNotSent,
   keyNote,
+  staffBank,
   staffReport,
   staffReply,
   onTurn,
@@ -131,7 +133,7 @@ export function AgentPanel({
     bootRuntime(mount, {
       siteBase: base,
       onBoot: ({ engine, trace }) => {
-        const countdown = installProgress(mount, trace);
+        const countdown = installProgress(mount, trace, staffBank);
         // The runtime has its own Google preset. Replace only that autofill,
         // leaving saved profiles and manually selected models alone.
         const model = mount.querySelector<HTMLInputElement>("#ns-model");

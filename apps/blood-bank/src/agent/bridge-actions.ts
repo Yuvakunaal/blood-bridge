@@ -33,7 +33,7 @@ export const API_BASE = /^https?:$/.test(new URL(import.meta.url).protocol)
   ? new URL(/* @vite-ignore */ "../api/", import.meta.url)
   : new URL("api/", __BANK_PAGE__);
 
-const api = createBankApi({ base: API_BASE });
+const api = createBankApi({ base: API_BASE, shortName: site.shortName });
 const board = createBankStore({ site, api });
 
 export const ACTIONS = [
@@ -50,9 +50,15 @@ export const ACTIONS = [
     api,
     callers: __CALLER_ORIGINS__,
     siteName: site.name,
+    accent: site.accent,
     shortName: site.shortName,
   }),
-  holdStatusAction({ api, callers: __CALLER_ORIGINS__, shortName: site.shortName }),
+  holdStatusAction({
+    api,
+    holdPrefix: site.holdPrefix,
+    callers: __CALLER_ORIGINS__,
+    shortName: site.shortName,
+  }),
 ];
 
 export function registerActions(actions: ActionRegistryLike): void {

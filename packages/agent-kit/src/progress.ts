@@ -1,5 +1,9 @@
 import { chatActivity } from "./chat.js";
 import { waitingText } from "./provider-messages.js";
+interface StaffBank {
+  shortName: string;
+  agentName: string;
+}
 interface ProgressEvent {
   phase: string;
   kind: string;
@@ -29,15 +33,20 @@ const mixed: Record<string, string> = {
   "Waiting for doctor confirmation": "Doctor ki confirmation ka intezaar hai",
   "Preparing the request for sign-off": "Sign-off ki taiyaari ho rahi hai",
   "Asking Northgate for stock": "Northgate se stock pooch rahe hain",
-  "Checking Northgate stock": "Northgate ka stock check ho raha hai",
   "Writing the reply": "Jawab likh rahe hain",
 };
 export function displayProgress(text: string) {
-  return chatActivity.getState().hinglish ? (mixed[text] ?? text) : text;
+  if (!chatActivity.getState().hinglish) return text;
+  const stock = /^Checking (.+) stock$/.exec(text);
+  return stock ? stock[1] + " ka stock check ho raha hai" : (mixed[text] ?? text);
 }
 
-export function progressText(event: ProgressEvent) {
+export function progressText(event: ProgressEvent, bank?: StaffBank) {
   if (event.kind === "run" && event.phase === "end") return "";
+  if (bank && event.phase === "start" && (event.tool ?? event.agent) === bank.agentName)
+    return `Checking ${bank.shortName} stock`;
+  if (bank && event.phase === "start" && event.tool === "website_get_stock")
+    return `Checking ${bank.shortName} stock`;
   if (event.phase === "start")
     return descriptions.get(event.tool ?? event.agent ?? "") ?? "Checking the request";
   if (event.kind === "tool" && event.phase === "end")
@@ -46,7 +55,7 @@ export function progressText(event: ProgressEvent) {
 }
 
 // Keep progress outside the scrolling transcript. Never project raw tool text.
-export function installProgress(mount: HTMLElement, trace?: EventTarget) {
+export function installProgress(mount: HTMLElement, trace?: EventTarget, bank?: StaffBank) {
   const line = document.createElement("div");
   line.className = "bb-progress";
   line.setAttribute("role", "status");
@@ -56,7 +65,7 @@ export function installProgress(mount: HTMLElement, trace?: EventTarget) {
     const detail = (event as CustomEvent<ProgressEvent>).detail;
     if (waiting) return;
     if (!["run", "agent", "tool"].includes(detail.kind)) return;
-    const text = progressText(detail);
+    const text = progressText(detail, bank);
     if (text !== undefined) line.textContent = displayProgress(text);
   });
 

@@ -3,7 +3,7 @@
   "networks": [
     {
       "name": "@@NETWORK@@",
-      "front_man": "bank_desk",
+      "front_man": "@@BANK_AGENT@@",
       "hocon": "./@@NETWORK@@.network.json",
       "description": "Ask about @@BANK_NAME@@'s red cell stock: units by blood group, earliest expiry and when staff last updated it. A hospital desk can ask it to hold units, which its staff approve. Sample data from a fictional blood bank.",
       "tags": ["agentified-website", "healthcare", "blood-bank"],
@@ -29,20 +29,20 @@
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
     "network": "@@NETWORK@@",
-    "front_man": "bank_desk",
+    "front_man": "@@BANK_AGENT@@",
     "available": false,
     "reason": "This is a static bundle; a public MCP facade requires an application host."
   },
   "theme": {
-    "primary": "#24292f"
+    "primary": "@@ACCENT@@"
   },
   "linking": {
     "protocol": "nsdeploy-link/v1",
     "exports": [
       {
         "network": "@@NETWORK@@",
-        "front_man": "bank_desk",
-        "aliases": ["@@NETWORK@@", "bank_desk"],
+        "front_man": "@@BANK_AGENT@@",
+        "aliases": ["@@NETWORK@@", "@@BANK_AGENT@@"],
         "url": "@@NETWORK@@"
       }
     ],

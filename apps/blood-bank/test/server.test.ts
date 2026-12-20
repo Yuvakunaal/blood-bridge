@@ -486,3 +486,81 @@ describe("every write is traced in the audit log", () => {
     expect(details[2]).toMatchObject({ origin: "https://elsewhere.example", result: "refused" });
   });
 });
+
+describe("bank identity", () => {
+  it("keeps Northgate's published identity and binding", () => {
+    expect(site).toMatchObject({
+      networkName: "northgate_blood_centre",
+      agentName: "bank_desk",
+      accent: "#24292f",
+      unitPrefix: "NGB",
+      holdPrefix: "NGH",
+      database: { name: "northgate-blood-centre", binding: "NORTHGATE_DB" },
+    });
+  });
+
+  it.each([
+    { accent: "red" },
+    { agentName: "bad/name" },
+    { holdPrefix: ".*H" },
+    { database: { name: "test", binding: "bad binding" } },
+  ])("rejects invalid identity %o", (change) => {
+    expect(BankSiteSchema.safeParse({ ...site, ...change }).success).toBe(false);
+  });
+
+  it("uses only the selected database, name and reference prefixes", async () => {
+    const other = createApp({
+      site: {
+        ...site,
+        name: "Sample Bank",
+        shortName: "Sample",
+        unitPrefix: "ZZB",
+        holdPrefix: "ZZH",
+        database: { name: "sample", binding: "SAMPLE_DB" },
+      },
+      now: () => clock,
+    });
+    const url = ORIGIN + "/api";
+    const missing = await other.request(url + "/stock", {}, { NORTHGATE_DB: db });
+    expect(await missing.json()).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("Sample's database"),
+    });
+    const env = { SAMPLE_DB: db };
+    const stock = (await (await other.request(url + "/stock", {}, env)).json()) as ApiStock;
+    expect(stock.rows[0]?.unitIds[0]).toBe("ZZB-ON-4000");
+    const saved = await other.request(
+      url + "/holds",
+      {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ ...request(), callerOrigin: "http://127.0.0.1:8090" }),
+      },
+      env,
+    );
+    const { hold } = (await saved.json()) as { hold: ApiHold };
+    expect(hold.reference).toMatch(/^ZZH-[A-Z0-9]{6}$/);
+    const wrong = await other.request(
+      url + "/holds/" + hold.reference.replace("ZZH", "NGH"),
+      {},
+      env,
+    );
+    expect(await wrong.json()).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("Sample hold reference"),
+    });
+    const approved = await other.request(
+      url + "/holds/" + hold.reference + "/approve",
+      { method: "POST", headers: { origin: ORIGIN } },
+      env,
+    );
+    expect(await approved.json()).toMatchObject({ ok: true, hold: { status: "approved" } });
+    expect(
+      db.sqlite
+        .prepare(
+          "SELECT reference FROM audit WHERE event = 'write_request' ORDER BY id DESC LIMIT 1",
+        )
+        .get(),
+    ).toMatchObject({ reference: hold.reference });
+  });
+});

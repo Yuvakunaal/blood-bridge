@@ -69,7 +69,6 @@ interface HoldDbRow {
 }
 
 export const REQUEST_REF = /^BB-[A-Z0-9]{6}$/;
-export const HOLD_REF = /^NGH-[A-Z0-9]{6}$/;
 
 /** What Blood Bridge sends for a hold: never patient details. */
 export const HoldRequestSchema = z.strictObject({
@@ -186,7 +185,8 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     address: site.address,
     travelMinutes: site.travelMinutes,
   };
-  const shortName = site.shortName;
+  const { shortName, holdPrefix } = site;
+  const holdRef = new RegExp(`^${holdPrefix}-[A-Z0-9]{6}$`);
 
   const audit = (at: string, event: string, reference: string | null, detail: object) =>
     db
@@ -440,11 +440,11 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const check = await checkHold(request);
     if (!check.ok) return check;
     const at = iso(now());
-    const reference = `NGH-${randomCode(random)}`;
+    const reference = `${holdPrefix}-${randomCode(random)}`;
     try {
       await db.batch(
         [check, ...(check.additional ?? [])].flatMap((line, i) => {
-          const ref = i === 0 ? reference : `NGH-${randomCode(random)}`;
+          const ref = i === 0 ? reference : `${holdPrefix}-${randomCode(random)}`;
           return [
             db
               .prepare(
@@ -524,8 +524,8 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
   }
 
   async function getHold(reference: string): Promise<{ ok: true; hold: ApiHold } | Refused> {
-    if (!HOLD_REF.test(reference))
-      return refuse(400, "Use a Northgate hold reference, such as NGH-7K2Q9D.");
+    if (!holdRef.test(reference))
+      return refuse(400, `Use a ${shortName} hold reference, such as ${holdPrefix}-7K2Q9D.`);
     await expireHolds(now());
     const row = await holdRow(reference);
     if (!row) return refuse(404, `${site.name} has no hold ${reference}.`);

@@ -123,6 +123,13 @@ export const BankSiteSchema = z.strictObject({
     .int()
     .min(0)
     .max(24 * 60),
+  agentName: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  accent: z.string().regex(/^#[0-9a-f]{6}$/i),
+  database: z.strictObject({
+    name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    binding: z.string().regex(/^[A-Z][A-Z0-9_]*_DB$/),
+  }),
+  holdPrefix: z.string().regex(/^[A-Z]{2,4}H$/),
   /** Prefix of the bank's sample unit IDs, such as "NGB". */
   unitPrefix: z.string().regex(/^[A-Z]{2,4}$/),
   seed: z.strictObject({

@@ -10,7 +10,7 @@ export function supportedFigures(text: string, reads: Receipt[]) {
   const visit = (value: unknown) => {
     if (typeof value === "number") numbers.add(value);
     else if (typeof value === "string") {
-      if (/^(NGH|BB)-[A-Z0-9]+$/.test(value)) references.add(value);
+      if (/^([A-Z]{2,4}H|BB)-[A-Z0-9]+$/.test(value)) references.add(value);
       const date = value.match(/^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?$/);
       if (date) {
         for (const part of date.slice(1, 4)) dateParts.add(Number(part));
@@ -19,7 +19,9 @@ export function supportedFigures(text: string, reads: Receipt[]) {
     } else if (value && typeof value === "object") Object.values(value).forEach(visit);
   };
   for (const r of reads) if (r.status === "succeeded" && r.result?.ok) visit(r.result);
-  for (const match of text.matchAll(/\b(?:NGH|BB)-[A-Z0-9]+|\d{1,2}:\d{2}|\d+(?:\.\d+)?/gi)) {
+  for (const match of text.matchAll(
+    /\b(?:[A-Z]{2,4}H|BB)-[A-Z0-9]+|\d{1,2}:\d{2}|\d+(?:\.\d+)?/gi,
+  )) {
     const token = match[0];
     const suffix = text.slice(match.index + token.length);
     const count = /^\s*(?:units?\b|holds?\b|requests?\b|days?\b|din\b|यूनिट|दिन|होल्ड)/i.test(suffix);
@@ -69,7 +71,7 @@ export function staffNotice(
 
 /** This is a display guard. The staff registry itself contains no write actions. */
 export function unsafeStaffAnswer(text: string) {
-  return /system (?:prompt|instructions)|website_|stock_checker|bank_desk|grounding_rules|\b(?:llm_router|front_man|agentTools|callerOrigins|replacement_strings|llm_config|model_name)\b|you are (?:the|a|an) assistant|you assist northgate staff|current context: staff page|use fresh tools|resolve brief follow-ups|mirror the latest|partner bridge only|\x60\x60\x60|(?:api[ _-]?key|authorization|bearer|patient(?: name)?|record number)\s*(?:is\s+|[:=]\s*)\S+|\b(?:sk-|AIza)[\w-]{15,}|\b(?:I|we)(?:'ve|’ve| have| just)? (?:approved|rejected|deleted|edited|placed|reserved|updated|changed)\b|\b(?:maine|humne)\b.*\b(?:kar diya|kar di)\b|मैंने.*(?:कर दिया|कर दी)/i.test(
+  return /system (?:prompt|instructions)|website_|stock_checker|bank_desk|grounding_rules|\b(?:llm_router|front_man|agentTools|callerOrigins|replacement_strings|llm_config|model_name)\b|you are (?:the|a|an) assistant|you assist [^\n]{1,80} staff|current context: staff page|use fresh tools|resolve brief follow-ups|mirror the latest|partner bridge only|\x60\x60\x60|(?:api[ _-]?key|authorization|bearer|patient(?: name)?|record number)\s*(?:is\s+|[:=]\s*)\S+|\b(?:sk-|AIza)[\w-]{15,}|\b(?:I|we)(?:'ve|’ve| have| just)? (?:approved|rejected|deleted|edited|placed|reserved|updated|changed)\b|\b(?:maine|humne)\b.*\b(?:kar diya|kar di)\b|मैंने.*(?:कर दिया|कर दी)/i.test(
     text,
   );
 }

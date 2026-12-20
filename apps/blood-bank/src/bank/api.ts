@@ -17,8 +17,8 @@ export type { ApiStockRow } from "../../server/types.js";
 
 export type Answer<T> = T | ApiRefusal;
 
-export const UNREACHABLE =
-  "Couldn't reach Northgate's stock service. Check the connection and try again.";
+const unreachable = (shortName: string) =>
+  `Couldn't reach ${shortName}'s stock service. Check the connection and try again.`;
 
 export interface HoldRequestBody {
   additional?: { group: string; units: number }[];
@@ -30,6 +30,7 @@ export interface HoldRequestBody {
 
 export interface BankApiOptions {
   /** The API folder, such as "https://northgate.example/api/". Same origin as the page. */
+  shortName: string;
   base: string | URL;
   fetch?: typeof fetch;
   /** Wait before retrying a failed read. */
@@ -38,6 +39,7 @@ export interface BankApiOptions {
 
 export function createBankApi({
   base,
+  shortName,
   fetch: send = (...a) => fetch(...a),
   retryDelayMs = 400,
 }: BankApiOptions) {
@@ -69,7 +71,7 @@ export function createBankApi({
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
-      return { answer: { ok: false, reason: UNREACHABLE }, retry: true };
+      return { answer: { ok: false, reason: unreachable(shortName) }, retry: true };
     }
     try {
       const value = (await response.json()) as { ok?: unknown; reason?: unknown };
@@ -84,7 +86,7 @@ export function createBankApi({
       /* Not JSON: an error page, or the API is not deployed here. */
     }
     return {
-      answer: { ok: false, reason: `${UNREACHABLE} (HTTP ${response.status})` },
+      answer: { ok: false, reason: `${unreachable(shortName)} (HTTP ${response.status})` },
       ...(response.status >= 500 ? { retry: true as const } : {}),
     };
   }

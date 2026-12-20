@@ -26,7 +26,11 @@ afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(async () => {
   api = apiFetch();
-  const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+  const client = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
   await client.createHold({
     group: "O-",
     units: 2,

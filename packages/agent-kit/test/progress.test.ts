@@ -10,3 +10,13 @@ it("never exposes operation names in the status line", () => {
   expect(progressText({ ...event, phase: "end" })).toBe("Writing the reply");
   expect(progressText({ kind: "run", phase: "end" })).toBe("");
 });
+
+it("names the configured staff bank while the agent and stock tool run", () => {
+  const bank = { shortName: "Sample", agentName: "sample_desk" };
+  for (const event of [
+    { kind: "agent", agent: bank.agentName },
+    { kind: "tool", tool: "website_get_stock" },
+  ]) {
+    expect(progressText({ ...event, phase: "start" }, bank)).toBe("Checking Sample stock");
+  }
+});

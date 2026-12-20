@@ -47,7 +47,11 @@ it("treats only a trusted press with user activation as a person's", () => {
 it("a script's click on Confirm hold saves nothing", async () => {
   api = apiFetch();
   writes.length = 0;
-  const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+  const client = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
   const mount = document.body.appendChild(document.createElement("div"));
   void startHoldWindow(
     {
@@ -77,7 +81,11 @@ it("a script's click on Confirm hold saves nothing", async () => {
 
 it("a script's clicks on Approve, Approve hold, Reject and Reject hold decide nothing", async () => {
   api = apiFetch();
-  const client = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+  const client = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
   await client.createHold({
     group: "O-",
     units: 2,

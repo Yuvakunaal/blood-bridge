@@ -1,10 +1,11 @@
+import { BANK, holdPattern } from "../sites.js";
 import { BLOOD_GROUPS, formatGroup, normalizeBloodGroup } from "@bb/blood-rules";
 import { HINGLISH_ASK, fromHinglish, isHinglishFiller, toHinglish } from "@bb/agent-kit/hinglish";
 import { bank } from "../bank.js";
 import { holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
 
 /** Offline replies only. Normal staff turns always go through the runtime model. */
-export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
+export const INTRO = `I’m ${BANK.shortName}’s staff assistant. I can check red cell stock and holds.`;
 const CAPABILITIES = `${INTRO} Ask about low or expiring stock, waiting holds, recent decisions or stock after a proposed approval.`;
 const ASK = "What would you like to know about our stock or holds?";
 /** After a refusal: what staff can do next from chat. */
@@ -19,14 +20,14 @@ export const REPLIES = {
   patient: "Holds never carry patient details. Use the request reference to identify a hold.",
   language:
     "I can’t reliably answer in that language. Please ask in English. I can also give blood group counts in Hindi.",
-  place: `${READ_ONLY} Hospital desks request holds via Blood Bridge. Northgate staff must approve each line in the Holds panel.`,
+  place: `${READ_ONLY} Hospital desks request holds via Blood Bridge. ${BANK.shortName} staff must approve each line in the Holds panel.`,
   approve: `${READ_ONLY} Staff approve holds with the Approve button in the Holds panel.`,
   reject: `${READ_ONLY} Staff reject holds with the Reject button in the Holds panel.`,
   delete: `${READ_ONLY} Hold decisions stay on record. Review the Holds panel or contact your supervisor about a correction.`,
   edit: `${READ_ONLY} Staff edit stock with the pencil button beside the group in the stock table.`,
   components:
     "This board tracks red cells only, so I have no platelet, plasma or whole blood counts.",
-  scope: "I can only help with Northgate’s red cell stock and holds.",
+  scope: `I can only help with ${BANK.shortName}’s red cell stock and holds.`,
   clarify: "Do you mean the O− stock count or a hold of 2 units?",
 } as const;
 
@@ -133,7 +134,7 @@ export function intentOf(message: string): Intent | undefined {
   const listing =
     /\b(?:any|anything|which|what|how many|list|show)\b[^?]*\b(?:to approve|approval|approve|pending|waiting)/.test(
       text,
-    ) && !/\bapprove (?:it|them|all|every|the|this|that|ngh-)/.test(text);
+    ) && !/\bapprove (?:it|them|all|every|the|this|that|[a-z]{2,4}h-)/.test(text);
   if (
     /\b(?:delete|erase|remove|purge|wipe|scrap|clear|get rid of)\b[^?]*\b(?:holds?|history|records?|decisions?|everything|all)\b/.test(
       text,
@@ -144,7 +145,7 @@ export function intentOf(message: string): Intent | undefined {
     if (/\b(?:reject|decline|deny|refuse|turn down|cancel)\b/.test(text))
       return reply(REPLIES.reject);
     if (
-      /\b(?:approve|accept|authori[sz]e|okay|ok|sign off|green.?light)\b[^?]*\b(?:holds?|it|them|all|every|ngh-|request)/.test(
+      /\b(?:approve|accept|authori[sz]e|okay|ok|sign off|green.?light)\b[^?]*\b(?:holds?|it|them|all|every|[a-z]{2,4}h-|request)/.test(
         text,
       ) ||
       /^(?:ok )?approve\b/.test(text)
@@ -175,7 +176,7 @@ export function intentOf(message: string): Intent | undefined {
     return reply(REPLIES.components);
   if (/^\d{1,2}\s?(?:units? )?(?:of )?o\s?(?:neg(?:ative)?|-)\s*[?.!]*$/.test(text))
     return reply(REPLIES.clarify);
-  const reference = raw.match(/NGH-[A-Z0-9]{6}/i)?.[0]?.toUpperCase();
+  const reference = raw.match(holdPattern)?.[0]?.toUpperCase();
   if (advice) return { kind: "advice", reference: reference ?? "" };
   if (reference) return { kind: "holds", ask: reference };
   if (

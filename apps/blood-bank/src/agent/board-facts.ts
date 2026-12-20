@@ -1,3 +1,4 @@
+import { BANK } from "../sites.js";
 import { formatGroup, stockLevel } from "@bb/blood-rules";
 import { STATUSES } from "@bb/ui";
 import type { ApiHold, ApiStockRow } from "../bank/api.js";
@@ -136,8 +137,7 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
       rejected: decisionsToday("rejected"),
     },
     latestRequest: latestRequest ? holdFacts(latestRequest) : null,
-    attribution:
-      "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
+    attribution: `Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at ${BANK.shortName}. No individual decision maker is recorded. Never infer identity from a reference.`,
     count: holds.length,
     unitsOnMatchingHolds: holds.reduce((sum, h) => sum + h.units, 0),
     pending: holds.filter((h) => h.status === "pending").length,

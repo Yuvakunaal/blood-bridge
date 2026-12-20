@@ -50,11 +50,13 @@ export interface WindowOptions {
   api: BankApi;
   siteName: string;
   shortName: string;
+  accent?: string;
   /** Where to mount. Defaults to a new element in this window's body. */
   mount?: HTMLElement;
 }
 
-export const CANCELLED = "The coordinator cancelled in Northgate's window. No hold was placed.";
+const cancelled = (shortName: string) =>
+  `The coordinator cancelled in ${shortName}'s window. No hold was placed.`;
 
 /** The calling site's host, such as "blood-bridge.example", for the window's text. */
 export function hostOf(origin: unknown) {
@@ -138,6 +140,7 @@ export async function startHoldWindow(
   const callerOrigin = context?.callerOrigin ?? "";
   if (!options.mount) {
     document.title = `${options.siteName} · Confirm hold`;
+    if (options.accent) document.documentElement.style.setProperty("--bank-accent", options.accent);
     // The bank page's theme, by the same rule as its first paint.
     document.documentElement.dataset.theme = resolveTheme(
       readThemeChoice(),
@@ -167,7 +170,7 @@ export async function startHoldWindow(
             resolve(resultOf(saved.hold, options.shortName));
             return saved.hold;
           }}
-          onCancel={() => resolve({ ok: false, reason: CANCELLED })}
+          onCancel={() => resolve({ ok: false, reason: cancelled(options.shortName) })}
         />
       </StrictMode>,
     );

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { D1Database, D1PreparedStatement, D1Result } from "../server/d1.js";
 
 /*
@@ -41,8 +41,10 @@ class Statement implements D1PreparedStatement {
   }
 }
 
+// Resolve at runtime so Vite's jsdom client does not try to bundle node:sqlite on Node 22.
+const SQLite = process.getBuiltinModule("node:sqlite");
 export class SqliteD1 implements D1Database {
-  readonly sqlite = new DatabaseSync(":memory:");
+  readonly sqlite = new SQLite.DatabaseSync(":memory:");
   prepare(sql: string) {
     return new Statement(this.sqlite, sql);
   }

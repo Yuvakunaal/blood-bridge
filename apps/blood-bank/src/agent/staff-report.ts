@@ -1,3 +1,4 @@
+import { holdPattern } from "../sites.js";
 import { formatDate } from "@bb/ui";
 import { readStock, readHolds } from "./staff-reads.js";
 
@@ -34,7 +35,7 @@ export async function staffReport(
   const provenance =
     /hospital|requesting desk|अस्पताल|aspataal|hospital se/i.test(question) &&
     /sent|placed|last|latest|requested|bhej|pichhl|भेज|पिछल/i.test(question) &&
-    !/decision|decided|approve|reject|NGH-/i.test(question);
+    !/decision|decided|approve|reject|[A-Z]{2,4}H-/i.test(question);
   if (provenance) {
     const holds = await holdsFor(results);
     if (!holds)
@@ -179,7 +180,7 @@ function groupAndUnits(question: string) {
 }
 
 async function quantityAnswer(question: string, mixed: boolean, results: unknown[]) {
-  if (/NGH-[A-Z0-9]{6}/i.test(question)) return undefined;
+  if (holdPattern.test(question)) return undefined;
   const asked = groupAndUnits(question);
   if (!asked) return undefined;
   const approval =

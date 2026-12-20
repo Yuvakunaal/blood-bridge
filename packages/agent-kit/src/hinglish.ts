@@ -233,8 +233,8 @@ const REPLIES: [RegExp, Reply][] = [
     /Cancelled draft version (\d+) \(([^)]+)\)\. It was never signed off, and nothing was sent to Northgate\./g,
     "Draft version $1 ($2) cancel ho gaya. Sign-off nahi hua tha aur Northgate ko kuch nahi bheja gaya.",
   ],
-  // Northgate staff page.
-  [/^Here is Northgate’s red cell stock\./gm, "Northgate ka red cell stock yeh hai:"],
+  // Bank staff page.
+  [/^Here is ([^\n]+?)’s red cell stock\./gm, "$1 ka red cell stock yeh hai:"],
   [/\*\*No units:\*\* none\./g, "Koi group khaali nahi hai."],
   [/^No groups are out of stock\.$/gm, "Koi group khaali nahi hai."],
   [/^No groups are low\.$/gm, "Koi group kam nahi hai."],
@@ -274,8 +274,8 @@ const REPLIES: [RegExp, Reply][] = [
     "Approve karne par $2 ke $1 units bachenge ($3). Faisla staff Holds panel mein karte hain.",
   ],
   [
-    /^I’m Northgate’s staff assistant\. I can check red cell stock and holds\./gm,
-    "Main Northgate ka staff assistant hoon. Main red cell stock aur holds check kar sakta hoon.",
+    /^I’m ([^\n]+?)’s staff assistant\. I can check red cell stock and holds\./gm,
+    "Main $1 ka staff assistant hoon. Main red cell stock aur holds check kar sakta hoon.",
   ],
   [
     /Ask about low or expiring stock, waiting holds, recent decisions or stock after a proposed approval\./g,
@@ -286,12 +286,12 @@ const REPLIES: [RegExp, Reply][] = [
     "Stock ya holds ke baare mein kya jaanna hai?",
   ],
   [
-    /^I can only help with Northgate’s red cell stock and holds\.$/gm,
-    "Main sirf Northgate ke red cell stock aur holds mein madad kar sakta hoon.",
+    /^I can only help with ([^\n]+?)’s red cell stock and holds\.$/gm,
+    "Main sirf $1 ke red cell stock aur holds mein madad kar sakta hoon.",
   ],
   [
-    /^Chat is read-only\. Hospital desks request holds via Blood Bridge\. Northgate staff must approve each line in the Holds panel\.$/gm,
-    "Chat se kuch badla nahi ja sakta. Hospital desk Blood Bridge se hold maangte hain, aur Northgate staff Holds panel mein har line approve karte hain.",
+    /^Chat is read-only\. Hospital desks request holds via Blood Bridge\. ([^\n]+?) staff must approve each line in the Holds panel\.$/gm,
+    "Chat se kuch badla nahi ja sakta. Hospital desk Blood Bridge se hold maangte hain, aur $1 staff Holds panel mein har line approve karte hain.",
   ],
   [
     /^Chat is read-only\. Staff approve holds with the Approve button in the Holds panel\.$/gm,
@@ -459,14 +459,14 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [
     new RegExp(
-      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: approved by \\S+, units reserved\\.`,
+      `\\*\\*Hold:\\*\\* ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: approved by \\S+, units reserved\\.`,
       "g",
     ),
     "**Hold:** $1 ($2): $4 ke $3 units, approve ho gaya, units reserve hain.",
   ],
   [
     new RegExp(
-      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: waiting for \\S+ staff\\.`,
+      `\\*\\*Hold:\\*\\* ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: waiting for \\S+ staff\\.`,
       "g",
     ),
     "**Hold:** $1 ($2): $4 ke $3 units, staff ke approval ka intezaar.",
@@ -554,7 +554,7 @@ const REPLIES: [RegExp, Reply][] = [
       `**Hold ${ref} ${bank} par lag gaya:** ${g} ke ${n} units, ${fromNow(w)} tak chahiye. **${bank} staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.`,
   ],
   [
-    new RegExp(`(NGH-[A-Z0-9]{6}): ${UNITS} of ${G} pending approval\\.`, "g"),
+    new RegExp(`([A-Z]{2,4}H-[A-Z0-9]{6}): ${UNITS} of ${G} pending approval\\.`, "g"),
     "$1: $3 ke $2 units, approval pending.",
   ],
   [
@@ -715,39 +715,39 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [/\b(\S+) was already asked\./g, "$1 se pehle hi poocha ja chuka hai."],
   [
-    /Hold (NGH-[A-Z0-9]{6}) at (.+?) is already waiting for staff approval\./g,
+    /Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (.+?) is already waiting for staff approval\./g,
     "Hold $1 $2 par pehle se staff approval ke intezaar mein hai.",
   ],
   [/Say "check hold status" to ask again\./g, 'Dobara poochne ke liye "check hold status" boliye.'],
   [
     new RegExp(
-      `Hold (NGH-[A-Z0-9]{6}) at (.+?) is already approved: ${UNITS} of ${G} are reserved\\.`,
+      `Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (.+?) is already approved: ${UNITS} of ${G} are reserved\\.`,
       "g",
     ),
     (_, ref: string, bank: string, n: string, g: string) =>
       `Hold ${ref} ${bank} par pehle hi approve ho chuka hai: ${g} ke ${n} ${n === "1" ? "unit" : "units"} reserve hain.`,
   ],
   [
-    /Hold (NGH-[A-Z0-9]{6}) is (rejected|expired)\./g,
+    /Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) is (rejected|expired)\./g,
     (_, ref: string, status: string) =>
       `Hold ${ref} ${status === "rejected" ? "reject ho gaya" : "expire ho gaya"} hai.`,
   ],
   [
-    /\*\*Not reserved yet:\*\* hold (NGH-[A-Z0-9]{6}) is waiting for (\S+) staff\./g,
+    /\*\*Not reserved yet:\*\* hold ([A-Z]{2,4}H-[A-Z0-9]{6}) is waiting for (\S+) staff\./g,
     "**Abhi reserve nahi hua:** hold $1 $2 staff ke approval ke intezaar mein hai.",
   ],
   [
-    /\*\*Not reserved:\*\* hold (NGH-[A-Z0-9]{6}) was (rejected|expired)\./g,
+    /\*\*Not reserved:\*\* hold ([A-Z]{2,4}H-[A-Z0-9]{6}) was (rejected|expired)\./g,
     (_, ref: string, status: string) =>
       `**Reserve nahi hua:** hold ${ref} ${status === "rejected" ? "reject ho gaya" : "expire ho gaya"}.`,
   ],
   [
-    /Hold (NGH-[A-Z0-9]{6}) at (\S+) was still waiting for its staff when last checked, so it stays until they reject it or it expires: tell \S+ it's no longer needed\./g,
+    /Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\S+) was still waiting for its staff when last checked, so it stays until they reject it or it expires: tell \S+ it's no longer needed\./g,
     "Hold $1 $2 par pichhli baar check karne tak staff ke intezaar mein tha, isliye reject ya expire hone tak rahega: $2 ko bataiye ki ab iski zaroorat nahi hai.",
   ],
   [
     new RegExp(
-      `Hold (NGH-[A-Z0-9]{6}) at (\\S+) was approved: \\S+ took ${UNITS} of ${G} from its stock for this request\\.`,
+      `Hold ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+) was approved: \\S+ took ${UNITS} of ${G} from its stock for this request\\.`,
       "g",
     ),
     (_, ref: string, bank: string, n: string, g: string) =>
@@ -755,7 +755,7 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [
     new RegExp(
-      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: rejected by \\S+ \\(([^)]*)\\)\\.`,
+      `\\*\\*Hold:\\*\\* ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: rejected by \\S+ \\(([^)]*)\\)\\.`,
       "g",
     ),
     (_, ref: string, bank: string, n: string, g: string, why: string) =>
@@ -763,14 +763,14 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [
     new RegExp(
-      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: expired \\(([^)]*)\\)\\.`,
+      `\\*\\*Hold:\\*\\* ([A-Z]{2,4}H-[A-Z0-9]{6}) at (\\S+), ${UNITS} of ${G}: expired \\(([^)]*)\\)\\.`,
       "g",
     ),
     (_, ref: string, bank: string, n: string, g: string, why: string) =>
       `**Hold:** ${ref} (${bank}): ${g} ke ${n} ${n === "1" ? "unit" : "units"}, expire ho gaya (${why}).`,
   ],
-  [/\b(\S+) rejected hold (NGH-[A-Z0-9]{6}): /g, "$1 ne hold $2 reject kar diya: "],
-  [/\bHold (NGH-[A-Z0-9]{6}) expired: /g, "Hold $1 expire ho gaya: "],
+  [/\b(\S+) rejected hold ([A-Z]{2,4}H-[A-Z0-9]{6}): /g, "$1 ne hold $2 reject kar diya: "],
+  [/\bHold ([A-Z]{2,4}H-[A-Z0-9]{6}) expired: /g, "Hold $1 expire ho gaya: "],
   [
     new RegExp(
       `Cancel the signed-off request \\(${G}, ${UNITS}, needed by ([^\\n]+?\\))\\)\\?`,
@@ -813,11 +813,11 @@ const REPLIES: [RegExp, Reply][] = [
   [/^- Stock may be out of date\.$/gm, "- Stock purana ho sakta hai."],
   [/^- Can supply (\d+) of (\d+) units\.$/gm, "- $2 mein se $1 units de sakta hai."],
   [
-    /Only (\S+) staff can approve hold (NGH-[A-Z0-9]{6}), in \S+'s own Holds panel; this chat can't\. Say "check hold status" to ask \S+ where it stands\./g,
+    /Only (\S+) staff can approve hold ([A-Z]{2,4}H-[A-Z0-9]{6}), in \S+'s own Holds panel; this chat can't\. Say "check hold status" to ask \S+ where it stands\./g,
     'Hold $2 sirf $1 staff approve kar sakte hain, $1 ke apne Holds panel mein; yeh chat nahi kar sakti. $1 se haal poochne ke liye "check hold status" boliye.',
   ],
   [
-    /\bHold (NGH-[A-Z0-9]{6}) is already approved by (\S+?)\./g,
+    /\bHold ([A-Z]{2,4}H-[A-Z0-9]{6}) is already approved by (\S+?)\./g,
     "Hold $1 $2 pehle hi approve kar chuka hai.",
   ],
 ];

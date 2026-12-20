@@ -5,6 +5,7 @@ import { App } from "./App.js";
 import { BANK } from "./sites.js";
 import "./index.css";
 
+document.documentElement.style.setProperty("--bank-accent", BANK.accent);
 document.title = `${BANK.name} · Stock and holds`;
 
 createRoot(document.getElementById("root")!).render(

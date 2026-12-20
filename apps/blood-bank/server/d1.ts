@@ -22,8 +22,5 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
 }
 
-/** The bindings the Northgate Pages project gives its Functions. */
-export interface Env {
-  /** D1 database "northgate-blood-centre", bound as NORTHGATE_DB. */
-  NORTHGATE_DB?: D1Database;
-}
+/** Only the configured binding is read by the API. */
+export type Env = Record<string, D1Database | undefined>;

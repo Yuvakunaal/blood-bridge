@@ -1,4 +1,5 @@
 import { AgentPanel } from "@bb/agent-kit";
+import { BANK } from "../sites.js";
 import { staffReport } from "../agent/staff-report.js";
 import { staffReply, INTRO } from "../agent/staff.js";
 
@@ -6,6 +7,7 @@ import { staffReply, INTRO } from "../agent/staff.js";
 export function AssistantPanel() {
   return (
     <AgentPanel
+      staffBank={BANK}
       greeting={INTRO}
       staffReply={staffReply}
       staffReport={staffReport}

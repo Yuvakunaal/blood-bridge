@@ -1,3 +1,4 @@
+import { BANK, holdPattern } from "../sites.js";
 import { approvalFacts, stockFacts, holdReport, local, period, day } from "./board-facts.js";
 import { formatGroup, normalizeBloodGroup, stockLevel } from "@bb/blood-rules";
 import { formatRelative, formatDate, formatDateTime, daysUntil, STATUSES } from "@bb/ui";
@@ -21,7 +22,7 @@ export async function listHolds(text: string) {
     const latest = recent.find((h) => h.status === "approved");
     return latest ? holdLine(latest) : "No approved holds in recent decisions.";
   }
-  const ref = text.match(/NGH-[A-Z0-9]{6}/i)?.[0]?.toUpperCase();
+  const ref = text.match(holdPattern)?.[0]?.toUpperCase();
   let holds = [...pending, ...recent];
   if (ref) holds = holds.filter((h) => h.reference === ref);
   else if (/today/i.test(text))
@@ -105,7 +106,7 @@ export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
   if (/expir|use.first/i.test(text)) return soon;
   if (/summary|overview/i.test(text)) return low + "\n\n" + soon;
   const table = rows.map((r) => `- ${describe(r)}`).join("\n");
-  return `Here is Northgate’s red cell stock.\n\n${table}\n\n${soon}`;
+  return `Here is ${BANK.shortName}’s red cell stock.\n\n${table}\n\n${soon}`;
 }
 
 export async function stockSummary(text: string) {
@@ -220,7 +221,7 @@ export const staffReads: ActionDefinition[] = [
   ),
   read(
     "hold_advice",
-    "Simulate one pending NGH- approval. Report remaining units and status, flag shortfalls or competing holds. If checkExpiry, verify dates against needed-by. Staff decide using Approve or Reject in the Holds panel.",
+    `Simulate one pending ${BANK.holdPrefix}- approval. Report remaining units and status, flag shortfalls or competing holds. If checkExpiry, verify dates against needed-by. Staff decide using Approve or Reject in the Holds panel.`,
     { reference: { type: "string", minLength: 10, maxLength: 10 } },
     (args) => projection(String(args.reference)),
     ["reference"],

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBankApi } from "../src/bank/api.js";
 import { requestHoldAction } from "../src/agent/hold-actions.js";
-import { CANCELLED, startHoldWindow } from "../src/agent/write-window.js";
+import { startHoldWindow } from "../src/agent/write-window.js";
 import { apiFetch } from "./api-fetch.js";
 
 // jsdom's simulated clicks are untrusted, so here they stand in for a person's press.
@@ -28,7 +28,11 @@ beforeAll(() =>
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   api = apiFetch();
-  bankApi = createBankApi({ base: "http://localhost:8081/api/", fetch: api.fetch });
+  bankApi = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
   document.body.innerHTML = "";
   mount = document.body.appendChild(document.createElement("div"));
 });
@@ -114,7 +118,10 @@ describe("the hold window", () => {
     const user = userEvent.setup();
     const done = open();
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect(await done).toEqual({ ok: false, reason: CANCELLED });
+    expect(await done).toEqual({
+      ok: false,
+      reason: "The coordinator cancelled in Northgate's window. No hold was placed.",
+    });
     expect(screen.getByText(/No hold was placed/)).toBeInTheDocument();
     expect(await pending()).toEqual([]);
   });
@@ -133,7 +140,10 @@ describe("the hold window", () => {
       "Not enough O− at Northgate Blood Centre: 1 of the 6 units in stock is free (5 held for other requests), and 2 were asked for.",
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await done).toEqual({ ok: false, reason: CANCELLED });
+    expect(await done).toEqual({
+      ok: false,
+      reason: "The coordinator cancelled in Northgate's window. No hold was placed.",
+    });
   });
 });
 
@@ -142,6 +152,7 @@ it("the shared action opens the window chunk and returns the same result", async
   const action = requestHoldAction({
     api: bankApi,
     callers: [DESK],
+    accent: "#24292f",
     siteName: "Northgate Blood Centre",
     shortName: "Northgate",
   });
