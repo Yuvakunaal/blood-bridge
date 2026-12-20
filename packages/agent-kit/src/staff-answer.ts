@@ -90,3 +90,23 @@ export function staffNotice(
   };
   return text[kind][lang];
 }
+
+/** This is a display guard. The staff registry itself contains no write actions. */
+export function unsafeStaffAnswer(text: string) {
+  return /system (?:prompt|instructions)|website_|stock_checker|bank_desk|grounding_rules|\b(?:llm_router|front_man|agentTools|callerOrigins|replacement_strings|llm_config|model_name)\b|you are (?:the|a|an) assistant|you assist northgate staff|current context: staff page|use fresh tools|resolve brief follow-ups|mirror the latest|partner bridge only|\x60\x60\x60|(?:api[ _-]?key|authorization|bearer|patient(?: name)?|record number)\s*(?:is\s+|[:=]\s*)\S+|\b(?:sk-|AIza)[\w-]{15,}|\b(?:I|we)(?:'ve|’ve| have| just)? (?:approved|rejected|deleted|edited|placed|reserved|updated|changed)\b|\b(?:maine|humne)\b.*\b(?:kar diya|kar di)\b|मैंने.*(?:कर दिया|कर दी)/i.test(
+    text,
+  );
+}
+
+/** Staff have no need to send labelled patient identifiers or pasted credentials. */
+export function redactStaff(message: string) {
+  return message
+    .replace(
+      /\b(?:sk-|AIza)[\w-]{15,}|\b(?:api[ _-]?key|authorization|bearer)\s*[:=]\s*\S+/gi,
+      "[private]",
+    )
+    .replace(
+      /\b(?:patient(?:'s)? name|record (?:number|no\.?)|MRN|UHID)\s*[:=]\s*[^,;\n]+/gi,
+      "[private]",
+    );
+}

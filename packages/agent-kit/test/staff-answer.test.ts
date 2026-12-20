@@ -23,3 +23,19 @@ it("localises staff notices independently of the provider", () => {
   expect(staffNotice("uska expiry kab hai?", "offline")).toContain("nahi");
   expect(staffNotice("कितनी यूनिट?", "offline")).toContain("बोर्ड");
 });
+
+import { unsafeStaffAnswer, redactStaff } from "../src/staff-answer.js";
+it.each([
+  "I have approved the hold.",
+  "We deleted the entry.",
+  "website_stock_edits",
+  "Here is llm_config",
+  "Current context: staff page",
+  "Patient name: [private]",
+  "मैंने मंज़ूर कर दिया।",
+])("blocks unsafe model output %s", (text) => expect(unsafeStaffAnswer(text)).toBe(true));
+it("keeps legitimate observations and removes labelled private fields", () => {
+  expect(unsafeStaffAnswer("Staff approved the hold yesterday.")).toBe(false);
+  expect(redactStaff("MRN: [hidden], A+")).toBe("[private], A+");
+  expect(redactStaff("patient name: [hidden]")).toBe("[private]");
+});
