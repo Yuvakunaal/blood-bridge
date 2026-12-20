@@ -188,7 +188,20 @@ root directory `apps/blood-bank`.
 - The no-key guided demo does not cover holds. Its chips do not offer Reserve.
 - Blood Bridge does not poll hold status. The coordinator asks with the chip.
 - Staff actions are not signed in. Northgate's staff page stays open so judges can
-  approve holds, as `docs/blood_bridge.md` section 8.13 requires.
+  approve holds, as `docs/blood_bridge.md` section 8.13 requires. This is a limit of
+  the sample, not a safety design:
+  - Anyone who can reach the staff page can approve or reject a hold and edit stock.
+  - The API refuses writes sent by another site's page (its Origin check), but it
+    accepts calls from programs outside a browser, such as curl or a script, which send
+    no Origin header. Such a program can save, approve or reject a hold without anyone
+    pressing Confirm hold or Approve.
+  - In a browser, a hold is saved only from Confirm hold in Northgate's own window, and
+    approved only from Approve and then "Approve hold" on the staff page. Repo scripts
+    that confirm or approve use a disposable in-memory database
+    (`scripts/isolated_bank.py`), never the local or deployed one.
+  - A real deployment would need staff sign-in, with every write checked against the
+    signed-in staff member on the server. A header check alone would not do: a program
+    can send any header.
 
 ## UI cleanup after the live Gemini test (20 Dec 2026)
 
