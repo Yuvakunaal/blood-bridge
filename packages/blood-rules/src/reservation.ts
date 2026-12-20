@@ -30,3 +30,16 @@ export function allocation(ranked: RankedOffer[], recipient: BloodGroup, needed:
 export function quantities(lines: Allocation[]) {
   return lines.map((l) => `${l.units} ${formatGroup(l.group)}`).join(" + ");
 }
+
+/** Take the preferred donor groups at one bank, even if the exact group is absent.
+ * Rows are eligible, unique per group and sorted by donor preference. */
+export function takeStock(rows: readonly RankedOffer[], units: number) {
+  const lines: Allocation[] = [];
+  for (const { offer } of rows) {
+    if (!units) break;
+    const take = Math.min(units, offer.unitsAvailable);
+    lines.push({ group: offer.group, units: take });
+    units -= take;
+  }
+  return lines;
+}

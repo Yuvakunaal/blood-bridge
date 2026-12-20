@@ -50,3 +50,4 @@ export type {
 export { namesEmergency, namesUrgency, resolveSpokenTime, timeText } from "./spoken-time.js";
 export type { SpokenTime } from "./spoken-time.js";
 export { allocation, quantities, type Allocation } from "./reservation.js";
+export { rankBanks, type BankAllocation, type BankRanking } from "./bank-ranking.js";

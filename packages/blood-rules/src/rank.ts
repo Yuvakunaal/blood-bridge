@@ -258,28 +258,28 @@ function describe(
   return reasons;
 }
 
-function malformedReason(offer: Offer): string | null {
+export function malformedReason(offer: Offer): string | null {
   if (!offer || typeof offer !== "object") return "The offer is not an object.";
-  if (typeof offer.bankId !== "string" || !offer.bankId) return "The offer has no bank id.";
-  if (typeof offer.bankName !== "string" || !offer.bankName) return "The offer has no bank name.";
+  if (typeof offer.bankId !== "string" || !offer.bankId.trim()) return "The offer has no bank id.";
+  if (typeof offer.bankName !== "string" || !offer.bankName.trim())
+    return "The offer has no bank name.";
   if (!isBloodGroup(offer.group)) return `"${String(offer.group)}" is not a standard blood group.`;
-  if (!Number.isInteger(offer.unitsAvailable) || offer.unitsAvailable < 0)
+  if (!Number.isSafeInteger(offer.unitsAvailable) || offer.unitsAvailable < 0)
     return "The unit count is not a whole number of zero or more.";
   if (!Number.isFinite(offer.travelMinutes) || offer.travelMinutes < 0)
     return "The travel time is not a number of zero or more.";
-  if (
-    typeof offer.earliestExpiry !== "string" ||
-    !ISO_DATE.test(offer.earliestExpiry) ||
-    Number.isNaN(Date.parse(offer.earliestExpiry))
-  ) {
+  if (typeof offer.earliestExpiry !== "string" || !validDate(offer.earliestExpiry)) {
     return "The expiry is not a valid date.";
   }
-  if (
-    typeof offer.updatedAt !== "string" ||
-    !ISO_DATE.test(offer.updatedAt) ||
-    Number.isNaN(Date.parse(offer.updatedAt))
-  ) {
+  if (typeof offer.updatedAt !== "string" || !validDate(offer.updatedAt)) {
     return "The update time is not a valid date.";
   }
   return null;
+}
+
+// Date.parse alone normalizes impossible dates such as 30 February.
+export function validDate(value: string): boolean {
+  if (!ISO_DATE.test(value) || !Number.isFinite(Date.parse(value))) return false;
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().slice(0, 10) === day && !value.includes("T24:");
 }

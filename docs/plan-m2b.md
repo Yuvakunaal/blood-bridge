@@ -235,3 +235,29 @@ to Northgate. Do not use it to initialize the other banks.
 - The desk guided demo passed at all three widths. Five measured runs retained
   draft 2, sign-off 3, ask Northgate 1, reserve 1 and status 1 provider calls.
 - Lint, typecheck, 1,067 tests in 60 files and agent:check passed.
+
+## Step 3 results — 20 December 2026
+
+The new `rankBanks(request, offers, now)` in packages/blood-rules returns
+ranked banks, late banks with minutes late, excluded rows with reasons, a
+single-bank or split recommendation and the uncovered quantity. An incomplete
+supply has no recommendation. Step 4 will connect these results to the desk.
+The caller must verify bank identity and match replies to the signed request.
+
+- Each group counts once per bank. Identical repeats collapse. Conflicting
+  counts or dates exclude that group. Conflicting names or travel times
+  exclude that bank. Stale rows keep their warnings.
+- Arrival in the deadline minute qualifies. A complete single bank wins
+  before considering splits. Plans maximize units in donor preference order,
+  then minimize last arrival. Expiry compares only allocated units, earliest
+  first. Fewer banks and stable bank IDs settle ties.
+- All seed cases passed, including Riverside 8 plus Northgate 1 for 9 O−,
+  a one-unit shortfall without Riverside and Hillview five minutes late
+  with 45 minutes remaining. Randomized checks covered reply order,
+  compatibility, stock limits and shortfalls.
+- Lint, typecheck, 1,086 tests in 61 files and agent:check passed. The
+  existing desk demo and three bank browser checks passed at 1440, 1024
+  and 390 px without console errors. No site rebuild or deployment.
+- Ranking and allocation take zero provider calls. Five stand-in runs of the
+  current desk measured draft 2, sign-off 3, Northgate 1, reserve 1 and
+  status 1. The tested staff stock question took two calls per language.
