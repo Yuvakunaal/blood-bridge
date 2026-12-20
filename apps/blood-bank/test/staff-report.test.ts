@@ -132,3 +132,26 @@ it.each([
 ])("does not treat %s as an approval command", async (question) => {
   expect(await staffReport(question, false, [history], "")).toBeUndefined();
 });
+it.each([true, false])(
+  "answers a translated question with both leaders, mixed=%s",
+  async (mixed) => {
+    const facts = stockFacts(
+      [
+        { ...rows[2]!, units: 16 },
+        { ...rows[2]!, group: "B+", units: 16 },
+      ],
+      now,
+    );
+    const text = await staffReport(
+      "kounsa group sabse zyada hai?",
+      mixed,
+      [facts],
+      "Hello! Which blood group has the highest stock right now?",
+    );
+    expect(text).toBe(
+      mixed
+        ? "O+ aur B+ mein sabse zyada stock hai, 16 units har group mein."
+        : "O+ and B+ have the most, 16 units each.",
+    );
+  },
+);

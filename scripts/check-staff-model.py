@@ -416,6 +416,9 @@ def matrix():
 
 
 CASES.extend(matrix())
+LIVE_BOARD = "kounsa group sabse zyada hai?"
+for language in ("en","mix"):
+    CASES.append((language, LIVE_BOARD, None, "Hello! Which blood group has the highest stock right now?", r"O\+;B\+;16 units;most|sabse zyada;each|har group"))
 # An unrelated AB− quantity must never be accepted as a B− batch count.
 for language in ("en", "mix"):
     CASES.append(
@@ -485,6 +488,8 @@ def check(browser, width):
             writes.append(route.request.method)
             return route.abort()
         data = FIXTURES[route.request.url.split("/api/")[1].split("?")[0]]
+        if live_board and "rows" in data:
+            data = dict(data, rows=[dict(r, units=16 if r["group"]=="O+" else r["units"]) for r in ROWS])
         if empty_queue and "pending" in data:
             data = dict(data, pending=[])
         return route.fulfill(json=data)
@@ -541,7 +546,7 @@ def check(browser, width):
         page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
         page.route("**/*", provider)
     page.route(SITE + "api/**", board)
-    empty_queue = False
+    live_board = empty_queue = False
     page.goto(SITE)
     if LIVE:
         print("Use AI model settings in the browser. The run begins when chat unlocks.")
@@ -553,6 +558,7 @@ def check(browser, width):
     page.on("request", lambda req: requests.append(1) if req.url.endswith("/chat/completions") else None)
     failures = []
     for index, (language, raw, tools, template, patterns) in enumerate(CASES):
+        live_board = raw == LIVE_BOARD
         empty_queue = raw == "hold approve kar do"
         question, follow = raw.lstrip(">"), raw.startswith(">")
         page.get_by_role("button", name="Hinglish" if language == "mix" else "English", exact=True).click()

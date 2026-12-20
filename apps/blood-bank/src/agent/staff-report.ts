@@ -65,6 +65,29 @@ export async function staffReport(
         : "Shift report incomplete. Refresh stock and holds.";
     return shiftLines(stock, holds, mixed);
   }
+  // A translated question can be fluent but contain no board facts at all.
+  if (
+    /\b(?:sabse\s+(?:zya?da|jyada|zyaada)|highest|most|maximum)\b/i.test(question) &&
+    /\b(?:group|stock|blood|type)\b/i.test(question) &&
+    !/hold|expir|recent|edit|change|(?:AB|A|B|O)[+−-]/i.test(question)
+  ) {
+    const stock = await stockFor(results);
+    if (stock?.most.length) {
+      const leaders = stock.most;
+      const count = stock.rows.find((r) => r.group === leaders[0])!.units;
+      const names = new Intl.ListFormat("en").format(leaders);
+      const amount = count === 1 ? "1 unit" : count + " units";
+      const tied = leaders.length > 1;
+      if (mixed)
+        return (
+          names.replace(" and ", " aur ") +
+          " mein sabse zyada stock hai, " +
+          amount +
+          (tied ? " har group mein." : ".")
+        );
+      return names + (tied ? " have" : " has") + " the most, " + amount + (tied ? " each." : ".");
+    }
+  }
   // A decision request needs the real queue state even when the model
   // supplied only a generic read-only refusal. Leave simulations alone.
   const approve =
