@@ -443,6 +443,7 @@ export function installTurnGuard(
     const message = typeof args[0] === "string" ? args[0] : "";
     const turn = (plan = new TurnPlan(isHinglish(message) ? fromHinglish(message) : message));
     turn.hinglish = isHinglish(message);
+    chatActivity.setState({ hinglish: turn.hinglish });
     /**
      * The AI provider refused with a rate limit or quota (429): no reply, and one plain
      * note under the message. No counts and no timers.

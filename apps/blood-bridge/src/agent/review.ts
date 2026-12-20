@@ -1,4 +1,10 @@
-import { postNote, type PageReview, type ReviewItem } from "@bb/agent-kit";
+import {
+  chatActivity,
+  postNote,
+  toHinglish,
+  type PageReview,
+  type ReviewItem,
+} from "@bb/agent-kit";
 import type { DeskRequest } from "@bb/schemas";
 import { createStore } from "zustand/vanilla";
 import { conversation } from "../desk/conversation.js";
@@ -26,7 +32,8 @@ export const reviewSignOff: PageReview = (item: ReviewItem) => {
   const check = desk.checkSignOff(item.arguments.expectedVersion);
   if (!check.ok) throw new Error(check.reason);
   // One read-back line in the chat, then the real dialog.
-  postNote(conversation.readBack(check.request));
+  const readBack = conversation.readBack(check.request);
+  postNote(chatActivity.getState().hinglish ? toHinglish(readBack) : readBack);
   return new Promise<boolean>((resolve) => {
     signOffReviews.setState({
       pending: {

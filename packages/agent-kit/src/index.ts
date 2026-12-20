@@ -28,6 +28,7 @@ export {
   HINGLISH_ASK,
   HINGLISH_NOTE,
   fromHinglish,
+  hinglishLabel,
   isHinglish,
   isHinglishFiller,
   toHinglish,

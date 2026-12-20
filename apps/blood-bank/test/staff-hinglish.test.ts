@@ -43,7 +43,7 @@ describe("10 Hinglish staff messages", () => {
     ],
     [
       "kaunse group kam hain",
-      ["**Low stock:**", "A− · 3 units · Low stock", "**No units:** koi group khaali nahi."],
+      ["**Kam stock wale groups:**", "A− · 3 units · Low stock", "Koi group khaali nahi hai."],
     ],
     ["sabse pehle kya expire hoga", ["**Sabse pehle use karein:**", "B− · 2 units"]],
     // Holds
@@ -65,6 +65,10 @@ describe("10 Hinglish staff messages", () => {
   ])("%s", async (message, expected) => {
     const reply = await staffReply(message);
     for (const text of expected) expect(reply, message).toContain(text);
+    // One style for the whole reply: no English headings or labels around Hinglish.
+    expect(reply, message).not.toMatch(
+      /\*\*(?:No units|Low stock|Use first|Waiting for approval|Decided today):\*\*| · (?:placed|needed by|decided|earliest expiry|updated) /,
+    );
   });
 
   it("changes nothing from Hinglish chat", () => {

@@ -1,4 +1,11 @@
-import { chatActivity, continuePlan, postExchange, sendAsVisitor } from "@bb/agent-kit";
+import {
+  chatActivity,
+  continuePlan,
+  hinglishLabel,
+  postExchange,
+  sendAsVisitor,
+  toHinglish,
+} from "@bb/agent-kit";
 import { Button } from "@bb/ui";
 import { useStore } from "zustand";
 import { conversation } from "../desk/conversation.js";
@@ -15,7 +22,10 @@ export function ChatChoices() {
   const pending = useStore(conversation.store, (s) => s.pending);
   const queued = useStore(conversation.store, (s) => s.queued);
   const deskStatus = useStore(desk.store, (s) => s.status);
-  const { active, demo } = useStore(chatActivity);
+  const { active, demo, hinglish } = useStore(chatActivity);
+  // After a Hinglish message, the answers and what code says back follow its style.
+  const say = (text: string) => (hinglish ? toHinglish(text) : text);
+  const label = (text: string) => (hinglish ? hinglishLabel(text) : text);
   // Re-render when the desk changes, so the next steps follow it.
   useStore(desk.store, (s) => `${s.status}:${s.offers.length}`);
   if (active) return null;
@@ -27,7 +37,7 @@ export function ChatChoices() {
 
   const choose = (id: string, label: string) => {
     const outcome = conversation.choose(id);
-    postExchange(label, outcome.message);
+    postExchange(label, say(outcome.message));
     // "Draft…, sign it off and ask Northgate", stopped by this question: go on.
     if (outcome.saved) continuePlan();
     else if (!("ask" in outcome && outcome.ask) && !("typed" in outcome))
@@ -38,7 +48,7 @@ export function ChatChoices() {
     <div className="border-t border-line px-4 py-3">
       {pending ? (
         <p aria-live="polite" className="font-mono text-xs text-muted" data-testid="chat-sofar">
-          {conversation.sofar(pending)}
+          {say(conversation.sofar(pending))}
         </p>
       ) : null}
       {question ? (
@@ -48,8 +58,12 @@ export function ChatChoices() {
           className={`flex flex-wrap gap-2${pending ? " mt-2" : ""}`}
         >
           {question.choices.map((choice) => (
-            <Button key={choice.id} size="sm" onClick={() => choose(choice.id, choice.label)}>
-              {choice.label}
+            <Button
+              key={choice.id}
+              size="sm"
+              onClick={() => choose(choice.id, label(choice.label))}
+            >
+              {label(choice.label)}
             </Button>
           ))}
         </div>

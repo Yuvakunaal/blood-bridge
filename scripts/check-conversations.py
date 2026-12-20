@@ -501,6 +501,25 @@ def no_stray_signoff(browser):
 
 
 @scenario
+def hinglish_desk(browser):
+    """A Hinglish draft, its question, a change and the sign-off: answered in Hinglish, with
+    every fact from code."""
+    chat = Chat(browser)
+    _, reply = chat.say("O+ wala blood chahiye, 2 unit, jaldi", dict(group="O+", units=2, urgency="urgent"))
+    assert reply == "Kab tak chahiye?", reply
+    assert chat.choices() == ["1 ghante ke andar", "Aaj raat 23:00", "Samay chuniye"], chat.choices()
+    _, reply = chat.say("aaj shaam 5 baje tak", dict(neededBy=iso("2026-12-18T17:00:00"), neededByText="aaj shaam 5 baje tak"))
+    assert reply == ("Draft save ho gaya (version 1): O+, 2 units red cells, Urgent, Fri 18 Dec, 17:00 (5 h mein) "
+                     "tak chahiye. Sign-off se pehle check kar lijiye."), reply
+    _, reply = chat.say("3 unit kar do", dict(units=3))
+    assert reply.startswith("Badlav: Units 2 → 3. Draft save ho gaya (version 2): O+, 3 units red cells"), reply
+    _, reply = chat.say("sign off kar do")
+    assert reply == "Request sign off ho gayi. Ab Northgate se stock pooch sakte hain.", reply
+    assert notes(chat)[-1].startswith("Sign off ho raha hai: O+, 3 units red cells, Urgent"), notes(chat)
+    return 0
+
+
+@scenario
 def stock_before_signoff(browser):
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)

@@ -103,16 +103,47 @@ export function isHinglishFiller(text: string) {
 const G = "((?:AB|A|B|O)[+−-])";
 const N = "(\\d+)";
 const UNITS = `${N} units?`;
-const REPLIES: [RegExp, string][] = [
+/** "in 5 h" → "5 h mein": a time from now, the Hinglish way round. */
+const fromNow = (text: string) => text.replace(/\bin (\d[^()]*?)(?=\)|$)/g, "$1 mein");
+/** The request line "O−, 2 units red cells, Urgent, needed by Fri 18 Dec, 17:00 (in 5 h)". */
+const REQ = `${"((?:AB|A|B|O)[+−-])"}, (\\d+) units? red cells, (\\w+), needed by ([^.\\n]+)`;
+const reqLine = (g: string, n: string, u: string, w: string) =>
+  `${g}, ${n} ${n === "1" ? "unit" : "units"} red cells, ${u}, ${fromNow(w)} tak chahiye`;
+const RANK_WORDS: Record<string, string> = {
+  "exact match": "exact match",
+  "compatible substitute": "compatible substitute",
+  "full supply": "poori supply",
+  "partial supply": "adhoori supply",
+  "fresh stock": "taaza stock",
+  "stock may be out of date": "stock purana ho sakta hai",
+  "stock needs rechecking": "stock dobara check karna hoga",
+  "Exact match": "Exact match",
+  "Compatible substitute": "Compatible substitute",
+};
+const rankWords = (text: string) =>
+  text.replace(
+    /\b(?:exact match|compatible substitute|full supply|partial supply|fresh stock|stock may be out of date|stock needs rechecking)\b/gi,
+    (w) => RANK_WORDS[w] ?? RANK_WORDS[w.toLowerCase()] ?? w,
+  );
+
+type Reply = string | ((...match: string[]) => string);
+const REPLIES: [RegExp, Reply][] = [
   // Northgate staff page.
   [/^Here is Northgate’s red cell stock\./gm, "Northgate ka red cell stock yeh hai:"],
-  [/\*\*No units:\*\* none\./g, "**No units:** koi group khaali nahi."],
-  [/\*\*Low stock:\*\* none\./g, "**Low stock:** koi group kam nahi."],
+  [/\*\*No units:\*\* none\./g, "Koi group khaali nahi hai."],
+  [/^No groups are out of stock\.$/gm, "Koi group khaali nahi hai."],
+  [/\*\*No units:\*\*/g, "**Khaali groups:**"],
+  [/\*\*Low stock:\*\* none\./g, "Koi group kam nahi hai."],
+  [/\*\*Low stock:\*\*/g, "**Kam stock wale groups:**"],
   [/\*\*Use first within 7 days:\*\* none\./g, "**7 din mein koi expiry nahi.**"],
   [/\*\*Use first within 7 days:\*\*/g, "**7 din mein expire, pehle use karein:**"],
   [/\*\*Use first:\*\*/g, "**Sabse pehle use karein:**"],
   [/Latest update across the whole table: /g, "Poori table ka latest update: "],
   [/ · earliest expiry /g, " · sabse pehli expiry "],
+  // A hold line on the staff board: "· placed …· needed by …· decided …".
+  [/ · placed /g, " · laga "],
+  [/ · needed by /g, " · kab tak chahiye "],
+  [/ · decided /g, " · faisla "],
   [/ · updated (.+?) ago\b/g, " · $1 pehle update hua"],
   [/ \((\d[^()]*?) ago\)\./g, " ($1 pehle)."],
   [/^No holds waiting\.$/gm, "Koi hold approval ke liye pending nahi hai."],
@@ -200,6 +231,161 @@ const REPLIES: [RegExp, string][] = [
     /^(\S+) isn't a blood group\. The red cell groups are (.+)\.$/gm,
     "$1 koi blood group nahi hai. Red cell groups hain: $2.",
   ],
+  // Blood Bridge desk: draft questions and confirmations.
+  [/Which blood group is the patient\?/g, "Patient ka blood group kya hai?"],
+  [
+    /How many units of red cells are needed\? Please give a whole number from 1 to 10\./g,
+    "Red cells ke kitne units chahiye? 1 se 10 tak ek poori sankhya bataiye.",
+  ],
+  [new RegExp(`How many units of ${G} red cells\\?`, "g"), "$1 red cells ke kitne units chahiye?"],
+  [
+    new RegExp(
+      `${N} units is more than Blood Bridge handles in one request \\(at most ${N}\\)\\. For more, call the blood banks directly\\. How many units for this request\\?`,
+      "g",
+    ),
+    "Ek request mein Blood Bridge zyada se zyada $2 units leta hai, $1 nahi. Zyada ke liye blood banks ko seedha call kijiye. Is request ke liye kitne units?",
+  ],
+  [
+    new RegExp(`${N} units is more than usual for one request\\. Is that right\\?`, "g"),
+    "Ek request ke liye $1 units aam se zyada hain. Kya yeh sahi hai?",
+  ],
+  [/0 units: how many units are needed\?/g, "0 units: kitne units chahiye?"],
+  [
+    /Needed now, so I've marked it Emergency\. How soon exactly\?/g,
+    "Abhi chahiye, isliye Emergency mark kiya hai. Theek kitni der mein?",
+  ],
+  [
+    /(\S.*?) has already passed\. By when are they needed\?/g,
+    "$1 nikal chuka hai. Kab tak chahiye?",
+  ],
+  [
+    /That's only (\d+) minutes away \(([^)]+)\)\. How urgent is it\?/g,
+    "Yeh sirf $1 minute door hai ($2). Kitna urgent hai?",
+  ],
+  [
+    /That's only (\d+) minutes away \(([^)]+)\), and it's marked Routine\. Is there time for transport and checks, and is Routine right\?/g,
+    "Yeh sirf $1 minute door hai ($2), aur Routine mark hai. Kya transport aur checks ka samay hai, aur Routine sahi hai?",
+  ],
+  [
+    /That's only (\d+) minutes away \(([^)]+)\)\. Is there time for transport and checks\?/g,
+    "Yeh sirf $1 minute door hai ($2). Kya transport aur checks ka samay hai?",
+  ],
+  [/(?<=^|\. )How urgent is it\?/gm, "Kitna urgent hai?"],
+  [
+    /You marked this (Emergency|Routine), but it's needed (.+?) \(([^)]+)\)\. Is that right\?/g,
+    (_, u: string, at: string, w: string) =>
+      `Aapne ${u} mark kiya, lekin yeh ${fromNow(at)} chahiye (${w}). Kya yeh sahi hai?`,
+  ],
+  [
+    new RegExp(`Last request was ${G}, this one is ${G}\\. New patient\\?`, "g"),
+    "Pichhli request $1 ki thi, yeh $2 ki hai. Naya patient?",
+  ],
+  [
+    /That's (.+?) away \(([^)]+)\)\. Is the date right\?/g,
+    "Yeh $1 door hai ($2). Kya date sahi hai?",
+  ],
+  [/"([^"]+)": morning or evening\?/g, '"$1": subah ya shaam?'],
+  [
+    /It's around midnight\. Which day do you mean by tomorrow\?/g,
+    "Abhi aadhi raat ka samay hai. Kal se aapka matlab kaunsa din hai?",
+  ],
+  [/Finish the request\. (?=So far: )/g, "Request poori kijiye. "],
+  [
+    /(?<=^|\. )So far: (.+)$/gm,
+    (_, rest: string) => `Ab tak: ${rest.replace(/needed by/g, "kab tak")}`,
+  ],
+  // Draft changes.
+  [
+    /^Changed: (.+?)\. (?=Draft saved)/gm,
+    (_, what: string) => `Badlav: ${what.replace(/\bNeeded by\b/g, "Kab tak")}. `,
+  ],
+  [
+    new RegExp(
+      `(?<=^|\\. )Draft saved \\(version ${N}\\): ${REQ}\\. Review it before sign-off\\.`,
+      "gm",
+    ),
+    (_, v: string, g: string, n: string, u: string, w: string) =>
+      `Draft save ho gaya (version ${v}): ${reqLine(g, n, u, w)}. Sign-off se pehle check kar lijiye.`,
+  ],
+  [
+    new RegExp(`^Signing off: ${REQ}\\. Patient details stay on this page\\.$`, "gm"),
+    (_, g: string, n: string, u: string, w: string) =>
+      `Sign off ho raha hai: ${reqLine(g, n, u, w)}. Patient ki jaankari isi page par rehti hai.`,
+  ],
+  // Status and the next step.
+  [
+    new RegExp(`\\*\\*Draft version ${N}\\*\\*, not signed off yet: ${REQ}\\.`, "g"),
+    (_, v: string, g: string, n: string, u: string, w: string) =>
+      `**Draft version ${v}**, abhi sign off nahi hua: ${reqLine(g, n, u, w)}.`,
+  ],
+  [
+    new RegExp(`\\*\\*Signed off\\*\\*(?: at (\\d{2}:\\d{2}))?: ${REQ}\\.`, "g"),
+    (_, at: string | undefined, g: string, n: string, u: string, w: string) =>
+      `**Sign off hua**${at ? ` ${at} par` : ""}: ${reqLine(g, n, u, w)}.`,
+  ],
+  [
+    /\*\*Offers:\*\* none yet\. Northgate has not been asked\./g,
+    "**Offers:** abhi koi nahi. Northgate se abhi nahi poocha gaya.",
+  ],
+  [
+    new RegExp(`\\*\\*Offers:\\*\\* ${N} groups? offered by (.+?)\\.(?= |$)`, "gm"),
+    "**Offers:** $2 ne $1 group offer kiye.",
+  ],
+  [
+    new RegExp(
+      `\\*\\*Ranked first:\\*\\* (.+?), ${UNITS} of ${G} available at the time of the offer \\(([^)]+), (\\d+) min away\\)\\.`,
+      "g",
+    ),
+    (_, bank: string, n: string, g: string, how: string, min: string) =>
+      `**Sabse upar:** ${bank}, offer ke samay ${g} ke ${n} units (${rankWords(how)}, ${min} minute door).`,
+  ],
+  [
+    new RegExp(
+      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: approved by \\S+, units reserved\\.`,
+      "g",
+    ),
+    "**Hold:** $1 ($2): $4 ke $3 units, approve ho gaya, units reserve hain.",
+  ],
+  [
+    new RegExp(
+      `\\*\\*Hold:\\*\\* (NGH-[A-Z0-9]{6}) at (\\S+), (\\d+) units? of ${G}: waiting for \\S+ staff\\.`,
+      "g",
+    ),
+    "**Hold:** $1 ($2): $4 ke $3 units, staff ke approval ka intezaar.",
+  ],
+  [
+    /Get draft version (\d+) signed off by a doctor\. Say "sign it off" or press Sign off\./g,
+    'Draft version $1 doctor se sign off karwaiye. "sign it off" boliye ya Sign off dabaiye.',
+  ],
+  [
+    /Ask Northgate for compatible units\. Needed by ([^\n]+?)\.$/gm,
+    (_, w: string) => `Northgate se compatible units poochiye. ${fromNow(w)} tak chahiye.`,
+  ],
+  [
+    /Tell me the request: blood group, units, needed-by time and urgency\. For example: (.+)$/gm,
+    "Request bataiye: blood group, units, kab tak aur kitna urgent. Jaise: $1",
+  ],
+  [/Answer the open question: /g, "Pehle is sawaal ka jawab dijiye: "],
+  [/\*\*Next:\*\* /g, "**Aage:** "],
+  [
+    /Request fulfilled\. No further action needed\./g,
+    "Request poori ho gayi. Aur kuch karne ki zaroorat nahi.",
+  ],
+  [
+    new RegExp(
+      `Reserve (\\d+ units?) of ${G} at (\\S+) \\(ranked first, (\\d+) min away\\): say "([^"]+)"\\. You confirm in \\S+'s window, then \\S+ staff approve\\. Needed by ([^\\n]+?)\\.(?=$| It can)`,
+      "gm",
+    ),
+    (_, n: string, g: string, bank: string, min: string, say: string, w: string) =>
+      `${bank} par ${g} ke ${n} reserve kijiye (sabse upar, ${min} minute door): "${say}" boliye. Aap ${bank} ki window mein confirm karte hain, phir ${bank} staff approve karte hain. ${fromNow(w)} tak chahiye.`,
+  ],
+  [
+    new RegExp(
+      `Waiting for (\\S+) staff to approve hold (\\S+) \\((\\d+ units?) of ${G}\\)\\. Say "check hold status" to ask \\S+ again\\.`,
+      "g",
+    ),
+    '$1 staff ke hold $2 approve karne ka intezaar hai ($4 ke $3). "check hold status" boliye, $1 se dobara poocha jayega.',
+  ],
   // Blood Bridge desk.
   [
     /^The current request is a draft\. Sign it off before contacting Northgate\.$/gm,
@@ -222,7 +408,8 @@ const REPLIES: [RegExp, string][] = [
       `^(.+?) ranks first with ${UNITS} of ${G} red cells, (\\d+) minutes away\\. (.+)$`,
       "gm",
     ),
-    "$1 sabse upar hai: $3 ke $2 units, $4 minute door. $5",
+    (_, bank: string, n: string, g: string, min: string, rest: string) =>
+      `${bank} sabse upar hai: ${g} ke ${n} units, ${min} minute door. ${rankWords(rest)}`,
   ],
   [
     new RegExp(
@@ -232,15 +419,17 @@ const REPLIES: [RegExp, string][] = [
     "$1 ek hi window mein reserve kijiye. Staff har line alag se approve karte hain.",
   ],
   [
-    /^Stock updated by (\S+) staff at (\d{2}:\d{2})( on \d{1,2} \w{3})?\.$/gm,
-    "$1 staff ne stock $2 par update kiya$3.",
+    /^Stock updated by (\S+) staff at (\d{2}:\d{2})(?: on (\d{1,2} \w{3}))?\.$/gm,
+    (_, bank: string, at: string, day?: string) =>
+      `${bank} staff ne stock ${day ? `${day} ko ` : ""}${at} par update kiya.`,
   ],
   [
     new RegExp(
       `^\\*\\*Hold (\\S+) placed at (\\S+):\\*\\* ${UNITS} of ${G} red cells, needed by (.+?)\\. \\*\\*Waiting for \\S+ staff\\*\\* to approve it\\. Nothing leaves \\S+ stock until they do\\.$`,
       "gm",
     ),
-    "**Hold $1 $2 par lag gaya:** $4 ke $3 units, $5 tak chahiye. **$2 staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.",
+    (_, ref: string, bank: string, n: string, g: string, w: string) =>
+      `**Hold ${ref} ${bank} par lag gaya:** ${g} ke ${n} units, ${fromNow(w)} tak chahiye. **${bank} staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.`,
   ],
   [
     new RegExp(`(NGH-[A-Z0-9]{6}): ${UNITS} of ${G} pending approval\\.`, "g"),
@@ -303,8 +492,34 @@ const REPLIES: [RegExp, string][] = [
 
 export function toHinglish(text: string) {
   let out = text;
-  for (const [pattern, hinglish] of REPLIES) out = out.replace(pattern, hinglish);
+  for (const [pattern, hinglish] of REPLIES)
+    out =
+      typeof hinglish === "string"
+        ? out.replace(pattern, hinglish)
+        : out.replace(pattern, (...m) => hinglish(...(m as string[])));
   return out;
+}
+
+/** The desk's answer buttons in Hinglish. Each still applies its answer by id, in code. */
+const LABELS: Record<string, string> = {
+  "Within 30 min": "30 minute ke andar",
+  "Within 1 hour": "1 ghante ke andar",
+  "Pick a time": "Samay chuniye",
+  "Type an amount": "Sankhya likhiye",
+  "Type the group": "Group likhiye",
+  "Change the time": "Samay badliye",
+  "Make it Urgent": "Urgent kijiye",
+  "Make it Emergency": "Emergency kijiye",
+  "Keep Routine": "Routine hi rakhiye",
+  "Keep this time": "Yahi samay rakhiye",
+  "Keep as Emergency": "Emergency hi rakhiye",
+  "Keep as Routine": "Routine hi rakhiye",
+  "Change to Urgent": "Urgent kar dijiye",
+  "Yes, new patient": "Haan, naya patient",
+  "Keep this date": "Yahi date rakhiye",
+};
+export function hinglishLabel(label: string) {
+  return LABELS[label] ?? label.replace(/^Tonight (\d{2}:\d{2})$/, "Aaj raat $1");
 }
 
 /** What to ask when a Hinglish message says nothing to act on, on either site. */

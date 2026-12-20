@@ -4,6 +4,7 @@ import {
   HINGLISH_ASK,
   HINGLISH_NOTE,
   fromHinglish,
+  hinglishLabel,
   isHinglish,
   isHinglishFiller,
   toHinglish,
@@ -70,11 +71,11 @@ describe("code-written desk replies in Hinglish keep every fact", () => {
   it.each([
     [
       "Northgate Blood Centre ranks first with 6 units of O− red cells, 35 minutes away. Exact match, full supply, fresh stock.\n\nStock updated by Northgate staff at 03:25.",
-      "Northgate Blood Centre sabse upar hai: O− ke 6 units, 35 minute door. Exact match, full supply, fresh stock.\n\nNorthgate staff ne stock 03:25 par update kiya.",
+      "Northgate Blood Centre sabse upar hai: O− ke 6 units, 35 minute door. Exact match, poori supply, taaza stock.\n\nNorthgate staff ne stock 03:25 par update kiya.",
     ],
     [
       "**Hold NGH-8JJ2JC placed at Northgate:** 2 units of O− red cells, needed by Sun 20 Dec, 07:00 (in 3 h 31 min). **Waiting for Northgate staff** to approve it. Nothing leaves Northgate's stock until they do.",
-      "**Hold NGH-8JJ2JC Northgate par lag gaya:** O− ke 2 units, Sun 20 Dec, 07:00 (in 3 h 31 min) tak chahiye. **Northgate staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.",
+      "**Hold NGH-8JJ2JC Northgate par lag gaya:** O− ke 2 units, Sun 20 Dec, 07:00 (3 h 31 min mein) tak chahiye. **Northgate staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.",
     ],
     [
       "**Northgate approved hold NGH-8JJ2JC:** 2 units of O− red cells are reserved for this request.",
@@ -86,10 +87,52 @@ describe("code-written desk replies in Hinglish keep every fact", () => {
     ],
     [
       "Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Sun 20 Dec, 21:00 (in 18 h). Review it before sign-off.",
-      "Draft save ho gaya (version 1): O−, 2 units red cells, Urgent, Sun 20 Dec, 21:00 (in 18 h) tak chahiye. Sign-off se pehle check kar lijiye.",
+      "Draft save ho gaya (version 1): O−, 2 units red cells, Urgent, Sun 20 Dec, 21:00 (18 h mein) tak chahiye. Sign-off se pehle check kar lijiye.",
+    ],
+    // Draft changes and confirmations (5): the whole reply in Hinglish.
+    [
+      "Changed: Units 2 → 3, Needed by Fri 18 Dec, 17:00 → Fri 18 Dec, 13:00. Draft saved (version 2): O+, 3 units red cells, Urgent, needed by Fri 18 Dec, 13:00 (in 1 h). Review it before sign-off.",
+      "Badlav: Units 2 → 3, Kab tak Fri 18 Dec, 17:00 → Fri 18 Dec, 13:00. Draft save ho gaya (version 2): O+, 3 units red cells, Urgent, Fri 18 Dec, 13:00 (1 h mein) tak chahiye. Sign-off se pehle check kar lijiye.",
+    ],
+    [
+      "Signing off: O+, 1 unit red cells, Emergency, needed by Fri 18 Dec, 13:00 (in 1 h). Patient details stay on this page.",
+      "Sign off ho raha hai: O+, 1 unit red cells, Emergency, Fri 18 Dec, 13:00 (1 h mein) tak chahiye. Patient ki jaankari isi page par rehti hai.",
+    ],
+    [
+      "You marked this Emergency, but it's needed in 47 h (Sun 20 Dec, 11:00). Is that right?",
+      "Aapne Emergency mark kiya, lekin yeh 47 h mein chahiye (Sun 20 Dec, 11:00). Kya yeh sahi hai?",
+    ],
+    ["How many units of O+ red cells?", "O+ red cells ke kitne units chahiye?"],
+    [
+      "**Signed off** at 12:00: O+, 3 units red cells, Emergency, needed by Fri 18 Dec, 13:00 (in 1 h).\n\n**Offers:** none yet. Northgate has not been asked.\n\n**Next:** Ask Northgate for compatible units. Needed by Fri 18 Dec, 13:00 (in 1 h).",
+      "**Sign off hua** 12:00 par: O+, 3 units red cells, Emergency, Fri 18 Dec, 13:00 (1 h mein) tak chahiye.\n\n**Offers:** abhi koi nahi. Northgate se abhi nahi poocha gaya.\n\n**Aage:** Northgate se compatible units poochiye. Fri 18 Dec, 13:00 (1 h mein) tak chahiye.",
+    ],
+    [
+      "Stock updated by Northgate staff at 15:01 on 20 Dec.",
+      "Northgate staff ne stock 20 Dec ko 15:01 par update kiya.",
+    ],
+    // Northgate's staff board (5, message 37): no English heading around Hinglish.
+    [
+      "**No units:** none.\n\n**Low stock:**\n- B− · 2 units · Low · earliest expiry 24 Dec · updated 3 h ago",
+      "Koi group khaali nahi hai.\n\n**Kam stock wale groups:**\n- B− · 2 units · Low · sabse pehli expiry 24 Dec · 3 h pehle update hua",
     ],
   ])("%s", (english, hinglish) => {
     expect(toHinglish(english)).toBe(hinglish);
+  });
+
+  it("keeps every number, group and reference of the English reply", () => {
+    const english =
+      "Changed: Units 2 → 3. Draft saved (version 4): AB−, 3 units red cells, Routine, needed by Sat 19 Dec, 09:30 (in 21 h). Review it before sign-off.";
+    const facts = english.match(/\d+(?::\d+)?|(?:AB|A|B|O)[+−]|NGH-\w+/g)!;
+    const hinglish = toHinglish(english);
+    for (const fact of facts) expect(hinglish).toContain(fact);
+  });
+
+  it("answer buttons read in Hinglish", () => {
+    expect(hinglishLabel("Within 1 hour")).toBe("1 ghante ke andar");
+    expect(hinglishLabel("Keep as Emergency")).toBe("Emergency hi rakhiye");
+    expect(hinglishLabel("Tonight 23:00")).toBe("Aaj raat 23:00");
+    expect(hinglishLabel("2 units")).toBe("2 units");
   });
 
   it("leaves a sentence with no template as code wrote it", () => {

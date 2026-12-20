@@ -97,7 +97,7 @@ def check(browser, width):
         "only help",
         "Approve button",
         f"O\\+ · {counts['O+']} units · \\w+ · sabse pehli expiry",
-        "Low stock:",
+        "Kam stock wale groups:|Koi group kam nahi hai",
         "Sabse pehle use karein",
         "Approval ke liye pending|Koi hold approval ke liye pending nahi",
         "Aaj ke decisions|Approval ke liye pending|Aaj koi hold",

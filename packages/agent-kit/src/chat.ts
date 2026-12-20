@@ -17,6 +17,8 @@ export const chatActivity = createStore<{
   diagnostic?: string;
   /** A calm note about the last turn, such as an answer written from a bank's records. */
   notice?: string;
+  /** The last message was Hinglish: code-written answers outside a turn follow its style. */
+  hinglish?: boolean;
   active: boolean;
   demo: boolean;
   /**
@@ -42,7 +44,7 @@ let generation = 0;
 export function resetChatContext() {
   generation++;
   if (engineRef?.history) engineRef.history = [];
-  chatActivity.setState({ followUp: null, redacted: false });
+  chatActivity.setState({ followUp: null, redacted: false, hinglish: false });
   forgetStock();
 }
 
