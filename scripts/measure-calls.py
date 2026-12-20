@@ -98,15 +98,15 @@ def plan(body, needed_iso):
             return tool("website_rank_offers", {})
         return text("Ranked.")
     if "website_draft_request" not in done:
-        return tool("website_draft_request", dict(group="O negative", units=2, urgency="urgent", neededBy=needed_iso))
+        return tool("website_draft_request", dict(group="O positive", units=2, urgency="urgent", neededBy=needed_iso))
     return text("Draft saved.")
 
 
-def main():
+def main(language, switch=False):
     now = datetime.now(IST)
     words, at = needed_by_text(now)
     turns = [
-        ("draft", f"Draft an urgent request for 2 units of O negative red cells, needed by {words}."),
+        ("draft", f"Draft an urgent request for 2 units of O positive red cells, needed by {words}."),
         ("sign-off", "Sign off the request."),
         ("northgate", "Ask Northgate for compatible stock and rank the offers."),
         ("reserve", "Reserve 2 units at Northgate."),
@@ -141,8 +141,13 @@ def main():
         context.on("page", lambda pg: popups.append(pg))
         page.goto(DESK)
         page.wait_for_selector("#ns-input", state="attached")
+        page.get_by_role("button", name=language, exact=True).click()
         for name, message in turns:
             if name == "status":
+                assert page.get_by_role("button",name="Check hold status", exact=True).count()
+                assert not page.get_by_role("button",name="Reserve 2 units at Northgate").count()
+                if switch:
+                    page.get_by_role("button", name="English", exact=True).click()
                 ref=page.evaluate("JSON.parse(sessionStorage.getItem('blood-bridge.desk.v1')).hold.reference")
                 print("test staff approved:",bank.approve(ref))
             calls.clear()
@@ -171,8 +176,8 @@ def main():
         browser.close()
     print("console errors:", errors or "none")
     print(json.dumps(counts))
-    return all(n <= 4 for n in counts.values()) and hold and hold["status"] == "approved"
+    return not errors and len(bank.created)==0 and all(n <= 4 for n in counts.values()) and hold and hold["status"] == "approved"
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    sys.exit(0 if main("Hinglish",True) and main("English") and main("Hinglish") else 1)

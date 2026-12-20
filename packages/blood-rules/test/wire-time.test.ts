@@ -4,6 +4,7 @@ import { parseWireTime, wireTime } from "../src/wire-time.js";
 describe("needed-by times in messages to banks", () => {
   const now = new Date("2026-12-20T08:00:00Z"); // 13:30 in Kolkata
   it.each([
+    ["2026-12-20T16:00:37.418Z", "today 21:30:37.418, 20 Dec 2026 (UTC+05:30)"],
     ["2026-12-20T11:13:00.000Z", "today 16:43, 20 Dec 2026 (UTC+05:30)"],
     ["2026-12-20T20:00:00.000Z", "tomorrow 01:30, 21 Dec 2026 (UTC+05:30)"],
     ["2026-12-23T03:30:00.000Z", "Wed 09:00, 23 Dec 2026 (UTC+05:30)"],

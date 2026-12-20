@@ -269,6 +269,7 @@ describe("recording the hold from Northgate's receipt", () => {
     expect(desk.getSnapshot().timeline.at(-1)!.text).toBe(
       "Northgate rejected hold NGH-7K2Q9D: Units reserved for theatre.",
     );
+    expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
   });
 
   it("keeps the hold and reference across a reload", () => {
@@ -359,7 +360,12 @@ describe("the desk's written answers and chips once a hold exists", () => {
       status: "approved",
       decidedAt: START.toISOString(),
     });
-    expect(chat.nextSteps()).toEqual(["What's the status?", "Start a new request"]);
+    expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
+    expect(chat.nextSteps()).toEqual([
+      "Check hold status",
+      "What's the status?",
+      "Start a new request",
+    ]);
     expect(chat.brief().answers.status).toContain(
       "6 units of O− available at the time of the offer",
     );

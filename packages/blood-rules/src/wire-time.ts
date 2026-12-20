@@ -39,7 +39,10 @@ export function wireTime(iso: string, now: Date, timeZone?: string): string {
   const tomorrow = local(new Date(now.getTime() + 86_400_000), timeZone).date;
   const weekday = WEEKDAYS[new Date(`${t.date}T12:00:00Z`).getUTCDay()];
   const word = t.date === today ? "today" : t.date === tomorrow ? "tomorrow" : weekday;
-  return `${word} ${t.time}, ${t.day} ${MONTHS[t.month - 1]} ${t.year} (UTC${t.offset})`;
+  // Receipt validation compares the signed instant, including sub-minute precision.
+  const seconds =
+    at.getUTCSeconds() || at.getUTCMilliseconds() ? at.toISOString().slice(16, 23) : "";
+  return `${word} ${t.time}${seconds}, ${t.day} ${MONTHS[t.month - 1]} ${t.year} (UTC${t.offset})`;
 }
 
 /** The ISO time in a wireTime text, or an ISO time as it is; undefined for anything else. */
@@ -48,13 +51,13 @@ export function parseWireTime(text: string): string | undefined {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value))
     return Number.isNaN(Date.parse(value)) ? undefined : value;
   const m =
-    /^(?:today|tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat) (\d{2}):(\d{2}), (\d{1,2}) ([A-Z][a-z]{2}) (\d{4}) \(UTC([+-]\d{2}:\d{2})\)$/.exec(
+    /^(?:today|tomorrow|Sun|Mon|Tue|Wed|Thu|Fri|Sat) (\d{2}):(\d{2})(?::(?<seconds>\d{2}\.\d{3}))?, (\d{1,2}) ([A-Z][a-z]{2}) (\d{4}) \(UTC([+-]\d{2}:\d{2})\)$/.exec(
       value,
     );
-  const month = m ? MONTHS.indexOf(m[4]!) + 1 : 0;
+  const month = m ? MONTHS.indexOf(m[5]!) + 1 : 0;
   if (!m || !month) return undefined;
   const at = Date.parse(
-    `${m[5]}-${String(month).padStart(2, "0")}-${m[3]!.padStart(2, "0")}T${m[1]}:${m[2]}:00${m[6]}`,
+    `${m[6]}-${String(month).padStart(2, "0")}-${m[4]!.padStart(2, "0")}T${m[1]}:${m[2]}:${m.groups?.seconds ?? "00"}${m[7]}`,
   );
   return Number.isNaN(at) ? undefined : new Date(at).toISOString();
 }

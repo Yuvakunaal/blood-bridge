@@ -230,7 +230,7 @@ export function createConversation(options: ConversationOptions = {}) {
   };
 
   /** The next step once a hold exists. */
-  const holdNext = (h: DeskHold, take: number, requested: number) => {
+  const holdNext = (h: DeskHold, requested: number) => {
     const bank = shortBank(h.bankName);
     switch (h.status) {
       case "pending":
@@ -243,7 +243,7 @@ export function createConversation(options: ConversationOptions = {}) {
       case "rejected":
         return `${bank} rejected hold ${h.reference}: ${h.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
-        return `Hold ${h.reference} expired: ${h.reason ?? "no staff decision in time."} Say "reserve ${take} ${take === 1 ? "unit" : "units"} at ${bank}" to ask again.`;
+        return `Hold ${h.reference} expired: ${h.reason ?? "no staff decision in time."} Start a new request.`;
     }
   };
 
@@ -427,7 +427,7 @@ export function createConversation(options: ConversationOptions = {}) {
       const rest = top.coversAll
         ? ""
         : ` It can supply only ${o.unitsAvailable} of ${r.units} units, so look for the rest elsewhere.`;
-      if (h) next = holdNext(h, take, r.units);
+      if (h) next = holdNext(h, r.units);
       else if (takesHolds(o.bankId) && lines.length > 1)
         next = `Reserve ${quantities(lines)} at ${bank} in one window. Staff approve each line separately.`;
       else if (takesHolds(o.bankId))
@@ -1127,17 +1127,13 @@ export function createConversation(options: ConversationOptions = {}) {
           ? ["Same as before", `Who can donate to ${formatGroup(previous.recipient)}?`]
           : ["Who can donate to O−?", "What can you help with?"];
       if (d.status === "draft") return ["Sign off", "Change something"];
+      if (d.hold) return ["Check hold status", "What's the status?", "Start a new request"];
       if (!d.offers.length)
         return [
           "Ask Northgate for compatible units",
           "What does Northgate have?",
           "What's the status?",
         ];
-      const h = d.hold;
-      if (h?.status === "pending")
-        return ["Check hold status", "What's the status?", "Start a new request"];
-      if (h?.status === "approved" || h?.status === "rejected")
-        return ["What's the status?", "Start a new request"];
       const ranked = desk.rankOffers();
       const top = ranked.ok ? ranked.ranked[0] : undefined;
       if (!desk.inDemo() && top && takesHolds(top.offer.bankId) && d.request) {

@@ -633,13 +633,13 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         };
         return { ok: true, ...intent };
       }
-      const active =
-        state.hold && (state.hold.status === "pending" || state.hold.status === "approved");
-      if (active && state.hold?.lines)
+      if (state.hold && (state.hold.status === "expired" || state.hold.status === "rejected"))
+        return refuse(`Hold ${state.hold.reference} is ${state.hold.status}. Start a new request.`);
+      if (state.hold?.lines)
         return refuse(
           "This request already has a split hold. Check hold status before proceeding.",
         );
-      if (active && state.hold)
+      if (state.hold)
         return refuse(
           state.hold.status === "pending"
             ? `Hold ${state.hold.reference} at ${state.hold.bankName} is already waiting for staff approval. Say "check hold status" to ask again.`
