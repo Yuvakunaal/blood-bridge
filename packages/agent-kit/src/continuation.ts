@@ -331,7 +331,7 @@ export function smalltalkOf(text: string): string | undefined {
       text,
     )
   )
-    return 'I can read requests in Hindi or Hinglish, such as "2 unit O negative chahiye kal subah 9 baje tak", and I reply the same way, with every fact from the desk.';
+    return "I can read requests in Hindi or Hinglish, or English. Choose English or Hinglish beside Assistant for my replies.";
   const away =
     /\b(weather|forecast|temperature|rain|jokes?|funny|news|cricket|football|score|movies?|songs?|poems?|recipes?|stock market|shares?|bitcoin|crypto|politics|horoscope)\b/i.exec(
       text,

@@ -17,6 +17,7 @@ import { attachChat, chatActivity, resetChatContext } from "./chat.js";
 import { installChatFeel } from "./chat-input.js";
 import { startWorker, removeDemo } from "./demo-model/lifecycle.js";
 import { steps, offScript, prefix } from "./demo-model/protocol.js";
+import { toHinglish } from "./hinglish.js";
 import { ReplyLanguage } from "./ReplyLanguage.js";
 import { installProgress } from "./progress.js";
 import { installTurnGuard } from "./turn-guard.js";
@@ -244,7 +245,9 @@ export function AgentPanel({
     if (first)
       first.textContent = running
         ? prefix + "Follow the three steps below. You decide whether to sign and contact Northgate."
-        : greeting;
+        : chatActivity.getState().hinglish
+          ? toHinglish(greeting)
+          : greeting;
     // The Provider URL field shows the scripted demo router until a key brings its own;
     // the runtime then uses byok_router or the key's provider. Clear it, so the field
     // shows its neutral placeholder. This changes a value, not the runtime.

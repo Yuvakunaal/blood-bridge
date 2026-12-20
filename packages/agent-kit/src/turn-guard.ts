@@ -498,7 +498,7 @@ export function installTurnGuard(
         const bubble = shown?.item(shown.length - 1);
         if (bubble) bubble.textContent = redacted;
         chatActivity.setState({ redacted: true });
-        postNote(REDACTED_NOTE);
+        postNote(chatActivity.getState().hinglish ? toHinglish(REDACTED_NOTE) : REDACTED_NOTE);
       }
     }
     chatActivity.setState({ active: true, diagnostic: undefined, notice: undefined });
@@ -531,7 +531,11 @@ export function installTurnGuard(
     // A message with several steps gets the plan first; each step stops at its card.
     const steps = options.staffReply || engine.mockLLM ? [] : turn.steps;
     if (steps.length > 1)
-      postNote(`${steps.length} steps: ${steps.join(", ")}. I'll stop at each confirmation.`);
+      postNote(
+        turn.hinglish
+          ? `${steps.length} steps hain. ${steps.join(", ")}. Har confirmation par rukunga.`
+          : `${steps.length} steps: ${steps.join(", ")}. I'll stop at each confirmation.`,
+      );
     let reason = "completed";
     const staffFallback = async () => {
       reason = "fallback: staff model unavailable";

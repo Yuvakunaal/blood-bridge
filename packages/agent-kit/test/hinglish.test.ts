@@ -201,3 +201,14 @@ describe("the turn guard", () => {
     selectHinglish(false);
   });
 });
+
+it.each([
+  ["Hi, I'm this desk's assistant.", "Namaste"],
+  ["**No request yet.**", "Abhi koi request"],
+  ["An O− patient can receive red cells from **O−** only.", "sirf **O−**"],
+  ["AI provider overloaded (HTTP 503).", "busy hai (HTTP 503)"],
+  ["Patient details stay in the form, not the chat.", "sirf form"],
+  ["There's nothing to undo.", "badlav nahi"],
+])("localises desk messages including %s", (english, part) =>
+  expect(toHinglish(english)).toContain(part),
+);

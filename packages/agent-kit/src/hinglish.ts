@@ -101,6 +101,135 @@ const rankWords = (text: string) =>
 
 type Reply = string | ((...match: string[]) => string);
 const REPLIES: [RegExp, Reply][] = [
+  [
+    /^I can structure a red cell request,.*?ask (.+?) for compatible stock .*?For example: (.+)$/gm,
+    "Main request ka draft bana sakta hoon. Doctor ke sign-off aur aapki permission ke baad $1 se stock pooch kar offers rank karta hoon. Jaise $2",
+  ],
+  [/Hi, I'm this desk's assistant\./g, "Namaste, main is desk ka assistant hoon."],
+  [
+    /I'm an AI assistant for this blood request desk\.[^\n]+/g,
+    "Main is desk ka AI assistant hoon. Main request banane, doctor ka sign-off lene aur aapki permission se Northgate ka stock check karne mein madad karta hoon. Faisla aap aur doctor lete hain.",
+  ],
+  [
+    /I can read requests in Hindi or Hinglish[^\n]+/g,
+    "Aap English, Hindi ya Hinglish mein likh sakte hain. Jawab ki language Assistant ke paas chuniye.",
+  ],
+  [
+    /(?:Weather is|Jokes are|That's) outside what I can help with here\. I only handle red cell requests for this desk\./g,
+    "Main sirf is desk ki red cell requests mein madad kar sakta hoon.",
+  ],
+  [
+    /I can't see or share API keys\. Your key stays in this browser and goes only to your AI provider; you can change it in AI model settings\./g,
+    "Main API keys dekh ya share nahi kar sakta. Key sirf aapke AI provider ko jaati hai. AI model settings mein badal sakte hain.",
+  ],
+  [/\*\*No request yet\.\*\*/g, "**Abhi koi request nahi hai.**"],
+  [
+    /There's no request yet, so there's no deadline\./g,
+    "Abhi koi request nahi hai, isliye deadline bhi nahi hai.",
+  ],
+  [
+    /There's no request yet, so there's nothing to time\./g,
+    "Abhi koi request nahi hai, isliye samay nahi bata sakta.",
+  ],
+  [/There's no request to cancel\./g, "Cancel karne ke liye koi request nahi hai."],
+  [/There's nothing to undo\./g, "Undo karne ke liye koi badlav nahi hai."],
+  [/No bank has been ranked yet\./g, "Abhi kisi bank ki ranking nahi hui."],
+  [
+    /A request has to be signed off and Northgate asked first\./g,
+    "Pehle sign-off lijiye aur Northgate se stock poochiye.",
+  ],
+  [/Ask Northgate for compatible units first\./g, "Pehle Northgate se compatible units poochiye."],
+  [
+    /No hold is waiting right now, so there's nothing to approve\. A bank's staff approve its holds on their own site, never from this chat\./g,
+    "Abhi koi hold pending nahi hai. Sirf bank ke staff apni site par approve kar sakte hain.",
+  ],
+  [
+    /An? (\S+) patient can receive red cells from \*\*(.+?)\*\* only\./g,
+    "$1 patient ko sirf **$2** ke red cells de sakte hain.",
+  ],
+  [
+    /An? (\S+) patient can receive red cells from \*\*(.+?)\*\*, in that order of preference: the same group first, then substitutes\./g,
+    (_, group, list) =>
+      group +
+      " patient ke liye is kram mein red cells de sakte hain: **" +
+      list.replace(" and ", " aur ") +
+      "**. Pehle wahi group, phir compatible groups.",
+  ],
+  [
+    /Rh-negative patients get Rh-negative units only\./g,
+    "Rh-negative patient ko sirf Rh-negative units milte hain.",
+  ],
+  [
+    /AB\+ patients can receive every group\./g,
+    "AB+ patient ko har group ke red cells mil sakte hain.",
+  ],
+  [
+    /I run this red cell request desk with you, one step at a time:/g,
+    "Red cell request ke liye ye steps hain:",
+  ],
+  [
+    /^1\. \*\*Draft\.\*\* Tell me the group,.*$/gm,
+    "1. **Draft.** Group, units, kab tak chahiye aur urgency bataiye. Kuch adhoora ya alag hua toh main poochunga.",
+  ],
+  [
+    /^2\. \*\*Sign-off\.\*\* A doctor confirms.*$/gm,
+    "2. **Sign-off.** Doctor confirm karte hain, phir group aur units lock ho jaate hain.",
+  ],
+  [
+    /^3\. \*\*Ask Northgate\.\*\* Only after.*$/gm,
+    "3. **Ask Northgate.** Sign-off ke baad consent card par Allow dabaiye. Patient ka naam aur record number isi page par rehte hain.",
+  ],
+  [
+    /^4\. \*\*Rank\.\*\* Code ranks.*$/gm,
+    "4. **Rank.** Code pehle exact group, phir poori supply, taaza stock, travel time aur expiry dekhta hai.",
+  ],
+  [
+    /^5\. \*\*Reserve\.\*\* Say .*$/gm,
+    '5. **Reserve.** "reserve" bolkar Northgate ki window mein confirm kijiye. Staff approve karte hain. Status mujhse pooch sakte hain.',
+  ],
+  [
+    /You can also ask who can donate to a group,.+$/gm,
+    "Compatible groups, stock, expiry, status ya ranking pooch sakte hain. Kabhi bhi ruk sakte hain, cancel kar sakte hain ya nayi request bana sakte hain.",
+  ],
+  [/\*\*Now:\*\*/g, "**Abhi:**"],
+  [
+    /Patient details stay in the form, not the chat\./g,
+    "Patient ki jaankari sirf form mein rehti hai.",
+  ],
+  [
+    /I couldn't finish that reply, and nothing was changed\. Please try again or rephrase\./g,
+    "Jawab poora nahi ho saka. Kuch nahi badla. Dobara poochiye.",
+  ],
+  [
+    /The assistant could not complete the request\. Please try again\./g,
+    "Request poori nahi hui. Dobara koshish kijiye.",
+  ],
+  [
+    /The request timed out\. Please try again\./g,
+    "Request ka samay khatam ho gaya. Dobara koshish kijiye.",
+  ],
+  [
+    /Network connection failed\. Check your connection, the provider URL and browser access \(CORS\)\./g,
+    "Connection nahi hua. Network, provider URL aur browser access (CORS) check kijiye.",
+  ],
+  [/AI provider overloaded \(HTTP 503\)\./g, "AI provider busy hai (HTTP 503)."],
+  [
+    /It could not take the request right now\. Wait a minute, then try again\./g,
+    "Ek minute baad dobara koshish kijiye.",
+  ],
+  [
+    /AI provider denied access \(HTTP 401 or 403\)\./g,
+    "AI provider ne access nahi diya (HTTP 401 ya 403).",
+  ],
+  [
+    /Check the key and the model in AI model settings\./g,
+    "AI model settings mein key aur model check kijiye.",
+  ],
+  [/Cancelled\. Nothing was changed\./g, "Cancel ho gaya. Kuch nahi badla."],
+  [
+    /Cancelled draft version (\d+) \(([^)]+)\)\. It was never signed off, and nothing was sent to Northgate\./g,
+    "Draft version $1 ($2) cancel ho gaya. Sign-off nahi hua tha aur Northgate ko kuch nahi bheja gaya.",
+  ],
   // Northgate staff page.
   [/^Here is Northgate’s red cell stock\./gm, "Northgate ka red cell stock yeh hai:"],
   [/\*\*No units:\*\* none\./g, "Koi group khaali nahi hai."],
