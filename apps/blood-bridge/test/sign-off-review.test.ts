@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reviewSignOff, signOffReviews } from "../src/agent/review.js";
 import { desk } from "../src/desk/store.js";
 
@@ -10,9 +10,17 @@ const item = (expectedVersion: unknown) => ({
   arguments: { expectedVersion },
 });
 
+// The desk keeps needed-by times to the minute, so "in 1 h" needs a clock on a whole
+// minute: with seconds past it, now + 1 h is stored as 59 min away.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T08:00:00Z"));
+});
+
 afterEach(() => {
   signOffReviews.getState().pending?.resolve(false);
   desk.newRequest();
+  vi.useRealTimers();
 });
 
 describe("the assistant's sign-off review", () => {
