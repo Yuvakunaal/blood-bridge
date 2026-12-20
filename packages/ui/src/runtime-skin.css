@@ -476,38 +476,172 @@ body:has(#assistant-activity[open]) {
   padding: 0;
   border: 0;
 }
+/* Each branch draws its own elbow so the line ends at the last child. */
+#agent-app .ns-tchildren {
+  margin-left: 10px;
+  padding-left: 22px;
+  border: 0;
+}
+#agent-app .ns-tchildren > li::before,
+#agent-app .ns-tchildren > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 0;
+  width: 16px;
+  height: 14px;
+  background: transparent;
+  border: solid var(--color-line-strong);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 10px;
+}
+#agent-app .ns-tchildren > li:not(:last-child)::after {
+  height: 100%;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+#agent-app .ns-tchildren > li:last-child::after {
+  display: none;
+}
 #agent-app .ns-tbox {
+  display: flex;
   max-width: 100%;
-  border-radius: var(--radius-md);
-  font-family: var(--font-mono);
+  margin: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  font: 600 13px/20px var(--font-mono);
   overflow-wrap: anywhere;
   box-shadow: none;
 }
+#agent-app .ns-tbox .ns-tdot {
+  order: -1;
+  flex: none;
+  margin: 0;
+  background: var(--color-surface);
+  outline: 2px solid var(--color-muted);
+  outline-offset: -1px;
+}
 #agent-app .ns-tbox.leaf {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+#agent-app .ns-tbox:hover {
   background: var(--color-subtle);
-  border-style: solid;
 }
 #agent-app .ns-tbox.active {
-  border-color: var(--color-info-line);
   background: var(--color-info-bg);
-  box-shadow: none;
+  color: var(--color-info);
+  font-weight: 600;
 }
 #agent-app .ns-tbox.active .ns-tdot {
   animation: none;
-  background: var(--color-info);
+  outline-color: currentColor;
+  background: currentColor;
 }
+
+/* Keep the event count and export action in reach while inspecting a long run. */
 #agent-app .ns-log {
   flex: auto;
   max-height: 40dvh;
+  border-radius: 0;
   overflow-wrap: anywhere;
 }
-#agent-app .ns-toolbar {
+#agent-app .ns-log .ns-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   flex-wrap: wrap;
+  margin: 0;
+  padding: 8px 0;
+  background: var(--color-surface);
+  border-block: 1px solid var(--color-line);
 }
 #agent-app .ns-log h3 {
   color: var(--color-fg);
+  font-size: var(--text-sm);
   letter-spacing: normal;
   text-transform: none;
+}
+#agent-app #ns-count {
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  padding: 0;
+}
+#agent-app #ns-export {
+  color: var(--color-info);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#agent-app #ns-rows {
+  counter-reset: event;
+}
+#agent-app .ns-log .ns-row {
+  counter-increment: event;
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) 16px;
+  column-gap: 8px;
+  padding: 8px 4px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: 400 12px/18px var(--font-mono);
+}
+#agent-app .ns-row::before {
+  content: counter(event, decimal-leading-zero);
+  text-align: right;
+  color: var(--color-muted);
+}
+#agent-app .ns-row:has(pre)::after {
+  content: "";
+  grid-area: 1 / 3;
+  width: 16px;
+  height: 18px;
+  background: var(--color-muted);
+  mask: var(--bb-icon-chevron-right) center / contain no-repeat;
+}
+#agent-app .ns-row:has(pre:not([style*="none"]))::after {
+  mask-image: var(--bb-icon-chevron-down);
+}
+#agent-app .ns-row .ns-tag {
+  font: 600 11px/18px var(--font-sans);
+  letter-spacing: 0.04em;
+}
+#agent-app .ns-row .ns-meta {
+  color: var(--color-muted);
+}
+#agent-app .ns-log .ns-row.k-run {
+  background: var(--color-canvas);
+}
+#agent-app .ns-row.k-run .ns-line {
+  font: 600 13px/18px var(--font-sans);
+}
+#agent-app .ns-log .ns-row:hover {
+  background: var(--color-hover);
+}
+#agent-app .ns-log .ns-row:is(.k-error, .status-error) {
+  background: var(--color-urgent-bg);
+  color: var(--color-urgent);
+}
+#agent-app .ns-row .ns-meta[style] {
+  color: var(--color-urgent) !important; /* Runtime supplies inline error colours. */
+}
+#agent-app .ns-row.k-model_call .ns-line span[style]:not(.ns-meta) {
+  color: var(--color-low) !important; /* Runtime supplies an inline mock warning. */
+}
+#agent-app .ns-row pre {
+  grid-column: 2 / -1;
+  padding: 8px;
+  color: var(--color-fg);
+  background: var(--color-canvas);
+  border-color: var(--color-line);
+  font: inherit;
 }
 
 /* ---- The key gate (@bb/agent-kit, key-gate.ts). Until a key is saved or the guided

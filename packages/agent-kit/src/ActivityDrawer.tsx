@@ -2,7 +2,7 @@ import { useStore } from "zustand";
 import { chatActivity } from "./chat.js";
 import { REDACTED_NOTE } from "./turn-guard.js";
 import { Button, Icon } from "@bb/ui";
-import { Activity, GitFork, History, X } from "lucide-react";
+import { Activity, CircleCheck, CircleAlert, Clock, GitFork, History, X } from "lucide-react";
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 interface Span {
@@ -62,7 +62,20 @@ function RecentActivity() {
             {new Date(performance.timeOrigin + s.startedAt).toLocaleTimeString("en-GB")}
           </span>
           <span>{labels[s.tool ?? s.agent ?? ""] ?? "Assistant"}</span>
-          <span className="ml-auto text-muted">
+          <span
+            className={`ml-auto flex items-center gap-1 ${
+              s.status === "running"
+                ? "text-info"
+                : s.status === "error"
+                  ? "text-urgent"
+                  : "text-muted"
+            }`}
+          >
+            <Icon
+              icon={
+                s.status === "running" ? Clock : s.status === "error" ? CircleAlert : CircleCheck
+              }
+            />
             {s.status === "running" ? "Running" : s.status === "error" ? "Failed" : "Finished"}
           </span>
         </li>
