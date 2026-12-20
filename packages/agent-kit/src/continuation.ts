@@ -7,7 +7,12 @@ import {
   type StockAsk,
 } from "./stock-reply.js";
 import { formatFromNow, formatGroup, withArticle, type BloodGroup } from "@bb/blood-rules";
-import { isProviderProblem, providerAlert, providerProblem } from "./provider-messages.js";
+import {
+  isProviderProblem,
+  providerAlert,
+  providerProblem,
+  runtimeStop,
+} from "./provider-messages.js";
 // Finish routine tool sequences using live receipts. The runtime still validates
 // and executes each call, including partner consent and doctor confirmation.
 interface Message {
@@ -828,8 +833,10 @@ export class TurnPlan {
     const group = formatGroup(plan.group as BloodGroup);
     const what = `${plan.units} ${plan.units === 1 ? "unit" : "units"} of ${group}`;
     if (!r) {
-      const problem = providerProblem(last.content);
       const after = reserve ? "No hold was placed." : "The hold status was not read.";
+      const stopped = runtimeStop(last.content);
+      if (stopped) return `${bank} couldn't be asked: ${stopped} ${after}`;
+      const problem = providerProblem(last.content);
       return problem
         ? providerAlert(problem, `${bank} couldn't be asked: `, after)
         : `${bank}'s assistant didn't ${reserve ? "place the hold" : "read the hold"}. ${after} Ask again in a moment.`;
@@ -1211,6 +1218,13 @@ export class TurnPlan {
             "You declined contacting Northgate, so nothing was sent. The request stays signed off.",
           );
         if (!this.stock && (this.signed || this.asked)) {
+          // A visible runtime stop (budget, cycle, denied origin, invalid network) is shown
+          // as the runtime worded it.
+          const stopped = runtimeStop(last.content);
+          if (stopped)
+            return answer(
+              `${this.signed ? "The request was signed off. " : ""}Northgate couldn't be asked: ${stopped} Nothing was recorded, and the request stays signed off.`,
+            );
           // Say why: usually the AI provider refused Northgate's model call.
           const problem = providerProblem(last.content);
           return answer(

@@ -23,6 +23,7 @@ import {
   OVERLOADED,
   RATE_LIMITED,
   TIMEOUT,
+  runtimeStop,
 } from "./provider-messages.js";
 /** A rate limit: the usual reason a provider refuses, said plainly. */
 export const BUSY = RATE_LIMITED;
@@ -36,6 +37,10 @@ export function failureMessage(error: unknown) {
     code?: string;
     message?: string;
   };
+  // The spec's visible stops (denied origin, invalid network, cycle, over budget, loop)
+  // are shown as the runtime words them, never as a generic failure.
+  const stop = runtimeStop(message ?? "");
+  if (stop) return stop;
   if (message === PARTNER || /action bridge|caller origin|partner network/i.test(message ?? ""))
     return PARTNER;
   if (status === 400 && /api.?key|credential/i.test(message ?? "")) return DENIED;

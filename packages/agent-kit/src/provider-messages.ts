@@ -43,3 +43,32 @@ export function isProviderProblem(message: string) {
 export function waitingText() {
   return "The AI provider is busy. Trying again…";
 }
+
+/*
+ * The runtime's own stops that the spec requires to be visible (section 6, "Stop an
+ * invalid network, a composition cycle, an over-budget request, and a denied origin with
+ * visible errors"), plus a loop that used all its steps. They are shown as the runtime
+ * words them and never replaced by a generic message. They hold no key and no chat text.
+ */
+const RUNTIME_STOP = new RegExp(
+  [
+    // A denied origin.
+    String.raw`Policy: \S+ is not in \S+ allowed_peers; refusing to contact it\.`,
+    // An invalid network.
+    String.raw`Network '[^']*' \([^)]*\) failed validation: [^\n]*`,
+    String.raw`No published network named '[^']*' at \S+; refusing to run a different network\.`,
+    String.raw`Agent-network link '[^']*' is unresolved\.[^\n]*`,
+    String.raw`The caller has no active LLM router to use for this peer network\.`,
+    // A composition cycle.
+    String.raw`composition cycle detected: [^\n]*`,
+    String.raw`composition depth limit \(\d+\) exceeded`,
+    // An over-budget request (partner calls, agent calls, time, call chain) and a loop.
+    String.raw`Skipped [^:\n]+: [^\n]*?\.(?= Continue with available results|$)`,
+    String.raw`Agent \S+ used all \d+ of its steps on tool calls and gave no answer\.`,
+  ].join("|"),
+);
+
+/** The runtime's visible stop named in some text, as the runtime worded it, if any. */
+export function runtimeStop(text: string): string | undefined {
+  return RUNTIME_STOP.exec(text)?.[0].trim();
+}
