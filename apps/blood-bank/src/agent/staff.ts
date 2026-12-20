@@ -244,7 +244,7 @@ export function intentOf(message: string): Intent | undefined {
   return undefined;
 }
 
-/** The page's answer to a staff message, or undefined to let the model answer. */
+/** Offline fallback only. Unknown requests point back to the board. */
 export async function staffReply(message: string): Promise<string | undefined> {
   const asked = message.replace(/^\s*(?:reply|answer)\s+in\s+hinglish\s*[:,-]?\s*/i, "");
   if (asked !== message || isHinglish(message)) {

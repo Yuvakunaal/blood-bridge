@@ -8,3 +8,18 @@ it("grounds numbers, times and whole references only in completed reads", () => 
     expect(supportedFigures(s, receipts)).toBe(false);
   expect(supportedFigures("18 units", [{ ...receipts[0]!, status: "cancelled" }])).toBe(false);
 });
+
+import { formatStaff, staffLanguage, staffNotice } from "../src/staff-answer.js";
+it.each([
+  ["O- has 1 units as of 11:36 PM.", "O− has 1 unit as of 23:36."],
+  ["AB- ki 2 unit hain, 12:01 AM", "AB− ki 2 units hain, 00:01"],
+  ["B- की १ यूनिट है।", "B− की 1 यूनिट है।"],
+  ["NGH-AAAAAB at 9:00", "NGH-AAAAAB at 09:00"],
+])("formats %s without translating the reply", (before, after) =>
+  expect(formatStaff(before)).toBe(after),
+);
+it("localises staff notices independently of the provider", () => {
+  expect(staffLanguage("kounsa blood group jyada stock hey?")).toBe("Hinglish");
+  expect(staffNotice("uska expiry kab hai?", "offline")).toContain("nahi");
+  expect(staffNotice("कितनी यूनिट?", "offline")).toContain("बोर्ड");
+});
