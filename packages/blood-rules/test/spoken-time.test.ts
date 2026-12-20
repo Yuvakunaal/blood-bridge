@@ -53,7 +53,7 @@ describe("the needed-by time, read by code", () => {
     expect(namesUrgency("1 unit O- by 6 AM today")).toBe(false);
   });
 
-  it("speed words alone name no urgency, and Emergency needs the word or \"now\"", () => {
+  it('speed words alone name no urgency, and Emergency needs the word or "now"', () => {
     for (const said of ["O+ wala blood chahiye, 2 unit, jaldi", "2 units fast", "quickly please"]) {
       expect(namesUrgency(said), said).toBe(false);
       expect(namesEmergency(said), said).toBe(false);
@@ -74,4 +74,23 @@ it("a weekday or date is left to the model, not moved to the next clock time", (
   expect(resolve("Emergency: 3 units O neg needed Sunday 11am")).toBeUndefined();
   expect(resolve("2 units by 20 Dec 9 pm")).toBeUndefined();
   expect(resolve("2 units by 20/12 21:00")).toBeUndefined();
+});
+
+describe("Hinglish needed-by times", () => {
+  it.each([
+    ["O+ wala blood chahiye, 2 unit, 3 ghante mein", "3 ghante mein", "2026-12-18T18:20:00"],
+    ["2 ghante", "2 ghante", "2026-12-18T17:20:00"],
+    ["1 ghante ke andar", "1 ghante ke andar", "2026-12-18T16:20:00"],
+    ["do ghante mein chahiye", "do ghante mein", "2026-12-18T17:20:00"],
+    ["aadhe ghante mein", "aadhe ghante mein", "2026-12-18T15:50:00"],
+    ["45 minute mein", "45 minute mein", "2026-12-18T16:05:00"],
+    ["aaj shaam 6 baje tak", "aaj shaam 6 baje", "2026-12-18T18:00:00"],
+  ])('reads Hinglish %s as a needed-by time, like "within 3 hours"', (message, phrase, when) => {
+    expect(timeText(message)).toBe(phrase);
+    expect(resolve(message)).toBe(at(when));
+  });
+
+  it("a unit count is not a time", () => {
+    expect(timeText("O+ wala blood chahiye, 2 unit, jaldi")).toBeUndefined();
+  });
 });

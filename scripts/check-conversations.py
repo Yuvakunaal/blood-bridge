@@ -614,6 +614,22 @@ def desk_language_matrix(browser):
 
 
 @scenario
+def hinglish_span_time(browser):
+    """4: "3 ghante mein" on the first message is the needed-by time, read by code like
+    "within 3 hours", so the desk asks only the urgency."""
+    chat = Chat(browser)
+    for message in ("O+ wala blood chahiye, 2 unit, 3 ghante mein", "B+ 2 unit chahiye, 1 ghante ke andar"):
+        chat.page.get_by_role("button", name="Hinglish", exact=True).click()
+        _, reply = chat.say(message, dict(group=message.split()[0], units=2))
+        assert reply == "Kitna urgent hai?", (message, reply)
+        _, reply = chat.choose("Urgent")
+        assert reply.startswith("Draft save ho gaya"), reply
+        assert ("15:00" if "3 ghante" in message else "13:00") in reply, reply
+        chat.say("start a new request", stop="start_over")
+    return 0
+
+
+@scenario
 def jaldi_keeps_urgency(browser):
     """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
     chat = Chat(browser)

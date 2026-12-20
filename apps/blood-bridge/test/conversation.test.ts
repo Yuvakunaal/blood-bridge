@@ -1139,3 +1139,22 @@ it("New request → Same as before → Within 1 hour → Ask Northgate stays uns
   expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
   expect(desk.recordOffer({}).ok).toBe(false);
 });
+
+describe("Hinglish needed-by times on the first message", () => {
+  it.each([
+    ["O+ wala blood chahiye, 2 unit, 3 ghante mein", "2026-12-18T15:00:00"],
+    ["O+ wala blood chahiye, 2 unit, 2 ghante", "2026-12-18T14:00:00"],
+    ["O+ wala blood chahiye, 2 unit, 1 ghante ke andar", "2026-12-18T13:00:00"],
+    ["O+ wala blood chahiye, 2 unit, aaj shaam 6 baje tak", "2026-12-18T18:00:00"],
+  ])("%s: the time is read, so the next question is urgency", (message, when) => {
+    const { desk, chat } = setup();
+    chat.heard(message);
+    // The model gives group and units, and no time it can't be sure of.
+    expect(chat.draft({ group: "O+", units: 2 })).toMatchObject({
+      ask: { id: "missing_urgency" },
+    });
+    expect(desk.getSnapshot().request?.neededBy ?? chat.store.getState().pending?.neededBy).toBe(
+      at(when),
+    );
+  });
+});

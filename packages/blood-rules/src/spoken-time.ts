@@ -19,9 +19,31 @@ const NOW_WORDS =
 const OTHER_DAY =
   /\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b|\bnext (?:week|month)\b/i;
 
+/**
+ * "3 ghante mein", "2 ghante", "1 ghante ke andar", "aadhe ghante mein", "45 minute
+ * mein": a span from now, in Hinglish, read the same way as "within 3 hours".
+ */
+const HINGLISH_SPAN =
+  /\b(\d+(?:\.\d+)?|ek|do|teen|chaar|char|paanch|aadha|aadhe|adha|adhe|dedh|dhai|dhaai)\s*(ghante|ghanta|ghanton|gante|ganta|minute|minutes|minat|mins?)\b(?:\s+(?:ke andar|ke bhitar|mein|me|main|andar|tak))?/i;
+const HINGLISH_NUMBERS: Record<string, number> = {
+  ek: 1,
+  do: 2,
+  teen: 3,
+  chaar: 4,
+  char: 4,
+  paanch: 5,
+  aadha: 0.5,
+  aadhe: 0.5,
+  adha: 0.5,
+  adhe: 0.5,
+  dedh: 1.5,
+  dhai: 2.5,
+  dhaai: 2.5,
+};
+
 /** One time word or clock time, in English or Hinglish. */
 const TOKEN =
-  /\b(?:today|tonight|tonite)\s+(?:at\s+)?\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b(?!\s*(?:units?|bags?|packs?))|\b(?:today|tonight|tonite|tomorrow|tmrw|tmr|kal|aaj|parso|subah|shaam|sham|raat|dopahar|noon|midday|midnight|morning|afternoon|evening|night|stat|asap|now|immediately|right away)\b|\b(?:in|within)\s+(?:\d+(?:\.\d+)?|an?|one|half an?)\s*(?:min(?:ute)?s?|h(?:ou)?rs?|h)\b|\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.?|p\.m\.?|baje)|\b\d{1,2}[:.]\d{2}\b|\b(?:at|by|before|around|till|until)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:am|pm|a\.m\.?|p\.m\.?|baje)(?![a-z]))?(?![\d:])|\b\d{1,2}(?=\s+(?:today|tonight|tonite|tomorrow|tmrw|kal|aaj|subah|shaam|raat|morning|evening|night)\b)/gi;
+  /\b(?:\d+(?:\.\d+)?|ek|do|teen|chaar|char|paanch|aadha|aadhe|adha|adhe|dedh|dhai|dhaai)\s*(?:ghante|ghanta|ghanton|gante|ganta|minute|minutes|minat|mins?)\b(?:\s+(?:ke andar|ke bhitar|mein|me|main|andar|tak))?|\b(?:today|tonight|tonite)\s+(?:at\s+)?\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b(?!\s*(?:units?|bags?|packs?))|\b(?:today|tonight|tonite|tomorrow|tmrw|tmr|kal|aaj|parso|subah|shaam|sham|raat|dopahar|noon|midday|midnight|morning|afternoon|evening|night|stat|asap|now|immediately|right away)\b|\b(?:in|within)\s+(?:\d+(?:\.\d+)?|an?|one|half an?)\s*(?:min(?:ute)?s?|h(?:ou)?rs?|h)\b|\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.?|p\.m\.?|baje)|\b\d{1,2}[:.]\d{2}\b|\b(?:at|by|before|around|till|until)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:am|pm|a\.m\.?|p\.m\.?|baje)(?![a-z]))?(?![\d:])|\b\d{1,2}(?=\s+(?:today|tonight|tonite|tomorrow|tmrw|kal|aaj|subah|shaam|raat|morning|evening|night)\b)/gi;
 
 /**
  * The part of a message that gives the time, from its first time word to its last:
@@ -60,6 +82,15 @@ export function resolveSpokenTime(
 ): SpokenTime | undefined {
   const t = text.toLowerCase().replace(/\s+/g, " ");
   if (OTHER_DAY.test(t)) return;
+
+  const hinglish = HINGLISH_SPAN.exec(t);
+  if (hinglish) {
+    const word = hinglish[1]!;
+    const n = HINGLISH_NUMBERS[word] ?? Number(word);
+    const minutes = /^(?:minute|minat|min)/.test(hinglish[2]!) ? n : n * 60;
+    if (!Number.isFinite(minutes) || minutes <= 0) return;
+    return { at: new Date(Math.floor(now.getTime() / 60_000) * 60_000 + minutes * 60_000) };
+  }
 
   const span =
     /\b(?:in|within)\s+(\d+(?:\.\d+)?|an?|one|half an?)\s*(min(?:ute)?s?|h(?:ou)?rs?|h)\b/.exec(t);
