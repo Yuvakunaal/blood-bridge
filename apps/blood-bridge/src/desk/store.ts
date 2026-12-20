@@ -438,6 +438,16 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     return rankByRules(state.request, offers, now());
   };
 
+  /**
+   * Needed-by times are kept to the minute. Banks receive the time as "today 22:15", so a
+   * model's "now + 3 h" with seconds would otherwise never match the bank's own receipt.
+   */
+  const toMinute = (value: unknown) => {
+    if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return value;
+    return new Date(Math.floor(Date.parse(value) / 60_000) * 60_000).toISOString();
+  };
+  const minuteOf = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
+
   const lockedRefusal = () =>
     refuse(
       "The request is signed off and locked. Start a new request to change the group or units.",
@@ -464,7 +474,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           group: input.group,
           units: input.units,
           component: input.component,
-          neededBy: input.neededBy,
+          neededBy: toMinute(input.neededBy),
         },
         now(),
       );
@@ -777,7 +787,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
                 l.group !== plan.lines?.[i]?.group ||
                 l.units !== plan.lines[i]?.units,
             ))) ||
-        Date.parse(p.neededBy) !== Date.parse(plan.neededBy)
+        minuteOf(p.neededBy) !== minuteOf(plan.neededBy)
       )
         return refuse(
           "This hold doesn't match the hold this desk asked for, so it was not recorded.",

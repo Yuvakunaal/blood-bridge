@@ -102,11 +102,19 @@ def plan(body, needed_iso):
     return text("Draft saved.")
 
 
-def main(language, switch=False):
+def main(language, switch=False, seconds=False):
+    """The full flow with the reply switch on `language`; `switch` changes it between
+    reserve and status. With `seconds`, the needed-by is the model's own "now + 3 h",
+    seconds and all, as when code can't read the time ("3 hours")."""
     now = datetime.now(IST)
     words, at = needed_by_text(now)
+    draft = f"Draft an urgent request for 2 units of O positive red cells, needed by {words}."
+    if seconds:
+        at = now + timedelta(hours=3)
+        draft = "O+ 2 units urgent, 3 hours"
+    print(f"== {language}{', switched to English before status' if switch else ''}{', needed-by with seconds' if seconds else ''}")
     turns = [
-        ("draft", f"Draft an urgent request for 2 units of O positive red cells, needed by {words}."),
+        ("draft", draft),
         ("sign-off", "Sign off the request."),
         ("northgate", "Ask Northgate for compatible stock and rank the offers."),
         ("reserve", "Reserve 2 units at Northgate."),
@@ -180,4 +188,6 @@ def main(language, switch=False):
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main("Hinglish",True) and main("English") and main("Hinglish") else 1)
+    runs = [("Hinglish", True, False), ("English", False, False), ("Hinglish", False, False),
+            ("Hinglish", True, True), ("English", False, True)]
+    sys.exit(0 if all([main(*run) for run in runs]) else 1)

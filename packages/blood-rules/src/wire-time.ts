@@ -39,10 +39,8 @@ export function wireTime(iso: string, now: Date, timeZone?: string): string {
   const tomorrow = local(new Date(now.getTime() + 86_400_000), timeZone).date;
   const weekday = WEEKDAYS[new Date(`${t.date}T12:00:00Z`).getUTCDay()];
   const word = t.date === today ? "today" : t.date === tomorrow ? "tomorrow" : weekday;
-  // Receipt validation compares the signed instant, including sub-minute precision.
-  const seconds =
-    at.getUTCSeconds() || at.getUTCMilliseconds() ? at.toISOString().slice(16, 23) : "";
-  return `${word} ${t.time}${seconds}, ${t.day} ${MONTHS[t.month - 1]} ${t.year} (UTC${t.offset})`;
+  // To the minute, as a person reads it: the desk keeps needed-by times to the minute.
+  return `${word} ${t.time}, ${t.day} ${MONTHS[t.month - 1]} ${t.year} (UTC${t.offset})`;
 }
 
 /** The ISO time in a wireTime text, or an ISO time as it is; undefined for anything else. */

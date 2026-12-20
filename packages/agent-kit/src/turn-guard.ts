@@ -131,6 +131,41 @@ export function withStaffLine(text: string, line: string) {
   return `${text.slice(0, widget).trimEnd()}\n\n${line}.\n\n${text.slice(widget)}`;
 }
 
+/**
+ * A write runs in its site's own window: the visitor clicks Open, reads and confirms
+ * there. That time is theirs, as with the runtime's own dialogs: the message's clock
+ * stops from their Allow until the write returns, and its deadline moves on by as long.
+ * Otherwise a careful visitor runs out the 90 seconds, the desk gives up on the call,
+ * and the bank still saves the hold.
+ */
+export async function visitorTime<T>(
+  composition: Composition | undefined,
+  args: unknown[],
+  run: () => Promise<T>,
+): Promise<T> {
+  const plan = Array.isArray(args[0]) ? (args[0] as { entry?: { effect?: string } }[]) : [];
+  const writes = plan.some((step) => step?.entry?.effect && step.entry.effect !== "read");
+  const confirm = args[1];
+  if (!composition || !writes || typeof confirm !== "function") return run();
+  let paused: number | undefined;
+  args[1] = async (...items: unknown[]) => {
+    const ok = await (confirm as (...a: unknown[]) => Promise<unknown>)(...items);
+    if (ok) {
+      composition.clock.pause();
+      paused = Date.now();
+    }
+    return ok;
+  };
+  try {
+    return await run();
+  } finally {
+    if (paused !== undefined) {
+      composition.deadline += Date.now() - paused;
+      composition.clock.resume();
+    }
+  }
+}
+
 const COMPONENTS = /\b(?:plasma|platelets?|whole blood|cryo\w*|ffp)\b/i;
 
 /**
@@ -294,7 +329,9 @@ export function installTurnGuard(
         // receipts without changing the confirmation path or retaining arguments.
         ctx.actions = Object.assign(Object.create(actions), {
           execute: async (...args: unknown[]) => {
-            const receipts = await actions.execute(...args);
+            const receipts = await visitorTime(ctx.composition, args, () =>
+              actions.execute(...args),
+            );
             if (options.staffReply) staffReads.push(...(receipts ?? []));
             current.record(receipts ?? []);
             turn.observe(receipts ?? []);

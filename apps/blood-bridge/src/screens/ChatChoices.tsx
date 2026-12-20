@@ -19,8 +19,12 @@ export function ChatChoices() {
   // Only the chat text changes. Buttons keep the same label and action ID.
   const say = (text: string) => (hinglish ? toHinglish(text) : text);
 
-  // Re-render when the desk changes, so the next steps follow it.
-  useStore(desk.store, (s) => `${s.status}:${s.offers.length}`);
+  // Re-render when the desk changes, so the next steps follow it: a hold that a bank's
+  // receipt records after the turn ended swaps Reserve for Check hold status.
+  useStore(
+    desk.store,
+    (s) => `${s.status}:${s.offers.length}:${s.hold?.reference ?? ""}:${s.hold?.status ?? ""}`,
+  );
   if (active) return null;
   // The guided demo has its own buttons, and its script answers only its own steps.
   const steps = demo ? [] : conversation.nextSteps();

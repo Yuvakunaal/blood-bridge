@@ -281,3 +281,35 @@ it("cuts the plasma, platelets and whole blood line from a reply that wasn't abo
     "This desk can't handle plasma.",
   );
 });
+
+it("stops the message's clock while a write runs in its site's window, from Allow on", async () => {
+  const { visitorTime } = await import("../src/turn-guard.js");
+  let now = 1_000;
+  const spy = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const clock = { pause: vi.fn(), resume: vi.fn(), signal: new AbortController().signal };
+    const composition = { deadline: 91_000, clock };
+    const plan = [{ entry: { effect: "write" } }];
+    const confirm = vi.fn(async () => true);
+    const args: unknown[] = [plan, confirm, "turn-1"];
+    const out = await visitorTime(composition, args, async () => {
+      expect(await (args[1] as () => Promise<boolean>)()).toBe(true);
+      expect(clock.pause).toHaveBeenCalledTimes(1);
+      now += 120_000; // the visitor reads Northgate's window for two minutes
+      return ["receipt"];
+    });
+    expect(out).toEqual(["receipt"]);
+    expect(composition.deadline).toBe(211_000);
+    expect(clock.resume).toHaveBeenCalledTimes(1);
+
+    // A read, or a write the visitor declined, leaves the clock alone.
+    const read = { deadline: 91_000, clock: { ...clock, pause: vi.fn(), resume: vi.fn() } };
+    await visitorTime(read, [[{ entry: { effect: "read" } }], confirm], async () => []);
+    const declined: unknown[] = [plan, async () => false];
+    await visitorTime(read, declined, async () => (declined[1] as () => Promise<boolean>)());
+    expect(read.clock.pause).not.toHaveBeenCalled();
+    expect(read.deadline).toBe(91_000);
+  } finally {
+    spy.mockRestore();
+  }
+});

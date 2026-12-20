@@ -173,6 +173,30 @@ describe("prepare_hold, the code gate", () => {
 });
 
 describe("recording the hold from Northgate's receipt", () => {
+  it("records the hold when the draft's needed-by had seconds (the model's \"now + 3 h\")", () => {
+    const { desk } = setup();
+    desk.draftRequest({ ...DRAFT, neededBy: "2026-12-18T14:30:27.418+05:30" });
+    // Kept to the minute, as the bank reads it.
+    expect(desk.getSnapshot().request!.neededBy).toBe("2026-12-18T09:00:00.000Z");
+    desk.signOff(1);
+    desk.recordOffer(OFFER);
+    const prepared = desk.prepareHold({ purpose: "reserve" });
+    expect(prepared).toMatchObject({ ok: true, request: TEXT });
+    // Northgate reads "today 14:30" back as 09:00:00Z, and the desk records its hold.
+    expect(desk.recordHold("northgate", PLACED)).toMatchObject({ ok: true });
+    expect(desk.getSnapshot().hold).toMatchObject({ reference: "NGH-7K2Q9D", status: "pending" });
+    expect(desk.prepareHold({ purpose: "reserve" })).toMatchObject({ ok: false });
+  });
+
+  it("still refuses a hold for a different minute", () => {
+    const { desk } = ranked();
+    desk.prepareHold({ purpose: "reserve" });
+    expect(
+      desk.recordHold("northgate", { ...PLACED, neededBy: "2026-12-18T09:01:00.000Z" }),
+    ).toMatchObject({ ok: false });
+    expect(desk.getSnapshot().hold).toBeNull();
+  });
+
   it("records the prepared hold, waiting for Northgate staff, on the desk and timeline", () => {
     const { desk } = ranked();
     desk.prepareHold({ purpose: "reserve" });
