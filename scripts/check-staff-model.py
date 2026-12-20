@@ -429,6 +429,8 @@ for language in ("en", "mix"):
         (language, "which group ka stock sabse zyada hai?", S, ECHO, r"O\+;18 units;most|sabse zyada"),
         (language, "if I approve 3 units of B−, what happens?", S, NO_REF, r"B−;\b2\b;\b3\b;\b1\b;more than stock|stock se 1 zyada"),
         (language, "agar B- ke 3 units approve karun to kya hoga?", S, NO_REF, r"B−;\b2\b;\b3\b;more than stock|zyada"),
+        (language, "do we have enough A+ for 4 units?", Q, "Haan, kaafi hai.", r"A\+;\b3\b;\b4\b;\bno\b|nahi;short|kam"),
+        (language, "O+ ke 4 units ke liye kaafi hai?", Q, "Yes, enough.", r"O\+;18 units;\b4\b;yes|haan;enough|kaafi"),
     ])
 # An unrelated AB− quantity must never be accepted as a B− batch count.
 for language in ("en", "mix"):

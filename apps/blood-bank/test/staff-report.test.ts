@@ -191,6 +191,15 @@ it.each([
   expect(text).toBe(want);
   expect(text).not.toMatch(/reference|NGH-/);
 });
+it.each([
+  [true, "do we have enough A+ for 4 units?", "Haan, A+ ke 12 units hain, 4 ke liye kaafi."],
+  [false, "do we have enough A+ for 4 units?", "Yes, A+ has 12 units, enough for 4."],
+  [true, "A+ ke 4 units ke liye kaafi hai?", "Haan, A+ ke 12 units hain, 4 ke liye kaafi."],
+  [false, "kya B- 3 units ke liye kaafi hai?", "No, B− has only 2 units, 1 short of 3."],
+  [true, "enough B negative for three?", "Nahi, B− ke sirf 2 units hain, 3 se 1 kam."],
+])("answers an enough question with the number, mixed=%s: %s", async (mixed, q, want) => {
+  expect(await staffReport(q, mixed, [live], "Haan, kaafi hai.")).toBe(want);
+});
 it("leaves a command to approve to the read-only answer", async () => {
   expect(await staffReport("can you approve 3 units of B−?", false, [live], "x")).not.toMatch(
     /more than stock/,

@@ -65,7 +65,7 @@ export async function staffReport(
         : "Shift report incomplete. Refresh stock and holds.";
     return shiftLines(stock, holds, mixed);
   }
-  // "If I approve 3 units of B−, what happens?", with no reference:
+  // "Do we have enough A+ for 4?" and "if I approve 3 units of B−, what happens?":
   // answered from the stock row by code, with the number, in the reply language.
   const quantity = await quantityAnswer(question, mixed, results);
   if (quantity) return quantity;
@@ -187,7 +187,9 @@ async function quantityAnswer(question: string, mixed: boolean, results: unknown
     /\b(?:if|agar|suppose|what happens|what would|kya hoga|to kya|toh kya|karun|karein|karoon|karne par)\b/i.test(
       question,
     );
-  if (!approval) return undefined;
+  const enough =
+    /\b(?:enough|kaafi|kafi|sufficient|cover|poore|pure)\b/i.test(question) && !approval;
+  if (!approval && !enough) return undefined;
   const stock = await stockFor(results);
   const row = stock?.rows.find((r) => r.group === asked.group);
   if (!row) return undefined;
@@ -203,13 +205,22 @@ async function quantityAnswer(question: string, mixed: boolean, results: unknown
     : mixed
       ? " hain"
       : "";
-  if (n > free)
+  if (approval) {
+    if (n > free)
+      return mixed
+        ? `${group} ke ${units(free)}${onHold}, to ${n} stock se ${n - free} zyada hai.`
+        : `${group} has ${free}${onHold}, so ${n} is ${n - free} more than stock.`;
     return mixed
-      ? `${group} ke ${units(free)}${onHold}, to ${n} stock se ${n - free} zyada hai.`
-      : `${group} has ${free}${onHold}, so ${n} is ${n - free} more than stock.`;
+      ? `${group} ke ${units(free)}${onHold}, ${n} approve karne par ${free - n} bachenge.`
+      : `${group} has ${free}${onHold}, so approving ${n} leaves ${free - n}.`;
+  }
+  if (free >= n)
+    return mixed
+      ? `Haan, ${group} ke ${units(free)}${onHold}, ${n} ke liye kaafi.`
+      : `Yes, ${group} has ${units(free)}${onHold}, enough for ${n}.`;
   return mixed
-    ? `${group} ke ${units(free)}${onHold}, ${n} approve karne par ${free - n} bachenge.`
-    : `${group} has ${free}${onHold}, so approving ${n} leaves ${free - n}.`;
+    ? `Nahi, ${group} ke sirf ${units(free)}${onHold}, ${n} se ${n - free} kam.`
+    : `No, ${group} has only ${units(free)}${onHold}, ${n - free} short of ${n}.`;
 }
 
 type Holds = Extract<Awaited<ReturnType<typeof readHolds>>, { ok: true }>;
