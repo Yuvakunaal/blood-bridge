@@ -111,6 +111,10 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
     all
       .filter((h) => h.status === status && local(h.decidedAt)?.startsWith(today))
       .map((h) => h.reference);
+  const latestRequest = all.reduce<ApiHold | undefined>(
+    (latest, h) => (!latest || Date.parse(h.createdAt) > Date.parse(latest.createdAt) ? h : latest),
+    undefined,
+  );
   const selected = all.filter(
     (h) =>
       (args.event !== "decision" || h.status === "approved" || h.status === "rejected") &&
@@ -131,6 +135,7 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
       approved: decisionsToday("approved"),
       rejected: decisionsToday("rejected"),
     },
+    latestRequest: latestRequest ? holdFacts(latestRequest) : null,
     attribution:
       "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
     count: holds.length,

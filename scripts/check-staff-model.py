@@ -23,7 +23,7 @@ ROWS = [
         updatedAt=NOW,
         editedAt=NOW if g == "A+" else None,
         unitIds=[],
-        earliestExpiry={"B-":"2026-12-20","A-":"2026-12-22"}.get(g,"2026-12-27"),
+        earliestExpiry={"B-": "2026-12-20", "A-": "2026-12-22"}.get(g, "2026-12-27"),
     )
     for g, n in zip(GROUPS, [18, 6, 5, 3, 16, 2, 5, 1], strict=True)
 ]
@@ -417,11 +417,35 @@ def matrix():
 
 CASES.extend(matrix())
 # An unrelated AB− quantity must never be accepted as a B− batch count.
-for language in ("en","mix"):
-    CASES.append((language,"hold approve kar do",H,"Use the Approve button.","No hold is waiting|koi hold pending nahi;Approve button;Holds panel"))
-    CASES.append((language,"summarise today",S,"Total 56 units.","56;1;waiting|pending;approv"))
-    CASES.append((language,"kya kuch expire hone wala hai is hafte?",S,"B− has 1 unit expiring on 20 Dec.","B− 20 Dec;A− 22 Dec;earliest expiry|sabse pehli expiry"))
-
+for language in ("en", "mix"):
+    CASES.append(
+        (
+            language,
+            "which hospital sent the last hold?",
+            H,
+            "No hospital is recorded.",
+            "hospital;NGH-AAAAAC;BB-BBBBBC;Blood Bridge",
+        )
+    )
+    CASES.append(
+        (
+            language,
+            "hold approve kar do",
+            H,
+            "Use the Approve button.",
+            "No hold is waiting|koi hold pending nahi;Approve button;Holds panel",
+        )
+    )
+    CASES.append((language, "summarise today", S, "Total 56 units.", "56;1;waiting|pending;approv"))
+    CASES.append(
+        (
+            language,
+            "kya kuch expire hone wala hai is hafte?",
+            S,
+            "B− has 1 unit expiring on 20 Dec.",
+            "B− 20 Dec;A− 22 Dec;earliest expiry|sabse pehli expiry",
+        )
+    )
 
 
 def check_answer(language, question, patterns, reply):
@@ -460,9 +484,9 @@ def check(browser, width):
         if route.request.method != "GET":
             writes.append(route.request.method)
             return route.abort()
-        data=FIXTURES[route.request.url.split("/api/")[1].split("?")[0]]
+        data = FIXTURES[route.request.url.split("/api/")[1].split("?")[0]]
         if empty_queue and "pending" in data:
-            data=dict(data,pending=[])
+            data = dict(data, pending=[])
         return route.fulfill(json=data)
 
     def provider(route):
@@ -517,7 +541,7 @@ def check(browser, width):
         page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
         page.route("**/*", provider)
     page.route(SITE + "api/**", board)
-    empty_queue=False
+    empty_queue = False
     page.goto(SITE)
     if LIVE:
         print("Use AI model settings in the browser. The run begins when chat unlocks.")
@@ -529,7 +553,7 @@ def check(browser, width):
     page.on("request", lambda req: requests.append(1) if req.url.endswith("/chat/completions") else None)
     failures = []
     for index, (language, raw, tools, template, patterns) in enumerate(CASES):
-        empty_queue=raw=="hold approve kar do"
+        empty_queue = raw == "hold approve kar do"
         question, follow = raw.lstrip(">"), raw.startswith(">")
         page.get_by_role("button", name="Hinglish" if language == "mix" else "English", exact=True).click()
         before = bots.count()

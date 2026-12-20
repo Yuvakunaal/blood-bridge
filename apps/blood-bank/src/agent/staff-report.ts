@@ -31,6 +31,27 @@ export async function staffReport(
   results: unknown[],
   candidate: string,
 ) {
+  const provenance =
+    /hospital|requesting desk|अस्पताल|aspataal|hospital se/i.test(question) &&
+    /sent|placed|last|latest|requested|bhej|pichhl|भेज|पिछल/i.test(question) &&
+    !/decision|decided|approve|reject|NGH-/i.test(question);
+  if (provenance) {
+    const holds = await holdsFor(results);
+    if (!holds)
+      return mixed
+        ? "Holds nahi mile. Panel refresh kijiye."
+        : "Couldn’t read holds. Refresh the panel.";
+    const h = holds.latestRequest;
+    if (!h) return mixed ? "Abhi tak koi hold nahi aaya hai." : "No hold has been placed yet.";
+    const desk = h.requestingDesk
+      ? mixed
+        ? ` ${h.requestingDesk} se aaya tha.`
+        : ` Requesting desk: ${h.requestingDesk}.`
+      : "";
+    return mixed
+      ? `Holds mein request reference hai, hospital ka naam nahi. Aakhri hold ${h.reference}, request ${h.requestRef}.${desk}`
+      : `Holds record the request reference, not the hospital. The last hold was ${h.reference}, request ${h.requestRef}.${desk}`;
+  }
   const shift =
     results.some((r) => !!r && typeof r === "object" && "view" in r && r.view === "shift") ||
     /(?:summari[sz]e|summary|overview|handover|recap).*(?:today|shift|aaj)|(?:today|shift|aaj).*(?:summary|overview|handover|recap|haal)|आज.*(?:सारांश|सार)/i.test(

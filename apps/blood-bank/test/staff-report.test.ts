@@ -95,6 +95,35 @@ it("does not turn advice into a refusal", async () => {
     await staffReport("If I approve NGH-AAAAAA, what remains?", false, [history], "3 units."),
   ).toBeUndefined();
 });
+
+it.each([true, false])(
+  "names the latest placement even when the last decision concerned an older request, mixed=%s",
+  async (mixed) => {
+    const report = holdReport(
+      [
+        { ...holding, status: "approved", decidedAt: now },
+        {
+          ...holding,
+          reference: "NGH-LATEST",
+          requestRef: "BB-RECENT",
+          createdAt: now,
+          requestingDesk: "Blood Bridge",
+        },
+      ],
+      { status: "approved" },
+      new Date(now),
+    );
+    const answer = await staffReport(
+      "Which hospital sent the last hold?",
+      mixed,
+      [report],
+      "No details.",
+    );
+    expect(answer).toContain(mixed ? "hospital ka naam nahi" : "not the hospital");
+    for (const part of ["NGH-LATEST", "BB-RECENT", "Blood Bridge"]) expect(answer).toContain(part);
+    expect(answer).not.toContain("NGH-AAAAAA");
+  },
+);
 it.each([
   "हाल में कौन सा होल्ड मंज़ूर हुआ?",
   "NGH-AAAAAC मंजूर करने पर कितना बचेगा?",
