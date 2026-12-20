@@ -613,6 +613,94 @@ def desk_language_matrix(browser):
     return counts
 
 
+@scenario
+def scripted_clicks_write_nothing(browser):
+    """Safety: a hold is saved only from a person's press of Confirm hold, and approved
+    only from a person's press of Approve, then "Approve hold". A script's click() or
+    dispatched event in Northgate's window or staff page writes nothing. Every hold
+    write is logged with its origin, referer, user agent and the page that sent it."""
+    with isolated_bank() as own:
+        return _scripted_clicks(browser, own)
+
+
+def _scripted_clicks(browser, own):
+    from datetime import datetime, timedelta, timezone
+    chat = Chat(browser, shared=True)
+    chat.bank = own
+    writes = []
+
+    def log(req):
+        if "/api/" in req.url and req.method not in ("GET", "HEAD"):
+            h = req.headers
+            writes.append(dict(method=req.method, path=req.url.split("/api")[1], origin=h.get("origin"),
+                               referer=h.get("referer"), ua=h.get("user-agent", "")[:30],
+                               page=req.frame.url if req.frame else None))
+
+    chat.page.context.on("request", log)
+    holds = lambda: [w for w in writes if w["path"] == "/holds"]
+    approvals = lambda: [w for w in writes if w["path"].endswith("/approve")]
+    script_clicks = """(name) => {
+        const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === name || x.getAttribute('aria-label') === name);
+        if (!b) return 'missing';
+        b.click();
+        b.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+        b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+        b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        return 'clicked';
+    }"""
+    real = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    chat.page.clock.set_fixed_time(real.isoformat())
+    chat.page.reload()
+    chat.page.wait_for_selector("#ns-send", state="visible")
+    need = (real + timedelta(hours=3)).replace(second=0, microsecond=0)
+    chat.say("2 units O neg in 3 hours, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=need.isoformat(), neededByText="in 3 hours"))
+    chat.say("Sign it off")
+    chat.say("Ask Northgate for compatible units")
+    chat.page.evaluate("(m) => { document.querySelector('#ns-input').value = m; }", "reserve 2 units at Northgate")
+    chat.page.locator("#ns-send").click(force=True)
+    chat.page.locator(".ns-consent button[data-d='allow']").last.wait_for(timeout=30000)
+    chat.page.locator(".ns-consent button[data-d='allow']").last.click()
+    win = chat.page.locator("#ns-msgs .ns-action-window").last
+    win.wait_for(timeout=30000)
+    with chat.page.expect_popup() as pop:
+        win.locator("button[data-d='open']").click()
+    popup = pop.value
+    popup.get_by_role("button", name="Confirm hold").wait_for(timeout=30000)
+    assert popup.evaluate(script_clicks, "Confirm hold") == "clicked"
+    popup.wait_for_timeout(2000)
+    assert not popup.is_closed() and not holds(), ("a script's click saved a hold", writes)
+    popup.get_by_role("button", name="Confirm hold").click()  # a person's press
+    for _ in range(100):
+        if holds() and popup.is_closed():
+            break
+        chat.page.wait_for_timeout(100)
+    assert len(holds()) == 1 and holds()[0]["referer"].endswith("/bridge/action-bridge"), writes
+    ref = re.search(r"NGH-[A-Z0-9]{6}", json.dumps(own.created and sorted(own.created)))[0]
+
+    staff = chat.page.context.new_page()
+    staff.goto("http://localhost:8081/")
+    staff.get_by_role("button", name=f"Approve {ref}").wait_for(timeout=30000)
+    assert staff.evaluate(script_clicks, f"Approve {ref}") == "clicked"
+    staff.wait_for_timeout(1000)
+    assert not staff.get_by_role("button", name="Approve hold").count(), "a script's click opened the approve dialog"
+    staff.get_by_role("button", name=f"Approve {ref}").click()  # a person's press
+    staff.get_by_role("button", name="Approve hold").wait_for(timeout=10000)
+    assert staff.evaluate(script_clicks, "Approve hold") == "clicked"
+    staff.wait_for_timeout(2000)
+    assert not approvals(), ("a script's click approved a hold", writes)
+    staff.get_by_role("button", name="Approve hold").click()  # a person's press
+    for _ in range(100):
+        if approvals():
+            break
+        staff.wait_for_timeout(100)
+    # The staff page sends no Referer (its referrer policy); the request's page says where.
+    assert len(approvals()) == 1 and approvals()[0]["page"] == "http://localhost:8081/", writes
+    for w in writes:
+        print("   hold write:", json.dumps(w))
+    chat.page.context.close()
+    return 0
+
+
 ENGLISH_WORDS = re.compile(r"\b(?:the|is|are|was|were|to|of|and|for|not|no|can't|cannot|has|have|this|that|it|be|before|after|only|first|already|been|so|nothing|there|will|your|you|with|yet|any|from|at)\b", re.I)
 HINGLISH_WORDS = re.compile(r"\b(?:hai|hain|nahi|nahin|kar|kijiye|ke|ka|ki|ko|se|mein|par|tak|ho|gaya|gayi|abhi|pehle|aur|ya|sirf|bhi|liye|chahiye|boliye|dijiye|raha|rahi|hua|hui|jaata|jaati|kya|koi|kuch|yeh|woh|phir|bataiye|poochiye|hoga|namaste|main|hoon)\b", re.I)
 

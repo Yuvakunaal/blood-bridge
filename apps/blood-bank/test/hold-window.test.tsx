@@ -7,6 +7,10 @@ import { requestHoldAction } from "../src/agent/hold-actions.js";
 import { CANCELLED, startHoldWindow } from "../src/agent/write-window.js";
 import { apiFetch } from "./api-fetch.js";
 
+// jsdom's simulated clicks are untrusted, so here they stand in for a person's press.
+// activation.test.tsx checks that a script's click saves and approves nothing.
+vi.mock("../src/activation.js", () => ({ pressedByPerson: () => true }));
+
 /*
  * request_hold's window on Northgate's origin: the bank's code refuses short stock before
  * any form, the window shows exactly what will be held, Confirm hold saves a pending hold

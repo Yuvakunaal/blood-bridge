@@ -289,7 +289,9 @@ describe("staff decisions", () => {
       body: { reason: "Hold NGH-AAAAAB is already approved." },
     });
     expect((await row("O-")).units).toBe(4);
-    const audit = db.sqlite.prepare("SELECT event FROM audit ORDER BY id").all();
+    const audit = db.sqlite
+      .prepare("SELECT event FROM audit WHERE event != 'write_request' ORDER BY id")
+      .all();
     expect(audit.map((a) => a.event)).toEqual(["hold_requested", "hold_approved"]);
   });
 
@@ -437,4 +439,50 @@ it("reports only configured desk names, including after a decision", async () =>
   expect(next.pending).toHaveLength(1);
   expect(next.pending[0]?.requestingDesk).toBeUndefined();
   expect(JSON.stringify(next)).not.toContain("unknown.example");
+});
+
+describe("every write is traced in the audit log", () => {
+  it("records method, path, result and where the request came from", async () => {
+    const send = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
+      app.request(
+        `${ORIGIN}/api${path}`,
+        {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        },
+        { NORTHGATE_DB: db },
+      );
+    const window = {
+      origin: ORIGIN,
+      referer: `${ORIGIN}/bridge/action-bridge`,
+      "user-agent": "Mozilla/5.0 Test",
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+    };
+    await send("POST", "/holds/NGH-ZZZZZZ/approve", window);
+    // A program outside a browser: no Origin, no Sec-Fetch headers. Traced, not refused.
+    await send("POST", "/holds/NGH-ZZZZZZ/approve", { "user-agent": "curl/8.7.1" });
+    // Another site's page: refused, and traced.
+    await send("POST", "/holds/NGH-ZZZZZZ/approve", { origin: "https://elsewhere.example" });
+    const rows = db.sqlite
+      .prepare("SELECT reference, detail FROM audit WHERE event = 'write_request' ORDER BY id")
+      .all() as { reference: string; detail: string }[];
+    const details = rows
+      .slice(-3)
+      .map((r) => ({ reference: r.reference, ...JSON.parse(r.detail) }));
+    expect(details[0]).toMatchObject({
+      reference: "NGH-ZZZZZZ",
+      method: "POST",
+      path: "/holds/NGH-ZZZZZZ/approve",
+      result: "refused",
+      origin: ORIGIN,
+      referer: `${ORIGIN}/bridge/action-bridge`,
+      userAgent: "Mozilla/5.0 Test",
+      fetchSite: "same-origin",
+    });
+    expect(details[1]).toMatchObject({ origin: null, fetchSite: null, userAgent: "curl/8.7.1" });
+    expect(details[2]).toMatchObject({ origin: "https://elsewhere.example", result: "refused" });
+  });
 });

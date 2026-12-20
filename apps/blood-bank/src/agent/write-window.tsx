@@ -12,6 +12,7 @@ import { Ban, CircleCheck, Hand, Hourglass, Warehouse } from "lucide-react";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ApiHold, ApiHoldCheck, BankApi, HoldRequestBody } from "../bank/api.js";
+import { pressedByPerson } from "../activation.js";
 import { BANK_CHANNEL } from "../bank/store.js";
 
 /*
@@ -326,7 +327,10 @@ export function HoldWindow({
                 variant="primary"
                 icon={phase.name === "saving" ? Hourglass : CircleCheck}
                 disabled={phase.name === "saving"}
-                onClick={() => void confirm()}
+                onClick={(event) => {
+                  // Only a person's own press saves the hold, never a script's click().
+                  if (pressedByPerson(event)) void confirm();
+                }}
               >
                 {phase.name === "saving" ? "Saving…" : "Confirm hold"}
               </Button>

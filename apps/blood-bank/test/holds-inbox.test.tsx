@@ -9,6 +9,10 @@ import { HoldsInbox } from "../src/screens/HoldsInbox.js";
 import { StockTable } from "../src/screens/StockTable.js";
 import { apiFetch } from "./api-fetch.js";
 
+// jsdom's simulated clicks are untrusted, so here they stand in for a person's press.
+// activation.test.tsx checks that a script's click saves and approves nothing.
+vi.mock("../src/activation.js", () => ({ pressedByPerson: () => true }));
+
 /*
  * Northgate staff decide pending holds. Approve takes the units out of stock and the
  * stock table shows it at once; Reject frees them with a reason and leaves stock alone.

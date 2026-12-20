@@ -196,7 +196,14 @@ root directory `apps/blood-bank`.
     no Origin header. Such a program can save, approve or reject a hold without anyone
     pressing Confirm hold or Approve.
   - In a browser, a hold is saved only from Confirm hold in Northgate's own window, and
-    approved only from Approve and then "Approve hold" on the staff page. Repo scripts
+    approved only from Approve and then "Approve hold" on the staff page. Each acts only
+    on a person's press, a click or key press the browser delivered
+    (`apps/blood-bank/src/activation.ts`): a script's `click()` or dispatched event
+    writes nothing. Browser automation that drives real input, or a script calling the
+    API, is outside this check.
+  - Every API write is recorded in the audit log as `write_request`, with its method,
+    path, result, Origin, Referer, User-Agent and Sec-Fetch headers, so a save or an
+    approval can be traced to the page, window or program that sent it. Repo scripts
     that confirm or approve use a disposable in-memory database
     (`scripts/isolated_bank.py`), never the local or deployed one.
   - A real deployment would need staff sign-in, with every write checked against the

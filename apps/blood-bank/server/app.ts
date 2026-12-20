@@ -38,16 +38,70 @@ export function createApp(options: AppOptions) {
       const origin = c.req.header("origin");
       const fetchSite = c.req.header("sec-fetch-site");
       const own = new URL(c.req.url).origin;
-      if ((origin && origin !== own) || (!origin && fetchSite && fetchSite !== "same-origin"))
+      if ((origin && origin !== own) || (!origin && fetchSite && fetchSite !== "same-origin")) {
+        await recordWrite(c, "refused");
         return c.json(
           { ok: false, reason: "Only Northgate's own pages can change stock or holds." },
           403,
         );
-    }
-    await next();
+      }
+      await next();
+      await recordWrite(c);
+    } else await next();
     c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
   });
+
+  /**
+   * Every write, in the audit log, with where it came from: method, path, the result,
+   * and the request's Origin, Referer, User-Agent and Sec-Fetch headers. The staff page
+   * has no sign-in (docs/plan-m2.md, Known limits), so this is how a hold save or
+   * approval is traced back to the page, window or program that sent it.
+   */
+  async function recordWrite(c: Context<{ Bindings: Env }>, outcome?: string) {
+    const db = c.env?.NORTHGATE_DB;
+    if (!db) return;
+    const path = new URL(c.req.url).pathname.replace(/^\/api/, "");
+    let result = outcome;
+    let reference = /\/holds\/(NGH-[A-Z0-9]{6})\b/i.exec(path)?.[1]?.toUpperCase() ?? null;
+    if (!result) {
+      try {
+        const body = (await c.res.clone().json()) as {
+          ok?: boolean;
+          hold?: { reference?: string };
+        };
+        result = body.ok === false ? "refused" : "ok";
+        reference ??= body.hold?.reference ?? null;
+      } catch {
+        result = String(c.res.status);
+      }
+    }
+    const header = (name: string) => c.req.header(name)?.slice(0, 200) ?? null;
+    try {
+      await db
+        .prepare(
+          "INSERT INTO audit (at, event, reference, detail) VALUES (?, 'write_request', ?, ?)",
+        )
+        .bind(
+          now().toISOString(),
+          reference,
+          JSON.stringify({
+            method: c.req.method,
+            path,
+            result,
+            origin: header("origin"),
+            referer: header("referer"),
+            userAgent: header("user-agent"),
+            fetchSite: header("sec-fetch-site"),
+            fetchMode: header("sec-fetch-mode"),
+            fetchDest: header("sec-fetch-dest"),
+          }),
+        )
+        .run();
+    } catch {
+      /* The write itself has already been answered; its trace is best effort. */
+    }
+  }
 
   const bankDb = (c: Context<{ Bindings: Env }>) => {
     const db = c.env?.NORTHGATE_DB;

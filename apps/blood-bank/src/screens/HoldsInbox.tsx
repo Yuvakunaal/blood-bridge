@@ -1,4 +1,5 @@
 import { formatGroup } from "@bb/blood-rules";
+import { pressedByPerson } from "../activation.js";
 import {
   Badge,
   Button,
@@ -141,7 +142,7 @@ export function HoldsInbox() {
                         size="sm"
                         variant="primary"
                         icon={CircleCheck}
-                        onClick={() => setApproving(hold)}
+                        onClick={(event) => pressedByPerson(event) && setApproving(hold)}
                         aria-label={`Approve ${hold.reference}`}
                       >
                         Approve
@@ -150,7 +151,7 @@ export function HoldsInbox() {
                         size="sm"
                         variant="danger"
                         icon={CircleX}
-                        onClick={() => setRejecting(hold)}
+                        onClick={(event) => pressedByPerson(event) && setRejecting(hold)}
                         aria-label={`Reject ${hold.reference}`}
                       >
                         Reject
@@ -257,7 +258,10 @@ function ApproveForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) 
             variant="primary"
             icon={CircleCheck}
             disabled={saving}
-            onClick={() => void approve()}
+            onClick={(event) => {
+              // Only a person's own press approves, never a script's click().
+              if (pressedByPerson(event)) void approve();
+            }}
           >
             {saving ? "Approving…" : "Approve hold"}
           </Button>
@@ -281,6 +285,8 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
 
   const reject = async (event: FormEvent) => {
     event.preventDefault();
+    // Only a person's own press rejects, never a script's requestSubmit().
+    if (!pressedByPerson(event)) return;
     if (reason.trim().length < 3) {
       setError(`Give ${DESK.name} a reason, such as "${REASONS[0]}"`);
       return;
