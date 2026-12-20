@@ -3,7 +3,7 @@ import { URGENCIES } from "@bb/schemas";
 import { formatISO } from "date-fns";
 import { conversation } from "../desk/conversation.js";
 import { desk } from "../desk/store.js";
-import { comparison, summary } from "../desk/comparison.js";
+import { comparison, comparisonRank, summary } from "../desk/comparison.js";
 import { chatActivity } from "@bb/agent-kit";
 import { BANKS, originOf } from "../sites.js";
 
@@ -68,7 +68,8 @@ export const ACTIONS: readonly ActionDefinition[] = [
     effect: "read",
     inputSchema: NO_ARGS,
     execute: () => {
-      const { status, version, signedOffAt, reference, request, offers, hold } = desk.getSnapshot();
+      const { status, version, signedOffAt, reference, request, offers, hold, holds, uncertain } =
+        desk.getSnapshot();
       return {
         status,
         version,
@@ -77,6 +78,7 @@ export const ACTIONS: readonly ActionDefinition[] = [
         request,
         offers,
         hold,
+        heldBanks: [...holds.map((h) => h.bankId), ...(uncertain ? [uncertain.bankId] : [])],
         ...conversation.view(),
         ...conversation.brief(),
         ...comparisonAnswers(),
@@ -266,13 +268,14 @@ export const ACTIONS: readonly ActionDefinition[] = [
   {
     name: "prepare_hold",
     description:
-      'Required before contacting a bank about a hold. purpose "reserve": code checks the request is signed off, the bank is the ranked offer and the units fit, then gives the exact text for the bank. purpose "status": the text to ask about this request\'s hold. Send result.request unchanged to result.tool. Changes nothing; a refusal says why.',
+      'Required before contacting a bank about a hold. purpose "reserve": code checks the request is signed off, the bank can cover the remaining request or its split allocation and the units fit, then gives the exact text for the bank. purpose "status": the text to ask about this request\'s hold. Send result.request unchanged to result.tool. Changes nothing; a refusal says why.',
     effect: "read",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       required: ["purpose"],
       properties: {
+        bankId: { type: "string", enum: BANKS.map((b) => b.id) },
         purpose: {
           type: "string",
           enum: ["reserve", "status"],
@@ -292,7 +295,15 @@ export const ACTIONS: readonly ActionDefinition[] = [
         },
       },
     },
-    execute: (args) => desk.prepareHold(args),
+    execute: (args) => {
+      const board = comparison.board.getState().value;
+      if (board && args.purpose === "reserve") {
+        if (board.limited || Object.values(board.responses).some((r) => r.status === "waiting"))
+          return { ok: false, reason: "Wait for the comparison to finish or ask banks again." };
+        return desk.prepareHold(args, comparisonRank(board, new Date()));
+      }
+      return desk.prepareHold(args);
+    },
   },
 ];
 
@@ -306,11 +317,24 @@ export function registerActions(actions: ActionRegistryLike): void {
 
 function comparisonAnswers() {
   const state = comparison.board.getState().value;
+  const { holds, uncertain } = desk.getSnapshot();
+  if (uncertain)
+    return {
+      answers: {
+        ...conversation.brief().answers,
+        next: "Check hold status before reserving again.",
+      },
+    };
   if (!state || state.limited) return {};
   const message = summary(state, chatActivity.getState().hinglish);
   const brief = conversation.brief();
   return {
     summary: message,
-    answers: { ...brief.answers, why: message, status: message, next: message },
+    answers: {
+      ...brief.answers,
+      why: message,
+      status: holds.length ? brief.answers.status + "\n\n" + message : message,
+      next: message,
+    },
   };
 }

@@ -172,7 +172,15 @@ describe("a failed read is retried once, a write never", () => {
     ];
     for (const write of writes) {
       calls = 0;
-      expect(await write()).toEqual({ ok: false, reason: UNREACHABLE });
+      expect(await write()).toEqual(
+        write === writes[1]
+          ? {
+              ok: false,
+              uncertain: true,
+              reason: "Confirmation uncertain. Check hold status before trying again.",
+            }
+          : { ok: false, reason: UNREACHABLE },
+      );
       expect(calls).toBe(1);
     }
   });

@@ -1,6 +1,6 @@
 // Local-only D1 commands. The original Northgate command names and storage stay valid.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT, loadSites } from "./lib/sites.mjs";
 import { seedSql } from "./northgate-seed.mjs";
@@ -15,12 +15,20 @@ export function persistence(site) {
 }
 
 // Keep the original migration filenames, including Northgate's already applied seed.
-// Stage SQL outside dist so Pages never serves database files.
-export function stageDatabase(site) {
-  const dir = path.join(BANK_DIR, ".wrangler", "banks", site.id);
+// Stage SQL outside dist so Pages never serves database files. The staged folder is
+// emptied first: a migration removed from apps/blood-bank/migrations (or left by another
+// branch's build) must never be applied from a stale copy.
+export function stageDatabase(
+  site,
+  {
+    stagingRoot = path.join(BANK_DIR, ".wrangler", "banks"),
+    source = path.join(BANK_DIR, "migrations"),
+  } = {},
+) {
+  const dir = path.join(stagingRoot, site.id);
   const migrations = path.join(dir, "migrations");
+  rmSync(migrations, { recursive: true, force: true });
   mkdirSync(migrations, { recursive: true });
-  const source = path.join(BANK_DIR, "migrations");
   for (const file of readdirSync(source).filter((name) => name.endsWith(".sql"))) {
     const sql =
       file === "0002_seed.sql" ? seedSql(site) : readFileSync(path.join(source, file), "utf8");

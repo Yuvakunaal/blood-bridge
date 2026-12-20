@@ -293,7 +293,8 @@ describe("recording the hold from Northgate's receipt", () => {
     expect(desk.getSnapshot().timeline.at(-1)!.text).toBe(
       "Northgate rejected hold NGH-7K2Q9D: Units reserved for theatre.",
     );
-    expect(desk.prepareHold({ purpose: "reserve" }).ok).toBe(false);
+    // A rejected hold holds nothing: the same bank can be asked again for this request.
+    expect(desk.prepareHold({ purpose: "reserve" })).toMatchObject({ ok: true, holdRef: null });
   });
 
   it("keeps the hold and reference across a reload", () => {
@@ -542,6 +543,8 @@ it("combines exact B− and compatible O− once and checks both receipts", () =
     desk.updateHold("northgate", {
       ...PLACED,
       status: "approved",
+      group: "B-",
+      units: 3,
       lines: lines.map((l) => ({ ...l, status: "approved" })),
     }).ok,
   ).toBe(true);

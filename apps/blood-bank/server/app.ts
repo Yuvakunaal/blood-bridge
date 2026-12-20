@@ -144,7 +144,7 @@ export function createApp(options: AppOptions) {
     c.json(await bankDb(c).listHolds(c.req.query("history") === "all")),
   );
   app.get("/holds/:reference", async (c) =>
-    send(c, await bankDb(c).getHold(c.req.param("reference"))),
+    send(c, await bankDb(c).lookup(c.req.param("reference"))),
   );
   app.post("/holds/:reference/approve", async (c) =>
     send(c, await bankDb(c).approveHold(c.req.param("reference"))),

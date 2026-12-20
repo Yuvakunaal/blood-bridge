@@ -6,6 +6,7 @@ import { conversation } from "../desk/conversation.js";
 import { observeBankReceipts } from "../desk/bank-receipts.js";
 import { redactPatient } from "../desk/private.js";
 import { desk } from "../desk/store.js";
+import { BANKS, originOf } from "../sites.js";
 import { comparison } from "../desk/comparison.js";
 import { ChatChoices } from "./ChatChoices.js";
 import { SignOffDialog } from "./SignOffDialog.js";
@@ -23,6 +24,10 @@ export function AssistantPanel() {
     <>
       <AgentPanel
         greeting={GREETING}
+        beforeHold={(origin, tool, request) =>
+          BANKS.some((b) => originOf(b) === origin.replace(/\/$/, "") && b.networkName === tool) &&
+          desk.beginWrite(tool, request)
+        }
         beginSearch={(reference, at) =>
           comparison.begin(chatActivity.getState().hinglish)(reference, at)
         }
@@ -30,7 +35,10 @@ export function AssistantPanel() {
         consentNotSent="Not sent: patient name and record number. They stay on this page."
         deskState={desk.store.getState}
         nextStep={() => conversation.brief().answers.next}
-        onTurn={(text) => conversation.heard(text)}
+        onTurn={(text) => {
+          if (!text) desk.endTurn();
+          conversation.heard(text);
+        }}
         redact={redactPatient}
         onReceipts={(receipts) => observeBankReceipts(receipts)}
         onNewChat={() => conversation.clear({ chat: true })}

@@ -1,9 +1,10 @@
-import { chatActivity } from "@bb/agent-kit";
+import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
 import { formatGroup } from "@bb/blood-rules";
-import { Panel, formatDate, formatDateTime, useNow } from "@bb/ui";
+import { Button, Panel, formatDate, formatDateTime, useNow } from "@bb/ui";
 import { ListOrdered } from "lucide-react";
 import { useStore } from "zustand";
 import { comparisonRank, recommendation, failure, type Comparison } from "../desk/comparison.js";
+import { desk } from "../desk/store.js";
 import { BANKS, originOf } from "../sites.js";
 
 export function BankComparison({ state }: { state: Comparison }) {
@@ -12,6 +13,8 @@ export function BankComparison({ state }: { state: Comparison }) {
   const rank = comparisonRank(state, new Date(now));
   const pending = Object.values(state.responses).some((r) => r.status === "waiting");
   const pick = rank.recommendation;
+  const active = useStore(chatActivity, (s) => s.active);
+  const uncertain = useStore(desk.store, (s) => s.uncertain);
   return (
     <Panel title="Bank replies" icon={ListOrdered} bodyClassName="p-0">
       <div aria-live="polite" className="border-b border-line px-4 py-3 text-sm font-medium">
@@ -31,6 +34,9 @@ export function BankComparison({ state }: { state: Comparison }) {
             const late =
               response.status === "answered" && rank.late.find((l) => l.bankId === bank.id);
             const selected = pick?.legs.some((l) => l.bankId === bank.id);
+            const allocation =
+              pick?.legs.find((l) => l.bankId === bank.id) ??
+              rank.ranked.find((l) => l.bankId === bank.id && l.units === state.remaining);
             return (
               <section
                 key={bank.id}
@@ -78,6 +84,22 @@ export function BankComparison({ state }: { state: Comparison }) {
                           " available hain."
                         : response.reply}
                     </p>
+                    {allocation && !pending && !uncertain && (
+                      <Button
+                        className="mt-2"
+                        size="sm"
+                        variant={selected ? "primary" : "secondary"}
+                        disabled={active}
+                        onClick={() => sendAsVisitor("Reserve at " + bank.shortName)}
+                      >
+                        Reserve {allocation.units} at {bank.shortName}
+                      </Button>
+                    )}
+                    {state.used.includes(bank.id) && (
+                      <p className="mt-2">
+                        See hold below. This bank cannot take another hold for this request.
+                      </p>
+                    )}
                     <ul className="mt-2 divide-y divide-line">
                       {response.rows.map((row) => {
                         const excluded = rank.excluded.find(

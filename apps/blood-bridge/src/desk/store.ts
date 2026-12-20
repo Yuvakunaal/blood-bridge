@@ -1,9 +1,10 @@
 import { sampleUpdate } from "../sample/offers.js";
-import { NORTHGATE } from "../sites.js";
+import { BANKS } from "../sites.js";
 import {
   allocation,
   quantities,
   type Allocation,
+  type BankRanking,
   MAX_UNITS,
   donorsFor,
   formatGroup,
@@ -141,6 +142,8 @@ export interface DeskState {
   offers: RecordedOffer[];
   /** The hold placed for this request, if any. */
   hold: DeskHold | null;
+  holds: DeskHold[];
+  uncertain: { bankId: string; requestRef: string; neededBy: string; lines: Allocation[] } | null;
   timeline: TimelineEvent[];
 }
 
@@ -222,7 +225,10 @@ export interface DeskStore {
    * offer from a bank that takes holds, units that fit, and no active hold. Returns the
    * exact text the bank gets. Changes nothing on the desk.
    */
-  prepareHold(input: unknown): ({ ok: true } & HoldPlan) | Refusal;
+  endTurn(): void;
+  beginWrite(tool: string, request: string): boolean;
+  clearWrite(bankId: string, requestRef: string): void;
+  prepareHold(input: unknown, ranking?: BankRanking): ({ ok: true } & HoldPlan) | Refusal;
   /**
    * A bank's get_stock receipt: its rows, kept in tab memory as that bank's last stock
    * reply. Offers the assistant records must match it.
@@ -250,6 +256,8 @@ const INITIAL: DeskState = {
   reference: null,
   offers: [],
   hold: null,
+  holds: [],
+  uncertain: null,
   timeline: [],
 };
 
@@ -297,6 +305,10 @@ const PlacedSchema = z.object({
 
 /** What a bank's get_hold_status returns. Only these fields are read. */
 const StatusSchema = z.object({
+  group: BloodGroupSchema.optional(),
+  units: z.int().positive().optional(),
+  neededBy: IsoDateTimeSchema.optional(),
+  createdAt: IsoDateTimeSchema.optional(),
   lines: Lines,
   ok: z.literal(true),
   reference: z.string().regex(HOLD_REF),
@@ -306,7 +318,33 @@ const StatusSchema = z.object({
   decidedAt: IsoDateTimeSchema.nullable().optional(),
 });
 
+function validPrefix(id: string, ref: string, lines?: { reference: string }[]) {
+  const bank = BANKS.find((b) => b.id === id);
+  return (
+    !!bank &&
+    [ref, ...(lines ?? []).map((l) => l.reference)].every((r) =>
+      r.startsWith(bank.holdPrefix + "-"),
+    )
+  );
+}
+function aggregate(lines: { status: HoldStatus }[]) {
+  return HOLD_STATUSES.find((status) => lines.some((l) => l.status === status));
+}
+/**
+ * Whether a bank's hold still holds units for this request: a pending or approved line.
+ * After a rejection or expiry the same bank can take a new hold for the request.
+ */
+export function holdActive(h: DeskHold) {
+  return (h.lines ?? [h]).some((l) => l.status === "pending" || l.status === "approved");
+}
+export function remainingUnits(state: DeskState) {
+  const covered = state.holds
+    .flatMap((h) => h.lines ?? [h])
+    .reduce((n, l) => n + (["pending", "approved"].includes(l.status) ? l.units : 0), 0);
+  return Math.max(0, (state.request?.units ?? 0) - covered);
+}
 const PrepareSchema = z.strictObject({
+  bankId: z.string().optional(),
   purpose: z.enum(["reserve", "status"]),
   units: z.int().min(1).max(MAX_UNITS).optional(),
   group: z.string().min(1).max(40).optional(),
@@ -325,6 +363,21 @@ const snapshot = z
     reference: z.string().regex(REQUEST_REF).nullable().default(null),
     offers: z.array(OfferSchema.extend({ recordedAt: IsoDateTimeSchema })),
     hold: HoldSchema.nullable().default(null),
+    holds: z.array(HoldSchema).max(3).default([]),
+    uncertain: z
+      .strictObject({
+        bankId: z.string(),
+        requestRef: z.string().regex(REQUEST_REF),
+        neededBy: IsoDateTimeSchema,
+        lines: z
+          .array(
+            z.strictObject({ group: BloodGroupSchema, units: z.int().positive().max(MAX_UNITS) }),
+          )
+          .min(1)
+          .max(8),
+      })
+      .nullable()
+      .default(null),
     timeline: z.array(
       z.strictObject({
         id: z.int().positive(),
@@ -375,6 +428,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         const loadedAt = now();
         for (const row of restored.offers)
           row.updatedAt = sampleUpdate(row.bankId, row.group, loadedAt) ?? row.updatedAt;
+        if (restored.hold && !restored.holds.length) restored.holds = [restored.hold];
         return restored;
       }
     } catch {
@@ -608,7 +662,34 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       return { ok: true, ...ranked, ...(lines.length > 1 ? { split: quantities(lines) } : {}) };
     },
 
-    prepareHold(input) {
+    endTurn() {
+      intent = null;
+    },
+    beginWrite(tool, request) {
+      const state = store.getState();
+      if (
+        !intent ||
+        intent.purpose !== "reserve" ||
+        intent.tool !== tool ||
+        intent.request !== request ||
+        intent.requestRef !== state.reference ||
+        state.uncertain ||
+        state.holds.some((h) => h.bankId === intent?.bankId && holdActive(h))
+      )
+        return false;
+      const { bankId, requestRef, neededBy, group, units, lines } = intent;
+      store.setState({
+        uncertain: { bankId, requestRef, neededBy, lines: lines ?? [{ group, units }] },
+      });
+      return true;
+    },
+    clearWrite(bankId, requestRef) {
+      const u = store.getState().uncertain;
+      if (u?.bankId === bankId && u.requestRef === requestRef) store.setState({ uncertain: null });
+    },
+    prepareHold(input, ranking) {
+      if (store.getState().uncertain && intent?.purpose === "reserve")
+        return refuse("Confirmation in progress. Check hold status when it finishes.");
       intent = null;
       const parsed = PrepareSchema.safeParse(input);
       if (!parsed.success) return refuse(`Not prepared: ${describeIssues(parsed.error)}.`);
@@ -622,7 +703,26 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
             : "There is no signed-off request, so there is no hold to check.",
         );
       if (purpose === "status") {
-        const h = state.hold;
+        const id = parsed.data.bankId;
+        const u = state.uncertain;
+        if (u && (!id || id === u.bankId) && u.requestRef === state.reference) {
+          const bank = holdBanks.find((b) => b.bankId === u.bankId);
+          if (!bank) return refuse("Unknown bank.");
+          intent = {
+            purpose,
+            bankId: u.bankId,
+            bankName: bank.bankName,
+            tool: bank.tool,
+            group: u.lines[0]!.group,
+            units: u.lines.reduce((n, l) => n + l.units, 0),
+            neededBy: u.neededBy,
+            requestRef: u.requestRef,
+            holdRef: u.requestRef,
+            request: "Status of hold " + u.requestRef + "?",
+          };
+          return { ok: true, ...intent };
+        }
+        const h = id ? state.holds.find((h) => h.bankId === id) : state.hold;
         if (!h)
           return refuse(
             "No hold has been placed for this request yet, so there is nothing to check.",
@@ -643,13 +743,67 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         };
         return { ok: true, ...intent };
       }
-      if (state.hold && (state.hold.status === "expired" || state.hold.status === "rejected"))
-        return refuse(`Hold ${state.hold.reference} is ${state.hold.status}. Start a new request.`);
-      if (state.hold?.lines)
+      if (state.uncertain)
+        return refuse(
+          "A confirmation is still unresolved. Check hold status before reserving again.",
+        );
+      if (ranking) {
+        const id = parsed.data.bankId ?? ranking.recommendation?.legs[0]?.bankId;
+        if (state.holds.some((h) => h.bankId === id && holdActive(h)))
+          return refuse("This bank already has a hold for this request. Check hold status.");
+        const bank = holdBanks.find((b) => b.bankId === id);
+        const need = remainingUnits(state);
+        const leg =
+          ranking.recommendation?.legs.find((l) => l.bankId === id) ??
+          ranking.ranked.find((l) => l.bankId === id && l.units === need);
+        if (
+          !leg ||
+          !bank ||
+          !need ||
+          leg.units > need ||
+          leg.lines.some((l) => !isCompatible(r.recipient, l.group))
+        )
+          return refuse("Choose an available bank or split shown in Bank replies.");
+        const { lines, units } = leg;
+        const group = lines[0]!.group;
+        const asked = parsed.data.group ? normalizeBloodGroup(parsed.data.group) : undefined;
+        if (
+          (parsed.data.units !== undefined && parsed.data.units !== units) ||
+          (asked && (!asked.ok || lines.length !== 1 || asked.group !== group))
+        )
+          return refuse("The quantity or group differs from the allocation. Review Bank replies.");
+        const what =
+          lines.length > 1 ? quantities(lines) : unitsOf(units) + " of " + formatGroup(group);
+        intent = {
+          purpose,
+          bankId: bank.bankId,
+          bankName: bank.bankName,
+          tool: bank.tool,
+          group,
+          units,
+          neededBy: r.neededBy,
+          requestRef: state.reference,
+          holdRef: null,
+          ...(lines.length > 1 ? { lines } : {}),
+          request:
+            "Hold " +
+            what +
+            " red cells, needed by " +
+            wireTime(r.neededBy, now(), options.timeZone) +
+            ", request " +
+            state.reference +
+            ".",
+        };
+        return { ok: true, ...intent };
+      }
+      if (parsed.data.bankId && parsed.data.bankId !== "northgate")
+        return refuse("Ask banks again to compare stock before reserving.");
+      // A rejected or expired hold no longer holds units: a new one can be asked for.
+      if (state.hold?.lines && holdActive(state.hold))
         return refuse(
           "This request already has a split hold. Check hold status before proceeding.",
         );
-      if (state.hold)
+      if (state.hold && holdActive(state.hold))
         return refuse(
           state.hold.status === "pending"
             ? `Hold ${state.hold.reference} at ${state.hold.bankName} is already waiting for staff approval. Say "check hold status" to ask again.`
@@ -663,7 +817,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       const top = ranked?.ranked[0];
       if (!top) return refuse("No offer met the request, so there is nothing to reserve.");
       const o = top.offer;
-      const bank = holdBanks.find((b) => b.bankId === o.bankId);
+      const bank = holdBanks.find((b) => b.bankId === o.bankId && o.bankId === "northgate");
       if (!bank)
         return refuse(
           `${o.bankName} ranks first, but it can't take holds from this desk. Contact it directly${holdBanks.length ? `; holds are placed here only with ${holdBanks.map((b) => b.shortName).join(", ")}` : ""}.`,
@@ -770,6 +924,8 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       if (
         !plan ||
         plan.purpose !== "reserve" ||
+        state.holds.some((h) => h.bankId === bankId && holdActive(h)) ||
+        !validPrefix(bankId, p.reference, p.lines) ||
         plan.bankId !== bankId ||
         state.status !== "signed_off" ||
         state.reference !== plan.requestRef ||
@@ -812,6 +968,8 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       store.setState({
         version: state.version + 1,
         hold,
+        holds: [...state.holds.filter((old) => old.bankId !== hold.bankId), hold],
+        uncertain: null,
         timeline: [
           ...state.timeline,
           event(
@@ -829,12 +987,68 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
         return refuse("The bank's status reply was not in the expected form, so nothing changed.");
       const s = parsed.data;
       const state = store.getState();
-      const h = state.hold;
+      const u = state.uncertain;
+      if (
+        u?.bankId === bankId &&
+        intent?.purpose === "status" &&
+        intent.bankId === bankId &&
+        u.requestRef === s.requestRef &&
+        state.reference === s.requestRef &&
+        state.request &&
+        minuteOf(state.request.neededBy) === minuteOf(u.neededBy)
+      ) {
+        const lines = s.lines ?? [{ group: s.group, units: s.units }];
+        if (
+          !s.neededBy ||
+          minuteOf(s.neededBy) !== minuteOf(u.neededBy) ||
+          !validPrefix(bankId, s.reference, s.lines) ||
+          lines.length !== u.lines.length ||
+          lines.some((l, i) => l.group !== u.lines[i]?.group || l.units !== u.lines[i]?.units) ||
+          (s.lines &&
+            (s.lines[0]?.reference !== s.reference ||
+              new Set(s.lines.map((l) => l.reference)).size !== lines.length ||
+              aggregate(s.lines) !== s.status))
+        )
+          return refuse("The recovered hold does not match this allocation.");
+        const at = now().toISOString();
+        const hold: DeskHold = {
+          bankId,
+          bankName: intent.bankName,
+          reference: s.reference,
+          group: u.lines[0]!.group,
+          units: u.lines.reduce((n, l) => n + l.units, 0),
+          neededBy: u.neededBy,
+          status: s.status,
+          reason: s.reason ?? null,
+          placedAt: s.createdAt ?? at,
+          checkedAt: at,
+          decidedAt: s.decidedAt ?? null,
+          ...(s.lines ? { lines: s.lines } : {}),
+        };
+        intent = null;
+        store.setState({
+          version: state.version + 1,
+          hold,
+          holds: [...state.holds.filter((old) => old.bankId !== hold.bankId), hold],
+          uncertain: null,
+          timeline: [
+            ...state.timeline,
+            event("hold_checked", "Recovered hold " + s.reference + " at " + hold.bankName + "."),
+          ],
+        });
+        return { ok: true, hold };
+      }
+      const h = state.holds.find((h) => h.bankId === bankId);
       if (
         !h ||
         state.status !== "signed_off" ||
         h.bankId !== bankId ||
         h.reference !== s.reference ||
+        (s.neededBy && minuteOf(s.neededBy) !== minuteOf(h.neededBy)) ||
+        (s.group && s.group !== h.group) ||
+        (s.units !== undefined &&
+          s.units !== (h.lines?.reduce((n, l) => n + l.units, 0) ?? h.units)) ||
+        (!h.lines && h.status !== "pending" && s.status !== h.status) ||
         !!h.lines !== !!s.lines ||
         (s.lines &&
           (s.lines.length !== h.lines?.length ||
@@ -845,6 +1059,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
             s.lines.some(
               (l, i) =>
                 l.reference !== h.lines?.[i]?.reference ||
+                (h.lines[i]?.status !== "pending" && l.status !== h.lines[i]?.status) ||
                 l.units !== h.lines[i]?.units ||
                 l.group !== h.lines[i]?.group,
             ))) ||
@@ -896,6 +1111,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       store.setState({
         version: state.version + 1,
         hold,
+        holds: state.holds.map((old) => (old.bankId === bankId ? hold : old)),
         timeline: [...state.timeline, event(kind, text)],
       });
       return { ok: true, hold: structuredClone(hold) };
@@ -944,7 +1160,7 @@ function tabStorage() {
 }
 export const desk = createDeskStore({
   storage: tabStorage(),
-  holdBanks: [NORTHGATE].map((bank) => ({
+  holdBanks: BANKS.map((bank) => ({
     bankId: bank.id,
     bankName: bank.name,
     shortName: bank.shortName,

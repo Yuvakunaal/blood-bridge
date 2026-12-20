@@ -54,6 +54,7 @@ export interface AgentPanelProps {
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
   /** Enables staff-only read tools. Called only after a failed model turn. */
+  beforeHold?: TurnGuardOptions["beforeHold"];
   beginSearch?: TurnGuardOptions["beginSearch"];
   staffBank?: { shortName: string; agentName: string };
   staffReport?: TurnGuardOptions["staffReport"];
@@ -65,7 +66,7 @@ export interface AgentPanelProps {
   /** Takes patient details out of a message before the model sees it. */
   redact?: (text: string) => string;
   /** Told every completed action receipt, the partner's included. */
-  onReceipts?: (receipts: Receipt[]) => void;
+  onReceipts?: (receipts: Receipt[]) => void | boolean;
   /** The coordinator pressed New chat: the runtime has cleared its history. */
   onNewChat?: () => void;
   className?: string;
@@ -103,6 +104,7 @@ export function AgentPanel({
   consentNotSent,
   keyNote,
   staffBank,
+  beforeHold,
   beginSearch,
   staffReport,
   staffReply,
@@ -156,6 +158,7 @@ export function AgentPanel({
           previousModel = model?.value;
         });
         installTurnGuard(engine, countdown, mount, {
+          ...(beforeHold ? { beforeHold } : {}),
           ...(beginSearch ? { beginSearch } : {}),
           ...(staffReport ? { staffReport } : {}),
           ...(staffReply ? { staffReply } : {}),

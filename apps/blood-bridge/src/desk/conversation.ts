@@ -502,7 +502,7 @@ export function createConversation(options: ConversationOptions = {}) {
           ? ` **Ranked first:** ${top.offer.bankName}, ${unitsText(top.offer.unitsAvailable)} of ${formatGroup(top.offer.group)} available at the time of the offer (${top.exactMatch ? "exact match" : "compatible substitute"}, ${top.coversAll ? "full supply" : "partial supply"}, ${top.stale ? "stock may be out of date" : "fresh stock"}, ${top.offer.travelMinutes} min away).`
           : " No offer met the request.";
       }
-      if (d.hold) status += `\n\n**Hold:** ${holdLine(d.hold)}`;
+      for (const h of d.holds) status += `\n\n**Hold:** ${holdLine(h)}`;
     }
     status += `\n\n**Next:** ${next}`;
 
@@ -512,7 +512,7 @@ export function createConversation(options: ConversationOptions = {}) {
       "2. **Sign-off.** A doctor confirms the request in a dialog. Group and units are then locked.",
       "3. **Ask banks.** After sign-off, choose Allow once or Always allow until reload for each site. Patient name and record number never leave this page.",
       "4. **Rank.** Code ranks complete single-bank plans before splits. It favours exact units, then compatible groups in donor order, travel time and expiry.",
-      '5. **Reserve.** Say "reserve" and confirm in Northgate\'s own window. Northgate staff approve the hold; ask me to check its status.',
+      "5. **Reserve.** Select a bank and confirm in its window. For a split, confirm each bank separately. Ask me to check hold status.",
       "",
       "You can also ask who can donate to a group, what Northgate has (most, fewest, expiring first, low, total), the status, or why a bank ranks first. Say wait, cancel or start over at any time.",
       "",
@@ -574,7 +574,7 @@ export function createConversation(options: ConversationOptions = {}) {
       // request instead of asking to change the locked one.
       if (locked && saved && !second && said && !state.question && freshRequest(said)) {
         const closed = `${formatGroup(saved.recipient)}, ${unitsText(saved.units)}`;
-        const note = holdNote(deskState.hold);
+        const note = deskState.holds.map(holdNote).join("");
         desk.newRequest();
         store.setState({ pending: null, question: null, accepted: [], neededByText: undefined });
         shown = {};
@@ -839,7 +839,7 @@ export function createConversation(options: ConversationOptions = {}) {
           const message = "Kept the signed-off request. Nothing changed.";
           return { ok: false, saved: false, reason: message, message };
         }
-        const heldBefore = desk.store.getState().hold;
+        const heldBefore = desk.store.getState().holds;
         const cancelled = desk.cancelRequest();
         if (!cancelled.ok)
           return { ok: false, saved: false, reason: cancelled.reason, message: cancelled.reason };
@@ -847,7 +847,7 @@ export function createConversation(options: ConversationOptions = {}) {
         store.setState({ accepted: [], neededByText: undefined });
         previous = null;
         const c = cancelled.request;
-        const message = `Cancelled the signed-off request (${formatGroup(c.recipient)}, ${unitsText(c.units)}). Nothing more will be sent to Northgate.${holdNote(heldBefore)} Tell me the new request when you're ready.`;
+        const message = `Cancelled the signed-off request (${formatGroup(c.recipient)}, ${unitsText(c.units)}). Nothing more will be sent to Northgate.${heldBefore.map(holdNote).join("")} Tell me the new request when you're ready.`;
         return { ok: false, saved: false, reason: message, message };
       }
       if (state.question.id === "locked") {
@@ -982,7 +982,7 @@ export function createConversation(options: ConversationOptions = {}) {
         const ask: Question = {
           id: "cancel_request",
           key: "cancel_request",
-          question: `Cancel the signed-off request (${what}, needed by ${when(r!.neededBy)})? ${d.offers.length ? "Northgate was already asked; nothing more will be sent." : "Nothing has been sent to Northgate."}${holdNote(d.hold)}`,
+          question: `Cancel the signed-off request (${what}, needed by ${when(r!.neededBy)})? ${d.offers.length ? "Northgate was already asked; nothing more will be sent." : "Nothing has been sent to Northgate."}${d.holds.map(holdNote).join("")}`,
           choices: [
             { id: "confirm_cancel", label: "Cancel the request" },
             { id: "keep_request", label: "Keep it" },
@@ -1013,7 +1013,7 @@ export function createConversation(options: ConversationOptions = {}) {
         const message =
           d.status === "empty" && !pending
             ? `Ready for a new request. Tell me the blood group, units, needed-by time and urgency, for example: 2 units O neg ${exampleTime()}, urgent.`
-            : `Started over. ${cleared} ${sent}${holdNote(d.hold)} Tell me the new request.`;
+            : `Started over. ${cleared} ${sent}${d.holds.map(holdNote).join("")} Tell me the new request.`;
         return { ok: true, mode, message };
       }
       const reason = "Say wait, cancel or start over.";

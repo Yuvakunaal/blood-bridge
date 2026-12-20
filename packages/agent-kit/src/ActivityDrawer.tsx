@@ -123,7 +123,9 @@ export function ActivityDrawer() {
           </h3>
           {redacted && <p className="text-sm text-muted">{REDACTED_NOTE}</p>}
           {notice && <p className="text-sm text-muted">{notice}</p>}
-          {diagnostic && <p className="text-sm whitespace-pre-line text-urgent">{diagnostic}</p>}
+          {diagnostic && (
+            <p className="whitespace-pre-line wrap-anywhere text-sm text-urgent">{diagnostic}</p>
+          )}
           <RecentActivity />
         </section>
         <section className="p-4">

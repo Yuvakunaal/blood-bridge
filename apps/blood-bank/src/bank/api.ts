@@ -49,8 +49,23 @@ export function createBankApi({
    * A read is tried twice: a cold start or a dropped connection gets one retry. A write is
    * sent once, so it can never be made twice.
    */
-  async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+  async function call<T extends { ok: true }>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Answer<T>> {
     const first = await callOnce<T>(method, path, body);
+    if (
+      method === "POST" &&
+      path === "holds" &&
+      !first.answer.ok &&
+      ("retry" in first || first.answer.reason.startsWith("Couldn't reach"))
+    )
+      return {
+        ok: false as const,
+        uncertain: true,
+        reason: "Confirmation uncertain. Check hold status before trying again.",
+      };
     if (method !== "GET" || !("retry" in first)) return first.answer;
     await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     return (await callOnce<T>(method, path, body)).answer;

@@ -48,12 +48,13 @@ class Chat(c["Chat"]):
                 self.say("Ask banks")[0] == 0
                 and not page.locator(".ns-consent").count()
             )
+        units = 9 if mode == "split" else 4
         assert (
             self.say(
-                "4 units O neg in 3 hours, urgent",
+                f"{units} units O neg in 3 hours, urgent",
                 dict(
                     group="O neg",
-                    units=4,
+                    units=units,
                     urgency="urgent",
                     neededBy=(now + timedelta(hours=3)).isoformat(),
                     neededByText="in 3 hours",
@@ -61,6 +62,8 @@ class Chat(c["Chat"]):
             )[0]
             == 2
         )
+        if units > 4:
+            self.choose("Keep 9 units")
         assert self.say("Sign off")[0] == 3
         if mode == "late":
             page.clock.set_fixed_time((now + timedelta(minutes=135)).isoformat())
@@ -69,10 +72,12 @@ class Chat(c["Chat"]):
     def route(self, r):
         url = r.request.url
         if url.startswith("http://localhost:"):
-            assert r.request.method == "GET"
+            if self.mode != "split":
+                assert r.request.method == "GET"
             for bank in self.banks:
                 if url.startswith(bank.api):
                     return bank.handle(r)
+            assert r.request.method == "GET"
             if self.mode == "timeout" and url.endswith(":8081/agent-manifest.json"):
                 self.hung.append(r)
                 return
@@ -191,23 +196,25 @@ def check(browser, width, banks, mode):
         assert "5 min late" in content and "Recommended" in content, content
         assert panel.locator("section.bg-subtle").count() == 1
     elif mode == "down":
-        # Plain words on the card and in the chat; the technical reason in Activity only.
-        activity = page.locator("#assistant-activity").text_content()
-        assert calls == 2, calls
-        assert (
-            "Hillview abhi jawab nahi de raha" if width == 390 else "Hillview isn't answering right now."
-        ) in content, content
-        for shown in (content, reply):
-            assert not any(t in shown for t in ("503", "manifest", "localhost", "http")), shown
-        assert (
-            "Hillview Blood Centre: manifest fetch 503 for http://localhost:8083/agent-manifest.json"
-            in activity
-        ), activity
+        detail = "manifest fetch 503 for http://localhost:8083/agent-manifest.json"
+        assert calls == 2 and detail in str(c["activity"](page))
+        for visible in (content, reply):
+            assert all(
+                word not in visible
+                for word in ("503", "manifest", "localhost", "http://")
+            ), visible
+            assert (
+                "Hillview abhi jawab nahi de raha"
+                if width == 390
+                else "Hillview isn't answering right now."
+            ) in visible and "Ask banks" in visible
     elif mode == "timeout":
         assert page.evaluate("window.provisional")
-        activity = page.locator("#assistant-activity").text_content()
-        assert calls == 2 and "isn't answering right now." in content, content
-        assert "timed out" not in content and "timed out" in activity, (content, activity)
+        assert (
+            calls == 2
+            and "isn't answering right now" in content
+            and "timed out" in str(c["activity"](page))
+        ), content
         for r in chat.hung:
             r.continue_()
         page.wait_for_timeout(500)

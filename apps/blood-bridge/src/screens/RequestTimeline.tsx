@@ -53,7 +53,10 @@ export function RequestTimeline() {
     { label: "Offers received", done: received },
     { label: "Ranked by code", done: state.status === "signed_off" && received },
     { label: "Hold placed", done: state.hold !== null },
-    { label: "Bank approved", done: state.hold?.status === "approved" },
+    {
+      label: "Bank approved",
+      done: state.holds.length > 0 && state.holds.every((h) => h.status === "approved"),
+    },
   ];
 
   return (

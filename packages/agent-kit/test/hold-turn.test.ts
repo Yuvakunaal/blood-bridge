@@ -236,9 +236,7 @@ describe("reserve 2 units at Northgate", () => {
     ],
     [
       { status: "unknown", error: "Action bridge closed; outcome unknown." },
-      expect.stringMatching(
-        /^\*\*Not reserved\.\*\* Northgate's window closed before the hold was confirmed\./,
-      ),
+      "Confirmation uncertain. Check hold status before trying again.",
     ],
   ])("says plainly when no hold was placed (%#)", (receipt, expected) => {
     const plan = new TurnPlan("Reserve 2 units at Northgate");

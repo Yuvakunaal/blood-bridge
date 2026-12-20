@@ -105,7 +105,7 @@ export function holdStatusAction(
       properties: {
         reference: {
           type: "string",
-          minLength: options.holdPrefix.length + 7,
+          minLength: 9,
           maxLength: options.holdPrefix.length + 7,
           description: `The ${shortName} hold reference, such as ${options.holdPrefix}-7K2Q9D.`,
         },
@@ -113,7 +113,19 @@ export function holdStatusAction(
     },
     execute: async (args) => {
       const found = await options.api.hold(String(args.reference));
-      if (!found.ok) return found;
+      if (!found.ok) {
+        if (
+          /^BB-[A-Z0-9]{6}$/.test(String(args.reference)) &&
+          found.reason === "No hold for request " + args.reference + "."
+        )
+          return {
+            ok: false,
+            missing: true,
+            requestRef: args.reference,
+            reason: "No hold was saved. Ask banks again.",
+          };
+        return found;
+      }
       const { hold } = found;
       if (hold.additional) {
         const lines = [hold, ...hold.additional].map(({ group, units, status, reference }) => ({
@@ -133,7 +145,11 @@ export function holdStatusAction(
           ok: true,
           reference: hold.reference,
           requestRef: hold.requestRef,
+          createdAt: hold.createdAt,
           status,
+          group: hold.group,
+          units: lines.reduce((n, l) => n + l.units, 0),
+          neededBy: hold.neededBy,
           lines,
           summary: lines
             .map(
@@ -154,6 +170,7 @@ export function holdStatusAction(
         ok: true,
         reference: hold.reference,
         requestRef: hold.requestRef,
+        createdAt: hold.createdAt,
         status: hold.status,
         group: hold.group,
         units: hold.units,

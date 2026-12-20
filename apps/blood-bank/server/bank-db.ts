@@ -209,10 +209,20 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
   const holdRow = (reference: string) =>
     db.prepare("SELECT * FROM holds WHERE reference = ?").bind(reference).first<HoldDbRow>();
 
-  const activeHoldFor = (requestRef: string) =>
+  /** The request's pending or approved confirmation, if any: only these block a new one. */
+  const activeRootFor = (requestRef: string) =>
     db
       .prepare(
-        "SELECT * FROM holds WHERE request_ref = ? AND status IN ('pending', 'approved') LIMIT 1",
+        "SELECT * FROM holds WHERE request_ref = ? AND parent_reference IS NULL AND status IN ('pending', 'approved') LIMIT 1",
+      )
+      .bind(requestRef)
+      .first<HoldDbRow>();
+
+  /** The request's latest confirmation, whatever its status: for status lookups. */
+  const rootHoldFor = (requestRef: string) =>
+    db
+      .prepare(
+        "SELECT * FROM holds WHERE request_ref = ? AND parent_reference IS NULL ORDER BY rowid DESC LIMIT 1",
       )
       .bind(requestRef)
       .first<HoldDbRow>();
@@ -357,7 +367,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         "neededBy",
       );
     const shown = formatGroup(request.group);
-    const active = await activeHoldFor(request.requestRef);
+    const active = await activeRootFor(request.requestRef);
     if (active)
       return refuse(
         409,
@@ -416,7 +426,8 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const parsed = NewHoldSchema.safeParse(body);
     if (!parsed.success) return refuse(400, `Hold not saved: ${describeIssues(parsed.error)}.`);
     const { callerOrigin, ...request } = parsed.data;
-    const same = await activeHoldFor(request.requestRef);
+    await expireHolds(now());
+    const same = await activeRootFor(request.requestRef);
     if (
       same &&
       same.status === "pending" &&
@@ -469,7 +480,9 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         }),
       );
     } catch (error) {
-      if (/unique|constraint/i.test(String((error as Error)?.message)))
+      if (/stock changed during confirmation/i.test(String(error)))
+        return refuse(409, "Stock changed. Ask banks again before confirming.");
+      if (/unique|constraint|duplicate request/i.test(String((error as Error)?.message)))
         return refuse(409, `Request ${check.requestRef} already has a hold. Check its status.`);
       throw error;
     }
@@ -530,6 +543,15 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const row = await holdRow(reference);
     if (!row) return refuse(404, `${site.name} has no hold ${reference}.`);
     return { ok: true, hold: await withLines(row) };
+  }
+
+  async function lookup(reference: string) {
+    if (!/^BB-[A-Z0-9]{6}$/.test(reference)) return getHold(reference);
+    await expireHolds(now());
+    const row = await rootHoldFor(reference);
+    return row
+      ? { ok: true as const, hold: await withLines(row) }
+      : refuse(404, "No hold for request " + reference + ".");
   }
 
   /** Approve a pending hold and take its units, in one transaction. */
@@ -636,6 +658,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     stockEdits,
     listHolds,
     getHold,
+    lookup,
     approveHold,
     rejectHold,
   };

@@ -1,8 +1,18 @@
 import { formatGroup } from "@bb/blood-rules";
-import { Panel, RelativeTime, StatusBadge, formatDateTime, useNow, type Status } from "@bb/ui";
+import {
+  Button,
+  Panel,
+  RelativeTime,
+  StatusBadge,
+  formatDateTime,
+  useNow,
+  type Status,
+} from "@bb/ui";
 import { Hand, MessageSquare } from "lucide-react";
 import { useStore } from "zustand";
-import { desk, type DeskHold } from "../desk/store.js";
+import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
+import { BANKS } from "../sites.js";
+import { desk, remainingUnits, type DeskHold } from "../desk/store.js";
 
 const BADGE: Record<DeskHold["status"], (bank: string) => { status: Status; label: string }> = {
   pending: (bank) => ({ status: "pending", label: `Waiting for ${bank} staff` }),
@@ -19,10 +29,38 @@ const short = (name: string) => name.replace(/ (?:Blood Centre|Blood Bank)$/, ""
  * confirmed it in the bank's window; only the bank's staff approve it.
  */
 export function HoldPanel() {
-  const hold = useStore(desk.store, (s) => s.hold);
+  const state = useStore(desk.store);
+  const active = useStore(chatActivity, (s) => s.active);
+  if (!state.holds.length && !state.uncertain) return null;
+  const remaining = remainingUnits(state);
+  return (
+    <>
+      {state.uncertain ? (
+        <Panel title="Confirmation unresolved" icon={Hand}>
+          <p>
+            Check {BANKS.find((b) => b.id === state.uncertain?.bankId)?.shortName} before reserving
+            again.
+          </p>
+          <Button disabled={active} onClick={() => sendAsVisitor("Check hold status")}>
+            Check hold status
+          </Button>
+        </Panel>
+      ) : (
+        <p className="text-sm font-medium">
+          {remaining} {remaining === 1 ? "unit" : "units"} still needed after pending and approved
+          holds.
+        </p>
+      )}
+      {state.holds.map((h) => (
+        <HoldCard key={h.bankId} hold={h} active={active} />
+      ))}
+    </>
+  );
+}
+function HoldCard({ hold, active }: { hold: DeskHold; active: boolean }) {
   const reference = useStore(desk.store, (s) => s.reference);
   const now = useNow();
-  if (!hold) return null;
+
   const bank = short(hold.bankName);
   const badge = BADGE[hold.status](bank);
   return (
@@ -82,6 +120,15 @@ export function HoldPanel() {
           <RelativeTime value={hold.checkedAt} now={now} />
         </dd>
       </dl>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="mt-3"
+        disabled={active}
+        onClick={() => sendAsVisitor("Check hold status at " + bank)}
+      >
+        Check {bank} hold status
+      </Button>
       {hold.status === "pending" ? (
         <p className="mt-3 flex items-start gap-1.5 text-sm text-muted">
           <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />

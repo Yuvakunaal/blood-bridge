@@ -122,7 +122,10 @@ Confirm unusual quantities through the existing review flow.
    and bindings, migrations, build paths, origin configuration, deploy order,
    checks and separately labelled destructive live seed resets. Apply the additive
    uniqueness migration to live Northgate separately, preserving existing data
-   without a reset. Verify assigned URLs before building the desk. The owner runs deployment and keyed checks.
+   without a reset. The runbook applies migrations only from a freshly staged
+   folder: `stageDatabase()` empties `.wrangler/banks/<id>/migrations` before
+   each stage (Step 5), because a stale copy once applied an uncommitted 0004
+   to the local databases. List the staged files before any `--remote` apply. Verify assigned URLs before building the desk. The owner runs deployment and keyed checks.
 
 ## Per-turn budget
 
@@ -306,3 +309,44 @@ reservations and the extended guided demo remain in Steps 5 and 6.
 - Local and production builds, lint, typecheck, 1,089 tests in 62 files and
   agent:check passed. The expanded desk instructions use 4,662 characters.
   Existing optional cruse and partner_rules warnings remain. No deployment.
+
+## Step 5 results — 20 December 2026
+
+Each recommended bank is its own reservation leg: one explicit reserve turn,
+one consent and one confirmation window on that bank's origin. A leg is bound
+to the signed request reference, bank, groups, quantities and the
+minute-precision deadline. The desk tracks pending, approved, rejected and
+expired holds per bank and shows the units still needed. Status is checked
+on demand, one call per held bank.
+
+- Started from a Codex WIP (saved on `wip/step5-codex`), reviewed and tested
+  first on disposable databases.
+- Additive migration 0004: a request-history index and a stock guard that
+  aborts a confirmation batch, including earlier lines and audit rows, when
+  pending holds would exceed stock. A group with no stock row fails closed.
+  Existing holds are kept. One pending or approved hold per request at each
+  bank stays enforced by the 0003 unique index. After a rejection or expiry,
+  the same bank can take a new hold for that request. An approved hold still
+  refuses a second one.
+- The desk guards a write in flight (persisted across reloads), refuses a
+  second leg at a bank with a pending or approved hold, refuses receipts from
+  the wrong bank origin, prefix, quantity, group, request or minute, and after
+  a lost response looks the hold up by request reference before any retry.
+  Confirmed legs survive a cancelled or failed leg.
+- `stageDatabase()` now empties the staged migrations folder before each
+  stage. A stale copy of the uncommitted 0004 had been applied to all three
+  local databases; their 0004 entry was removed and the corrected file applied.
+- `python3 scripts/check-split-holds.py` (with `pnpm local`) passed at 1440,
+  1024 and 390 px with disposable databases: 9 O− as Riverside 8 and Northgate
+  1, a lost response recovered by status with no second hold, a cancelled
+  window that saved nothing, duplicate reserves refused after reload, and an
+  approval at Riverside while Northgate stays pending.
+- Measured with the stand-in provider: Ask banks 3, each confirmed reserve leg
+  1, a cancelled leg 0, status 1 per held bank (2 for the split), refused
+  duplicate 0. Five single-bank runs kept draft 2, sign-off 3, Northgate 1,
+  reserve 1 and status 1 with no console errors.
+- Lint, typecheck, 1,099 tests in 64 files and agent:check passed. All 40
+  conversation scenarios, check-ask-banks.py and check-bank-sites.py passed at
+  all three widths. All three partner checks and keyless conformance on all
+  four sites passed. No local or live database was written by the checks.
+  No deployment.

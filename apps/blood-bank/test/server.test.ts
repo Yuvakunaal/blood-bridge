@@ -347,8 +347,16 @@ describe("staff decisions", () => {
     });
     expect(await row("O-")).toMatchObject({ units: 6, held: 0 });
     expect((await call("POST", "/holds/NGH-AAAAAB/approve")).status).toBe(409);
-    // The request may ask again once its hold is rejected.
-    expect((await place()).status).toBe(201);
+    expect((await call("GET", "/holds/BB-4M8XQ2")).body).toMatchObject({
+      hold: { reference: "NGH-AAAAAB", status: "rejected" },
+    });
+    expect((await call("GET", "/holds/BB-999999")).status).toBe(404);
+    // After a rejection the same request can be held again, and the lookup shows the new one.
+    const again = await place();
+    expect(again.status).toBe(201);
+    expect((await call("GET", "/holds/BB-4M8XQ2")).body).toMatchObject({
+      hold: { reference: (again.body as { hold: ApiHold }).hold.reference, status: "pending" },
+    });
   });
 
   it("expires a pending hold after 60 minutes or once its needed-by time passes", async () => {
@@ -371,6 +379,8 @@ describe("staff decisions", () => {
       reason: "Northgate staff did not decide within 60 minutes.",
     });
     expect((await row("O-")).held).toBe(0);
+    // After an expiry the same request can be held again.
+    expect((await place()).status).toBe(201);
   });
 
   it("says plainly when a hold does not exist", async () => {
@@ -415,7 +425,7 @@ it("keeps today's decisions and the last approval beyond the recent eight", asyn
   await call("POST", "/holds/NGH-AAAAAB/approve");
   for (let i = 0; i < 9; i++) {
     minutes(1);
-    const { hold } = (await place({ requestRef: "BB-7K2Q9D" })).body as { hold: ApiHold };
+    const { hold } = (await place({ requestRef: "BB-7K2Q9" + i })).body as { hold: ApiHold };
     await call("POST", `/holds/${hold.reference}/reject`, { reason: "Stock under review." });
   }
   const decisions = async () => ((await call("GET", "/holds")).body as ApiHoldList).recent;
@@ -563,4 +573,49 @@ describe("bank identity", () => {
         .get(),
     ).toMatchObject({ reference: hold.reference });
   });
+});
+
+it("serializes racing confirmations and prevents overbooking another request", async () => {
+  const attempts = await Promise.all([
+    place({ units: 4 }),
+    place({ units: 4 }),
+    place({ units: 4, requestRef: "BB-555555" }),
+  ]);
+  expect(attempts.filter((r) => r.status === 201)).toHaveLength(1);
+  expect((await row("O-")).held).toBe(4);
+  expect(((await call("GET", "/holds")).body as ApiHoldList).pending).toHaveLength(1);
+});
+
+it("blocks a second hold for a request only while one is pending or approved", async () => {
+  const insert = (reference: string) =>
+    db.sqlite
+      .exec(`INSERT INTO holds(reference,request_ref,blood_group,units,needed_by,caller_origin,status,created_at)
+ SELECT '${reference}',request_ref,blood_group,1,needed_by,caller_origin,'pending',created_at FROM holds WHERE reference = 'NGH-AAAAAB'`);
+  await place();
+  // Pending: even a writer that skips the precheck is refused by the database.
+  expect(() => insert("NGH-ABCDEF")).toThrow(/unique|constraint/i);
+  expect((await place({ units: 1 })).status).toBe(409);
+  // Approved: still refused.
+  await call("POST", "/holds/NGH-AAAAAB/approve");
+  expect(() => insert("NGH-ABCDEG")).toThrow(/unique|constraint/i);
+  expect((await place({ units: 1 })).status).toBe(409);
+});
+
+it("lets a request be held again after its hold expired", async () => {
+  await place();
+  minutes(61);
+  await call("GET", "/holds");
+  expect((await call("GET", "/holds/BB-4M8XQ2")).body).toMatchObject({
+    hold: { status: "expired" },
+  });
+  expect((await place()).status).toBe(201);
+});
+
+it("fails closed for a group with no stock row", () => {
+  db.sqlite.exec("DELETE FROM stock WHERE blood_group = 'AB-'");
+  expect(() =>
+    db.sqlite
+      .exec(`INSERT INTO holds(reference,request_ref,blood_group,units,needed_by,caller_origin,status,created_at)
+ VALUES ('NGH-NOROW1','BB-NOROW1','AB-',1,'2026-12-18T12:00:00Z','http://127.0.0.1:8090','pending','2026-12-18T06:31:00Z')`),
+  ).toThrow(/stock changed during confirmation/);
 });

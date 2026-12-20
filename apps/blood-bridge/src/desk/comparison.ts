@@ -11,7 +11,7 @@ import { IsoDateTimeSchema, StockRowSchema, type BankSite, type DeskRequest } fr
 import { createStore } from "zustand/vanilla";
 import { z } from "zod";
 import { BANKS, networkUrlOf, originOf } from "../sites.js";
-import { desk, type DeskStore } from "./store.js";
+import { desk, remainingUnits, type DeskState, type DeskStore } from "./store.js";
 
 const rowSchema = StockRowSchema.omit({ unitIds: true });
 const stockSchema = z.strictObject({
@@ -38,12 +38,14 @@ export interface Comparison {
   reference: string;
   responses: Record<string, Response>;
   limited: boolean;
+  remaining: number;
+  used: string[];
 }
 export function comparisonRank(state: Comparison, now: Date) {
   const offers: Offer[] = [];
   for (const bank of BANKS) {
     const report = state.responses[bank.id];
-    if (report?.status !== "answered") continue;
+    if (!state.remaining || state.used.includes(bank.id) || report?.status !== "answered") continue;
     for (const row of report.rows) {
       if (!row.units || !row.earliestExpiry) continue;
       offers.push({
@@ -57,10 +59,18 @@ export function comparisonRank(state: Comparison, now: Date) {
       });
     }
   }
-  return rankBanks(state.request, offers, now);
+  return rankBanks(
+    { ...state.request, units: state.remaining || state.request.units },
+    offers,
+    now,
+  );
 }
 const short = (id: string) => BANKS.find((bank) => bank.id === id)!.shortName;
 export function recommendation(rank: BankRanking, mixed: boolean, state: Comparison) {
+  if (!state.remaining)
+    return mixed
+      ? "Saari units hold par hain ya approve ho gayi hain."
+      : "All requested units are pending or approved.";
   if (!Object.values(state.responses).some((r) => r.status === "answered"))
     return mixed ? "Kisi bank se stock confirm nahi hua." : "No verified stock replies.";
   const pick = rank.recommendation;
@@ -141,6 +151,9 @@ export function verifiedRows(bank: BankSite, value: unknown, request: DeskReques
   return donorsFor(request.recipient).map((group) => rows.find((row) => row.group === group)!);
 }
 
+function coverage(state: DeskState) {
+  return { remaining: remainingUnits(state), used: state.holds.map((h) => h.bankId) };
+}
 export function createComparison(store: DeskStore) {
   const board = createStore<{ value: Comparison | null }>(() => ({ value: null }));
   let generation = 0;
@@ -154,6 +167,9 @@ export function createComparison(store: DeskStore) {
     ) {
       generation++;
       board.setState({ value: null });
+    } else if (s.holds !== prev.holds) {
+      const value = board.getState().value;
+      if (value) board.setState({ value: { ...value, ...coverage(s) } });
     }
   });
   const begin =
@@ -175,7 +191,15 @@ export function createComparison(store: DeskStore) {
       const responses: Comparison["responses"] = {};
       const publish = (limited = false) => {
         if (current())
-          board.setState({ value: { reference, request, responses: { ...responses }, limited } });
+          board.setState({
+            value: {
+              ...coverage(store.getSnapshot()),
+              reference,
+              request,
+              responses: { ...responses },
+              limited,
+            },
+          });
       };
       const peers = BANKS.map((bank): BankPeer => {
         responses[bank.id] = { status: "waiting" };

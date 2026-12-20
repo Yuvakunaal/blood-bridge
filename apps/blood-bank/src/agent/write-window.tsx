@@ -159,7 +159,11 @@ export async function startHoldWindow(
           shortName={options.shortName}
           onConfirm={async () => {
             const saved = await options.api.createHold({ ...args, callerOrigin });
-            if (!saved.ok) return saved.reason;
+            if (!saved.ok) {
+              // A lost POST response does not prove that the transaction failed.
+              if (saved.uncertain) resolve({ ok: false, reason: saved.reason });
+              return saved.reason;
+            }
             try {
               const channel = new BroadcastChannel(BANK_CHANNEL);
               channel.postMessage({ type: "hold", reference: saved.hold.reference });

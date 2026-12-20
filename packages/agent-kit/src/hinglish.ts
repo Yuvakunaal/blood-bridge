@@ -149,6 +149,15 @@ const REPLIES: [RegExp, Reply][] = [
     /The request was signed off\. Select Ask banks to compare stock\./g,
     "Request sign off ho gayi. Stock compare karne ke liye Ask banks dabaiye.",
   ],
+  [
+    /Confirmation uncertain\. Check hold status before trying again\./g,
+    "Confirmation ka pata nahi chala. Dobara koshish se pehle Check hold status dabaiye.",
+  ],
+  [/Choose another bank or start a new request\./g, "Doosra bank chuniye ya nayi request banaiye."],
+  [
+    /This bank already has a hold for this request\. Check hold status\./g,
+    "Is request ka hold is bank mein pehle se hai. Check hold status dabaiye.",
+  ],
   [/Ask banks\. Needed by ([^\n]+?)\.$/gm, "Ask banks dabaiye. $1 tak chahiye."],
   [
     /^3\. \*\*Ask banks\.\*\* After sign-off.*$/gm,
@@ -200,8 +209,8 @@ const REPLIES: [RegExp, Reply][] = [
     "4. **Rank.** Code pehle ek bank se poori supply dekhta hai, phir split. Exact units, compatible groups, travel time aur expiry se ranking hoti hai.",
   ],
   [
-    /^5\. \*\*Reserve\.\*\* Say .*$/gm,
-    '5. **Reserve.** "reserve" bolkar Northgate ki window mein confirm kijiye. Staff approve karte hain. Status mujhse pooch sakte hain.',
+    /^5\. \*\*Reserve\.\*\* (?:Say|Select) .*$/gm,
+    "5. **Reserve.** Bank chuniye aur uski window mein confirm kijiye. Split ke liye har bank alag confirm kijiye. Status mujhse pooch sakte hain.",
   ],
   [
     /You can also ask who can donate to a group,.+$/gm,

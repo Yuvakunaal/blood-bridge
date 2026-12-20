@@ -6,6 +6,7 @@ import type { BloodGroup } from "@bb/blood-rules";
  */
 
 export interface ApiRefusal {
+  uncertain?: boolean;
   ok: false;
   reason: string;
   /** The field the reason is about, when there is one. */

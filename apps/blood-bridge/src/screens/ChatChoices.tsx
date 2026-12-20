@@ -26,14 +26,17 @@ export function ChatChoices() {
     desk.store,
     (s) => `${s.status}:${s.offers.length}:${s.hold?.reference ?? ""}:${s.hold?.status ?? ""}`,
   );
+  const unresolved = useStore(desk.store, (s) => !!s.uncertain);
   if (active) return null;
   // The guided demo has its own buttons, and its script answers only its own steps.
   const compared = !!comparison.board.getState().value;
   const steps = demo
     ? []
-    : compared && !desk.store.getState().hold
-      ? ["Ask banks", "Why this bank?", "Start a new request"]
-      : conversation.nextSteps();
+    : unresolved || desk.store.getState().holds.length > 1
+      ? ["Check hold status", "Ask banks", "Start a new request"]
+      : compared && !desk.store.getState().hold
+        ? ["Ask banks", "Why this bank?", "Start a new request"]
+        : conversation.nextSteps();
   // The second request of a two-request message, once the first is signed off.
   const next = !question && queued && deskStatus !== "draft" ? queued : undefined;
   if (!question && !pending && !steps.length && !next) return null;

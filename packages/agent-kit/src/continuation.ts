@@ -41,6 +41,7 @@ interface RequestDetails {
   urgency: string;
 }
 interface Desk {
+  heldBanks?: string[];
   reference?: string;
   /** Answers written by the desk's code: status, next step, help, why a bank ranks first. */
   answers?: Partial<Record<Reply, string>>;
@@ -224,13 +225,13 @@ export const TYPED_OFFER_REPLY =
  */
 export const HOLD_TEXT =
   /^Hold (\d{1,2}) units? of ((?:AB|A|B|O)[+−-]) red cells, needed by (.+?), request (BB-[A-Z0-9]{6})\.$/;
-export const STATUS_TEXT = /^Status of hold ([A-Z]{2,4}H-[A-Z0-9]{6})\?$/;
+export const STATUS_TEXT = /^Status of hold ((?:BB|[A-Z]{2,4}H)-[A-Z0-9]{6})\?$/;
 type HoldIntent = "reserve" | "status";
 
 /** "Reserve 2 units at Northgate" or "check hold status": a hold the coordinator asks about. */
 export function holdIntentOf(text: string): HoldIntent | undefined {
   if (
-    /\bhold status\b|\bstatus of (?:the |my |our |this )?(?:hold|reservation)\b|\b(?:check|re-?check|chase|follow up on|any (?:news|update) on)\b[^.?!]*\b(?:hold|reservation)\b|\b(?:has|did) (?:northgate|the bank|the hold) (?:approve|approved|decide|decided|reject|rejected)\b|\b(?:hold|reservation)\b[^.?!]*\b(?:approved|rejected)\b/i.test(
+    /\bhold status\b|\bstatus of (?:the |my |our |this )?(?:hold|reservation)\b|\b(?:check|re-?check|chase|follow up on|any (?:news|update) on)\b[^.?!]*\b(?:hold|reservation)\b|\b(?:has|did) (?:northgate|riverside|hillview|the bank|the hold) (?:approve|approved|decide|decided|reject|rejected)\b|\b(?:hold|reservation)\b[^.?!]*\b(?:approved|rejected)\b/i.test(
       text,
     )
   )
@@ -445,7 +446,12 @@ export class TurnPlan {
     request: string;
   };
   /** The bank's own receipt for its hold action, from its bridge. */
-  private holdReceipt?: import("./outcomes.js").Receipt;
+  private holdReceipt: import("./outcomes.js").Receipt | undefined;
+  private statusQueue: string[] = [];
+  private statusAnswers: string[] = [];
+  get reservation() {
+    return this.holdPlan?.purpose === "reserve" ? this.holdPlan : undefined;
+  }
   /** Northgate was asked in this turn, after a signed-off desk was read. */
   private asked = false;
   private signedRead = false;
@@ -881,7 +887,7 @@ export class TurnPlan {
         denied = true;
         return false;
       }
-      let key = name;
+      let key = name === "website_get_hold_status" ? name + this.holdPlan?.tool : name;
       if (name === "website_record_offer") {
         try {
           const { bankId, group } = JSON.parse(args);
@@ -988,12 +994,16 @@ export class TurnPlan {
     const result = r.result as
       { ok?: boolean; reason?: string; reference?: string; status?: string } | undefined;
     if (r.status === "succeeded" && result?.ok === false) {
+      if (/confirmation uncertain/i.test(result.reason ?? ""))
+        return "Confirmation uncertain. Check hold status before trying again.";
       if (/cancelled in .*window/i.test(result.reason ?? ""))
         return `You cancelled in ${bank}'s window, so no hold was placed.`;
       return reserve
         ? `**${bank} didn't place the hold:** ${result.reason ?? "no reason given."}`
         : `**${bank} couldn't read that hold:** ${result.reason ?? "no reason given."}`;
     }
+    if (r.status === "unknown" && !/not started|window cancelled/i.test(r.error ?? ""))
+      return "Confirmation uncertain. Check hold status before trying again.";
     if (r.status !== "succeeded" || !result?.ok) {
       const error = r.error ?? "";
       if (/not started|window cancelled/i.test(error))
@@ -1017,7 +1027,7 @@ export class TurnPlan {
       case "rejected":
         return `**${bank} rejected hold ${ref}:** ${result.reason ?? "no reason given."} Start a new request, or contact ${bank} directly.`;
       case "expired":
-        return `**Hold ${ref} expired:** ${result.reason ?? "no staff decision in time."} Say "reserve ${plan.units} ${plan.units === 1 ? "unit" : "units"} at ${bank}" to ask again.`;
+        return `**Hold ${ref} expired:** ${result.reason ?? "no staff decision in time."} Choose another bank or start a new request.`;
       default:
         return `**Still waiting for ${bank} staff** to approve hold ${ref} (${what}).`;
     }
@@ -1132,9 +1142,17 @@ export class TurnPlan {
           if (!this.signedRead) return answer(notSignedOff(state));
           if (!has("website_prepare_hold")) return;
           const reserve = this.holdIntent === "reserve";
+          const named =
+            state?.banks?.filter((bank) =>
+              new RegExp("\\b" + bank.bankId + "\\b", "i").test(this.text),
+            ) ?? [];
+          if (named.length > 1) return answer("Choose one bank per confirmation.");
+          if (!reserve && !named.length) this.statusQueue = [...(state?.heldBanks ?? [])];
+          const bankId = named[0]?.bankId ?? this.statusQueue.shift();
           return calls("website_prepare_hold", [
             {
               purpose: this.holdIntent,
+              ...(bankId ? { bankId } : {}),
               ...(reserve && this.edits.units !== undefined ? { units: this.edits.units } : {}),
               ...(reserve && this.edits.group ? { group: this.edits.group } : {}),
             },
@@ -1372,6 +1390,8 @@ export class TurnPlan {
           return answer(
             `${plan.bankName ?? "That bank"} can't be reached from here, so nothing was sent.`,
           );
+        this.holdReceipt = undefined;
+        this.partnerFallback = undefined;
         this.holdPlan = {
           purpose: plan.purpose,
           bankName: plan.bankName ?? "Northgate Blood Centre",
@@ -1396,8 +1416,15 @@ export class TurnPlan {
         this.partnerFallback = answer(bankHoldReply(last));
         return;
       }
+      case "riverside_blood_bank":
+      case "hillview_blood_centre":
       case "northgate_blood_centre": {
-        if (this.holdPlan && this.holdIntent) return answer(this.holdAnswer(last));
+        if (this.holdPlan && this.holdIntent) {
+          this.statusAnswers.push(this.holdAnswer(last));
+          const bankId = this.statusQueue.shift();
+          if (bankId) return calls("website_prepare_hold", [{ purpose: "status", bankId }]);
+          return answer(this.statusAnswers.join("\n\n"));
+        }
         if (last.content.includes("declined to contact"))
           return answer(
             "You declined contacting Northgate, so nothing was sent. The request stays signed off.",

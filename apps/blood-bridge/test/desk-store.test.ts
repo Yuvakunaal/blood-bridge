@@ -51,6 +51,8 @@ describe("drafting a request", () => {
       reference: null,
       offers: [],
       hold: null,
+      holds: [],
+      uncertain: null,
       timeline: [],
     });
   });

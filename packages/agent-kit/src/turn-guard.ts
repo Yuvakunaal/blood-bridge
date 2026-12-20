@@ -262,6 +262,7 @@ export interface TurnGuardOptions {
     candidate: string,
   ) => Promise<string | undefined>;
   /** Enables staff-only read tools. Called only after a failed model turn. */
+  beforeHold?: (origin: string, tool: string, request: string) => boolean;
   beginSearch?: BeginSearch;
   staffReply?: (message: string, hinglish: boolean) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
@@ -274,7 +275,7 @@ export interface TurnGuardOptions {
    * Told every completed action receipt, the partner's included, so the page can record
    * facts from a bank's own action results rather than its agent's words.
    */
-  onReceipts?: (receipts: Receipt[]) => void;
+  onReceipts?: (receipts: Receipt[]) => void | boolean;
 }
 
 /** Said when a message had patient details taken out before it was sent. */
@@ -343,6 +344,16 @@ export function installTurnGuard(
         // receipts without changing the confirmation path or retaining arguments.
         ctx.actions = Object.assign(Object.create(actions), {
           execute: async (...args: unknown[]) => {
+            const hold = turn.reservation;
+            if (
+              hold &&
+              !ctx.isTop &&
+              ctx.frontMan === "bank_desk" &&
+              options.beforeHold &&
+              (ctx.network?.name !== hold.tool ||
+                !options.beforeHold(ctx.baseOrigin ?? "", hold.tool, hold.request))
+            )
+              throw Error("The request changed or a hold is already in progress.");
             const receipts = await visitorTime(ctx.composition, args, () =>
               actions.execute(...args),
             );
@@ -351,14 +362,17 @@ export function installTurnGuard(
               return receipts;
             }
             if (options.staffReply) staffReads.push(...(receipts ?? []));
-            current.record(receipts ?? []);
-            turn.observe(receipts ?? []);
-            try {
-              options.onReceipts?.(receipts ?? []);
-            } catch (error) {
-              console.error("Recording an action receipt failed:", error);
-            }
-            return receipts;
+            const verified =
+              options.onReceipts?.(receipts ?? []) === false
+                ? receipts.map((r) => ({
+                    ...r,
+                    status: "unknown",
+                    result: { ok: false, reason: "The receipt could not be verified." },
+                  }))
+                : receipts;
+            current.record(verified ?? []);
+            turn.observe(verified ?? []);
+            return verified;
           },
         });
       }
