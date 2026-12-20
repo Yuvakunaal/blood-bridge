@@ -395,8 +395,29 @@ describe("the desk's written answers and chips once a hold exists", () => {
     desk.recordHold("northgate", PLACED);
     const asked = chat.stop("cancel");
     expect(asked.message).toContain(
-      "Hold NGH-7K2Q9D at Northgate stays until its staff reject it or it expires",
+      "Hold NGH-7K2Q9D at Northgate was still waiting for its staff when last checked, so it stays until they reject it or it expires",
     );
+  });
+
+  it("an approved hold is described as approved, with no reject or expiry", () => {
+    const { desk } = ranked();
+    const chat = createConversation({ desk, now: () => START, timeZone: "Asia/Kolkata" });
+    desk.prepareHold({ purpose: "reserve" });
+    desk.recordHold("northgate", PLACED);
+    desk.updateHold("northgate", {
+      ok: true,
+      reference: PLACED.reference,
+      requestRef: PLACED.requestRef,
+      status: "approved",
+      decidedAt: START.toISOString(),
+    });
+    for (const mode of ["cancel", "start_over"] as const) {
+      const said = JSON.stringify(chat.stop(mode));
+      expect(said, mode).toContain(
+        "Hold NGH-7K2Q9D at Northgate was approved: Northgate took 2 units of O− from its stock for this request. Tell Northgate they're no longer needed.",
+      );
+      expect(said, mode).not.toMatch(/reject|expire/);
+    }
   });
 });
 

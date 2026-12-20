@@ -246,11 +246,20 @@ export function createConversation(options: ConversationOptions = {}) {
     }
   };
 
-  /** Said when a request with an active hold is cancelled or closed. */
-  const holdNote = (h: DeskHold | null) =>
-    h && (h.status === "pending" || h.status === "approved")
-      ? ` Hold ${h.reference} at ${shortBank(h.bankName)} stays until its staff reject it or it expires: tell ${shortBank(h.bankName)} it's no longer needed.`
-      : "";
+  /**
+   * Said when a request with an active hold is cancelled or closed, from the hold's real
+   * status: an approved hold already has its units, so only a waiting one can still be
+   * rejected or expire.
+   */
+  const holdNote = (h: DeskHold | null) => {
+    if (!h) return "";
+    const bank = shortBank(h.bankName);
+    if (h.status === "approved")
+      return ` Hold ${h.reference} at ${bank} was approved: ${bank} took ${unitsText(h.units)} of ${formatGroup(h.group)} from its stock for this request. Tell ${bank} they're no longer needed.`;
+    if (h.status === "pending")
+      return ` Hold ${h.reference} at ${bank} was still waiting for its staff when last checked, so it stays until they reject it or it expires: tell ${bank} it's no longer needed.`;
+    return "";
+  };
 
   /** "Units 2 → 3, Group A− → B+": what a correction changed. */
   const changes = (before: RequestDraft, after: RequestDraft) => {
