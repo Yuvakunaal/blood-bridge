@@ -132,6 +132,8 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     refresh,
     refreshStock,
     refreshHolds,
+    stockEdits: api.stockEdits,
+    holdHistory: api.holdHistory,
 
     /** Stock for every group, or for one group written any way people write it. Read live. */
     async getStock(args: { group?: unknown } = {}): Promise<StockResult | Refusal> {

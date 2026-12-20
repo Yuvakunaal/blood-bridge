@@ -63,6 +63,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_stock","list_holds","stock_summary","hold_advice", "request_hold", "get_hold_status"]
+    "agentTools": ["get_stock","list_holds","stock_summary","stock_edits","hold_advice", "request_hold", "get_hold_status"]
   }
 }

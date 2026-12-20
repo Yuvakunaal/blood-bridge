@@ -190,3 +190,30 @@ describe("get_hold_status through the bridge", () => {
     });
   });
 });
+
+it("staff tools read live values and manual edits without exposing unit identifiers", async () => {
+  const { staffReads } = await import("../src/agent/staff-reads.js");
+  const api = apiFetch();
+  vi.stubGlobal("fetch", api.fetch);
+  const read = (name: string) => staffReads.find((a) => a.name === name)!.execute({});
+  expect(staffReads.every((a) => a.effect === "read" && a.availability === "local-only")).toBe(
+    true,
+  );
+  await api.fetch("http://localhost:8081/api/stock/A%2B", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ units: 9, earliestExpiry: "2099-01-01" }),
+  });
+  expect(await read("stock_edits")).toMatchObject({
+    edits: [{ bloodGroup: "A+", previousUnits: 14, units: 9 }],
+  });
+  const stock = await read("stock_summary");
+  expect(stock).toMatchObject({
+    rows: expect.arrayContaining([
+      expect.objectContaining({ group: "A+", units: 9, editedAt: expect.any(String) }),
+    ]),
+  });
+  expect(JSON.stringify(stock)).not.toContain("unitIds");
+  expect(await read("list_holds")).toMatchObject({ holds: [] });
+  expect(api.calls.slice(1).every((c) => c.method === "GET")).toBe(true);
+});

@@ -98,6 +98,12 @@ export function createBankApi({
     checkHold: (body: HoldRequestBody) => call<ApiHoldCheck>("POST", "holds/check", body),
     createHold: (body: HoldRequestBody & { callerOrigin: string }) =>
       call<{ ok: true; hold: ApiHold; duplicate: boolean }>("POST", "holds", body),
+    stockEdits: () =>
+      call<{
+        ok: true;
+        edits: { at: string; bloodGroup: string; previousUnits: number | null; units: number }[];
+      }>("GET", "stock-edits"),
+    holdHistory: () => call<ApiHoldList>("GET", "holds?history=all"),
     holds: () => call<ApiHoldList>("GET", "holds"),
     hold: (reference: string) =>
       call<{ ok: true; hold: ApiHold }>("GET", `holds/${encodeURIComponent(reference)}`),

@@ -69,16 +69,16 @@ describe("a rate limit or quota", () => {
     expect(notes()).toEqual([NOTE]);
   });
 
-  it("staff questions code can answer still answer at once", async () => {
+  it("staff reads use the board only after the model is rate limited", async () => {
     const { engine, chat } = limitedEngine();
     installTurnGuard(engine as unknown as RuntimeEngine, undefined, undefined, {
       staffReply: async (m) =>
         /stock/.test(m) ? "Here is Northgate’s red cell stock." : undefined,
     });
     expect(await engine.runTurn("what stock do we have?")).toEqual({
-      text: "Here is Northgate’s red cell stock.",
+      text: "Here is Northgate’s red cell stock.\n\nModel unavailable. Answered from the board.",
     });
-    expect(chat).not.toHaveBeenCalled();
+    expect(chat).toHaveBeenCalledTimes(1);
     expect(notes()).toEqual([]);
   });
 });

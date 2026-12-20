@@ -9,26 +9,7 @@ import {
 import { bank } from "../bank.js";
 import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
 
-/*
- * Northgate's staff-page chat, answered by intent. Only the staff page installs this
- * handler; when Blood Bridge's agent asks over the bridge, Northgate's network runs in
- * Blood Bridge's page and never sees it.
- *
- * A message is normalised, then matched in this order:
- *   1. Guards: requests for internal settings or keys, text claiming the authority of
- *      Blood Bridge or an admin, and requests for patient details.
- *   2. Language: Hindi counts are answered; other languages are declined plainly.
- *   3. Change requests: placing, approving, rejecting or deleting holds, or editing
- *      stock. Chat is read-only, so each gets the reason and the page control to use.
- *   4. Reads: holds (waiting, today, recent, one reference, advice before approval) and
- *      stock (low or out, expiring, one group, the whole table).
- *   5. Small talk and scope.
- * A message in Hinglish (Hindi in English letters) is read with its Hindi action words in
- * English, and the code's reply is given in Hinglish, with the same facts.
- * Anything else returns undefined and goes to the model, which on this page has only the
- * read tools and the same rules (turn-guard.ts).
- */
-
+/** Offline replies only. Normal staff turns always go through the runtime model. */
 export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
 const CAPABILITIES = `${INTRO} Ask about low or expiring stock, waiting holds, recent decisions or stock after a proposed approval.`;
 const ASK = "What would you like to know about our stock or holds?";

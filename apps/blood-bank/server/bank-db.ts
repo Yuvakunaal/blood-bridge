@@ -476,7 +476,18 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     return { ok: true, hold: await withLines(saved!), duplicate: false };
   }
 
-  async function listHolds(): Promise<ApiHoldList> {
+  async function stockEdits() {
+    const { results } = await db
+      .prepare(
+        `SELECT at, json_extract(detail,'$.group') AS bloodGroup,
+      json_extract(detail,'$.from') AS previousUnits, json_extract(detail,'$.to') AS units
+      FROM audit WHERE event = 'stock_edited' ORDER BY at DESC, id DESC`,
+      )
+      .all<{ at: string; bloodGroup: BloodGroup; previousUnits: number | null; units: number }>();
+    return { ok: true as const, edits: results };
+  }
+
+  async function listHolds(all = false): Promise<ApiHoldList> {
     await expireHolds(now());
     const [pending, recent] = await Promise.all([
       db
@@ -485,7 +496,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
       db
         .prepare(
           // Include all of today's decisions in Kolkata and the last approval even on busy days.
-          `SELECT * FROM holds WHERE status <> 'pending' AND (
+          `SELECT * FROM holds WHERE status <> 'pending' AND (? OR
              date(decided_at, '+330 minutes') = date(?, '+330 minutes')
              OR reference IN (SELECT reference FROM holds WHERE status <> 'pending'
                               ORDER BY decided_at DESC, reference LIMIT 8)
@@ -493,7 +504,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
                              ORDER BY decided_at DESC, reference LIMIT 1)
            ) ORDER BY decided_at DESC, reference`,
         )
-        .bind(now().toISOString())
+        .bind(Number(all), now().toISOString())
         .all<HoldDbRow>(),
     ]);
     return {
@@ -613,6 +624,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     editStock,
     checkHold,
     createHold,
+    stockEdits,
     listHolds,
     getHold,
     approveHold,

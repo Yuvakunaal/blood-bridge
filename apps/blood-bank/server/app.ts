@@ -85,7 +85,10 @@ export function createApp(options: AppOptions) {
     if (!result.ok) return send(c, result);
     return c.json(result, result.duplicate ? 200 : 201);
   });
-  app.get("/holds", async (c) => c.json(await bankDb(c).listHolds()));
+  app.get("/stock-edits", async (c) => c.json(await bankDb(c).stockEdits()));
+  app.get("/holds", async (c) =>
+    c.json(await bankDb(c).listHolds(c.req.query("history") === "all")),
+  );
   app.get("/holds/:reference", async (c) =>
     send(c, await bankDb(c).getHold(c.req.param("reference"))),
   );

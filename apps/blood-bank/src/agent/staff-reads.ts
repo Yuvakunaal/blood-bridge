@@ -148,22 +148,90 @@ export async function stockSummary(text: string) {
   );
 }
 
-// These reads are registered on the staff page only. No write tool is available there.
+// Staff actions expose only the fields needed to answer board questions.
+function holdFacts(h: ApiHold) {
+  const { reference, requestRef, group, units, status, createdAt, neededBy, decidedAt } = h;
+  return {
+    reference,
+    requestRef,
+    group: formatGroup(group),
+    units,
+    status,
+    createdAt,
+    neededBy,
+    decidedAt,
+  };
+}
+
+async function readStock() {
+  const stock = await bank.refreshStock();
+  if (!stock.ok) return stock;
+  return {
+    ok: true,
+    readAt: stock.readAt,
+    rows: stock.rows.map(({ group, units, held, earliestExpiry, updatedAt, editedAt }) => ({
+      group: formatGroup(group),
+      units,
+      held,
+      free: units - held,
+      status: level(units),
+      earliestExpiry,
+      updatedAt,
+      editedAt,
+    })),
+  };
+}
+
+async function readHolds() {
+  const holds = await bank.holdHistory();
+  if (!holds.ok) return holds;
+  return { ok: true, holds: [...holds.pending, ...holds.recent].map(holdFacts) };
+}
+
+async function projection(reference: string) {
+  const [stock, holds] = await Promise.all([bank.refreshStock(), bank.refreshHolds()]);
+  if (!stock.ok) return stock;
+  if (!holds.ok) return holds;
+  const hold = holds.pending.find((h) => h.reference === reference.toUpperCase());
+  if (!hold) return { ok: false, reason: "No matching pending hold. Check the Holds panel." };
+  const row = stock.rows.find((r) => r.group === hold.group);
+  if (!row) return { ok: false, reason: "Group missing from stock." };
+  const left = row.units - hold.units;
+  return {
+    ok: true,
+    hold: holdFacts(hold),
+    inStock: row.units,
+    earliestExpiry: row.earliestExpiry,
+    sufficient: left >= 0,
+    after: left >= 0 ? left : null,
+    statusAfter: left >= 0 ? level(left) : null,
+  };
+}
+
 export const staffReads: ActionDefinition[] = [
   {
     name: "list_holds",
-    description: "List pending and recent staff decisions.",
-    run: () => listHolds(""),
+    description:
+      "All hold lines, including waiting (pending), approved, rejected and expired. createdAt is placement, decidedAt is the outcome. Exclude expiry from staff decisions. Use requestRef for the desk request.",
+    run: readHolds,
   },
   {
     name: "stock_summary",
-    description: "Show low, empty and use-first groups for the next seven days.",
-    run: () => stockSummary("summary"),
+    description:
+      "Live stock for all red cell groups. Units include pending holds. Free excludes them. editedAt is the last manual edit, updatedAt the latest stock change.",
+    run: readStock,
+  },
+  {
+    name: "stock_edits",
+    description:
+      "Manual stock edit history, newest first. Previous and new unit counts, group and edit time. Approvals are separate in list_holds.",
+    run: () => bank.stockEdits(),
   },
   {
     name: "hold_advice",
-    description: "Show projected stock after a pending hold, without deciding it.",
-    run: holdAdvice,
+    description:
+      "Calculate stock and status after approving one pending NGH- reference. Simulation only.",
+    run: projection,
   },
 ].map(({ name, description, run }) => ({
   name,
@@ -180,5 +248,5 @@ export const staffReads: ActionDefinition[] = [
         }
       : { properties: {} }),
   },
-  execute: async (args) => ({ summary: await run(String(args.reference ?? "")) }),
+  execute: (args) => run(String(args.reference ?? "")),
 }));
