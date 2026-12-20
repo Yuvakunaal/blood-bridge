@@ -7,6 +7,7 @@ Each scenario also counts model calls. Run with both dev servers up:
     python3 scripts/check-conversations.py [scenario ...]
 """
 import json
+from isolated_bank import API, isolated_bank
 import re
 import os
 import sys
@@ -122,7 +123,7 @@ class Model:
 
 class Chat:
     def __init__(self, browser, width=1440, shared=False):
-        options=dict(timezone_id="Asia/Kolkata", viewport={"width": width, "height": 900})
+        options=dict(service_workers="block", timezone_id="Asia/Kolkata", viewport={"width": width, "height": 900})
         self.page = browser.new_context(**options).new_page() if shared else browser.new_page(**options)
         self.page.clock.set_fixed_time(NOW)
         self.page.add_init_script("sessionStorage.setItem('nsweb-byok-key', crypto.randomUUID())")
@@ -134,7 +135,11 @@ class Chat:
 
     def route(self, r):
         url = r.request.url
+        if url.startswith(API):
+            return self.bank.handle(r)
         if url.startswith(DESK) or url.startswith("http://localhost:8081"):
+            if r.request.method not in ("GET","HEAD"):
+                return r.abort()
             return r.continue_()
         if url.endswith("/chat/completions"):
             self.bodies = getattr(self, "bodies", []) + [r.request.post_data or ""]
@@ -1003,7 +1008,8 @@ def replay_chat_height(browser):
 
 def main(names):
     results = {}
-    with sync_playwright() as p:
+    with isolated_bank() as bank, sync_playwright() as p:
+        Chat.bank=bank
         browser = p.chromium.launch(channel="chrome")
         for name in names or SCENARIOS:
             try:

@@ -4,13 +4,13 @@ The stand-in always takes the shortest valid path, so the counts measure how man
 the page itself asks a model: draft, sign-off, the Northgate stock turn, reserving 2
 units (Northgate's agent and window included) and checking the hold after Northgate
 staff approve it. Run with both sites up (pnpm local, or both dev servers and
-pnpm dev:bank:api), on a fresh Northgate database (pnpm northgate:db:reset):
+pnpm dev:bank:api), using the disposable in-memory test database:
 
     python3 scripts/measure-calls.py
 """
 import json
 import sys
-import urllib.request
+from isolated_bank import API,isolated_bank
 from datetime import datetime, timedelta, timezone
 
 from playwright.sync_api import sync_playwright
@@ -102,16 +102,6 @@ def plan(body, needed_iso):
     return text("Draft saved.")
 
 
-def approve_pending():
-    """Northgate staff approve the pending hold, as the staff page's Approve does."""
-    holds = json.load(urllib.request.urlopen(BANK + "api/holds"))["pending"]
-    for hold in holds:
-        req = urllib.request.Request(BANK + f"api/holds/{hold['reference']}/approve", method="POST",
-                                     headers={"Origin": BANK.rstrip("/")}, data=b"")
-        json.load(urllib.request.urlopen(req))
-    return [h["reference"] for h in holds]
-
-
 def main():
     now = datetime.now(IST)
     words, at = needed_by_text(now)
@@ -123,9 +113,9 @@ def main():
         ("status", "Check hold status"),
     ]
     counts, errors = {}, []
-    with sync_playwright() as p:
+    with isolated_bank() as bank,sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
-        context = browser.new_context(timezone_id="Asia/Kolkata", viewport={"width": 1440, "height": 900})
+        context = browser.new_context(service_workers="block",timezone_id="Asia/Kolkata", viewport={"width": 1440, "height": 900})
         page = context.new_page()
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.add_init_script("sessionStorage.setItem('nsweb-byok-key', crypto.randomUUID())")
@@ -133,6 +123,10 @@ def main():
 
         def route(r):
             url = r.request.url
+            if url.startswith(API):
+                return bank.handle(r)
+            if (url.startswith(BANK) or url.startswith(DESK)) and r.request.method not in ("GET","HEAD"):
+                return r.abort()
             if url.startswith(DESK) or url.startswith(BANK):
                 return r.continue_()
             if url.endswith("/chat/completions"):
@@ -149,7 +143,8 @@ def main():
         page.wait_for_selector("#ns-input", state="attached")
         for name, message in turns:
             if name == "status":
-                print("staff approved:", approve_pending())
+                ref=page.evaluate("JSON.parse(sessionStorage.getItem('blood-bridge.desk.v1')).hold.reference")
+                print("test staff approved:",bank.approve(ref))
             calls.clear()
             page.evaluate("(m) => { const i = document.querySelector('#ns-input'); i.value = m; i.dispatchEvent(new Event('input', {bubbles: true})); }", message)
             page.locator("#ns-send").click(force=True)
