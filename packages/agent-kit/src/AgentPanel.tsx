@@ -55,6 +55,8 @@ export interface AgentPanelProps {
   staffReply?: (message: string) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
   deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
+  /** The desk's next step, written by code ("**Next:** …"), offered after a refusal. */
+  nextStep?: () => string;
   /** Takes patient details out of a message before the model sees it. */
   redact?: (text: string) => string;
   /** Told every completed action receipt, the partner's included. */
@@ -98,6 +100,7 @@ export function AgentPanel({
   staffReply,
   onTurn,
   deskState,
+  nextStep,
   onNewChat,
   redact,
   onReceipts,
@@ -147,6 +150,7 @@ export function AgentPanel({
         installTurnGuard(engine, countdown, mount, {
           ...(staffReply ? { staffReply } : {}),
           ...(deskState ? { deskState } : {}),
+          ...(nextStep ? { nextStep } : {}),
           ...(onTurn ? { onTurn } : {}),
           ...(redact ? { redact } : {}),
           ...(onReceipts ? { onReceipts } : {}),

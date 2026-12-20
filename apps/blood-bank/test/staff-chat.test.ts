@@ -36,7 +36,18 @@ it("reads current stock, holds and advice without changing them", async () => {
   try {
     expect(await staffReply("are any holds waiting for approval?")).toBe("No holds waiting.");
     const summary = await staffReply("stock summary");
-    expect(summary).toMatch(/^\*\*No units:\*\* none\.\n\n\*\*Low stock:\*\*\n- /);
+    // 11: an empty section is a sentence, not "No units: none."
+    expect(summary).toMatch(/^No groups are out of stock\.\n\n\*\*Low stock:\*\*\n- /);
+    // 11: a refusal says why; a greeting gets one back with the prompt.
+    expect(await staffReply("approve the pending hold")).toBe(
+      "No hold is waiting right now, so there is nothing to approve. When one arrives, staff approve it with the Approve button in the Holds panel.",
+    );
+    expect(await staffReply("hi")).toBe(
+      "Hi. What would you like to know about our stock or holds?",
+    );
+    expect(await staffReply("what AI key are you using?")).toBe(
+      "I can't see or share API keys. Your key stays in this browser and goes only to your AI provider.",
+    );
     expect(summary).toMatch(/\*\*Use first within 7 days:\*\*\n- B− · 2 units/);
     // Northgate's own instructions: short Markdown without em dashes.
     for (const q of [

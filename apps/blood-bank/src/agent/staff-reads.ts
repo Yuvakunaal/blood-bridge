@@ -97,10 +97,15 @@ export function formatStock(rows: ApiStockRow[], text: string, now: Date) {
     .filter((r) => r.units && r.earliestExpiry && daysUntil(r.earliestExpiry, now) >= 0)
     .sort((a, b) => a.earliestExpiry!.localeCompare(b.earliestExpiry!));
   // A heading, then one bullet per group, or "none": never an em dash.
+  // An empty section says so in a sentence: "No groups are out of stock."
+  const EMPTY: Record<string, string> = {
+    "No units": "No groups are out of stock.",
+    "Low stock": "No groups are low.",
+  };
   const section = (heading: string, items: ApiStockRow[]) =>
     items.length
       ? `**${heading}:**\n${items.map((r) => `- ${describe(r)}`).join("\n")}`
-      : `**${heading}:** none.`;
+      : (EMPTY[heading] ?? `**${heading}:** none.`);
   if (/soonest|earliest|first to expire/i.test(text))
     return section(
       "Use first",

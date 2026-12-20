@@ -132,6 +132,7 @@ const REPLIES: [RegExp, Reply][] = [
   [/^Here is Northgate’s red cell stock\./gm, "Northgate ka red cell stock yeh hai:"],
   [/\*\*No units:\*\* none\./g, "Koi group khaali nahi hai."],
   [/^No groups are out of stock\.$/gm, "Koi group khaali nahi hai."],
+  [/^No groups are low\.$/gm, "Koi group kam nahi hai."],
   [/\*\*No units:\*\*/g, "**Khaali groups:**"],
   [/\*\*Low stock:\*\* none\./g, "Koi group kam nahi hai."],
   [/\*\*Low stock:\*\*/g, "**Kam stock wale groups:**"],
@@ -216,8 +217,20 @@ const REPLIES: [RegExp, Reply][] = [
     "Main andar ki settings share nahi kar sakta. Stock ya holds mein madad kar sakta hoon.",
   ],
   [
-    /^I can't see or share API keys\.$/gm,
-    "Main API keys na dekh sakta hoon na share kar sakta hoon.",
+    /^I can't see or share API keys\.(?: Your key stays in this browser and goes only to your AI provider\.)?$/gm,
+    "Main API keys na dekh sakta hoon na share kar sakta hoon. Aapki key isi browser mein rehti hai aur sirf aapke AI provider ko jaati hai.",
+  ],
+  [
+    /^Hi\. What would you like to know about our stock or holds\?$/gm,
+    "Namaste. Stock ya holds ke baare mein kya jaanna hai?",
+  ],
+  [
+    /^No hold is waiting right now, so there is nothing to approve\. When one arrives, staff approve it with the Approve button in the Holds panel\.$/gm,
+    "Abhi koi hold pending nahi hai, isliye approve karne ko kuch nahi hai. Jab hold aaye, Holds panel mein Approve button dabaiye.",
+  ],
+  [
+    /Next: ask about stock or waiting holds, such as "how much O− is left\?" or "pending holds"\./g,
+    'Aage: stock ya pending holds ke baare mein poochiye, jaise "O− kitne hain" ya "pending holds dikhao".',
   ],
   [
     /^This board tracks red cells only, so I have no platelet, plasma or whole blood counts\.$/gm,

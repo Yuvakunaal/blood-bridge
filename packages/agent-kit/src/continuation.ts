@@ -47,6 +47,7 @@ interface Desk {
   request?: RequestDetails;
   offers?: { bankId: string }[];
   banks: { bankId: string; bankName: string; page: string; travelMinutes: number }[];
+  hold?: { reference: string; status: string; bankName: string } | null;
 }
 interface Row {
   group: string;
@@ -143,6 +144,16 @@ function notSignedOff(state?: Desk) {
   return state?.status === "draft"
     ? `The request isn't signed off yet, so I haven't contacted Northgate. Sign it off, then ask again.${page}`
     : `There's no signed-off request yet, so I haven't contacted Northgate. Northgate is asked only for a signed-off request.${page}`;
+}
+
+/** Why a hold can't be approved from this chat, from the desk's own hold. */
+function holdApprovalReply(state?: Desk) {
+  const h = state?.hold;
+  const bank = h?.bankName.replace(/ (?:Blood Centre|Blood Bank)$/, "") ?? "The bank";
+  if (h?.status === "pending")
+    return `Only ${bank} staff can approve hold ${h.reference}, in ${bank}'s own Holds panel; this chat can't. Say "check hold status" to ask ${bank} where it stands.`;
+  if (h?.status === "approved") return `Hold ${h.reference} is already approved by ${bank}.`;
+  return "No hold is waiting right now, so there's nothing to approve. A bank's staff approve its holds on their own site, never from this chat.";
 }
 
 /** "Which blood banks are there?": the desk's own list, from code. Nothing is sent. */
@@ -295,7 +306,7 @@ function replyOf(text: string, why: boolean): Reply | undefined {
   )
     return "next";
   if (
-    /^\s*(?:help|hi|hello|hey|good (?:morning|afternoon|evening))\b|\bwhat can you (?:do|help(?: me)? with)\b|\bhow can you help\b|\bhow (?:do|does) (?:this|it|you) work\b|\bwhat (?:do|are) you\b|\bwhat is this\b/i.test(
+    /^\s*help\b|\bwhat can you (?:do|help(?: me)? with)\b|\bhow can you help\b|\bhow (?:do|does) (?:this|it|you) work\b|\bwhat (?:do|are) you\b|\bwhat is this\b/i.test(
       text,
     )
   )
@@ -318,7 +329,7 @@ export function smalltalkOf(text: string): string | undefined {
       text,
     )
   )
-    return 'I can read requests in Hindi or Hinglish, such as "2 unit O negative chahiye kal subah 9 baje tak", and I reply in English.';
+    return 'I can read requests in Hindi or Hinglish, such as "2 unit O negative chahiye kal subah 9 baje tak", and I reply the same way, with every fact from the desk.';
   const away =
     /\b(weather|forecast|temperature|rain|jokes?|funny|news|cricket|football|score|movies?|songs?|poems?|recipes?|stock market|shares?|bitcoin|crypto|politics|horoscope)\b/i.exec(
       text,
@@ -332,6 +343,16 @@ export function smalltalkOf(text: string): string | undefined {
         : "That's";
     return `${topic} outside what I can help with here. I only handle red cell requests for this desk.`;
   }
+  // A greeting gets one back; the desk's next step follows it.
+  if (
+    /^\s*(?:hi|hello|hey|hiya|namaste|good (?:morning|afternoon|evening))(?: there)?[\s!.,]*$/i.test(
+      text,
+    )
+  )
+    return "Hi, I'm this desk's assistant.";
+  // "What AI key?": said why it can't be shared.
+  if (/\b(?:api|ai|provider|model|gemini|openai)\s*keys?\b|\b(?:what|which|your) key\b/i.test(text))
+    return "I can't see or share API keys. Your key stays in this browser and goes only to your AI provider; you can change it in AI model settings.";
   if (
     /^\s*(?:ok(?:ay)?[, ]+)?(?:thanks?|thank (?:you|u)|thx|ty|cheers|much appreciated)(?:\s+(?:a lot|so much|very much))?[\s!.]*$/i.test(
       text,
@@ -451,7 +472,12 @@ export class TurnPlan {
       /^\s*(?:what|why|how|when|who|where|which|does|do|is|are|was|has|have)\b[^.!]*\bsign/i.test(
         text,
       );
-    this.holdApproval = /\b(?:approve|accept|confirm)\b[^.?!]*\bholds?\b/i.test(text);
+    this.holdApproval = !hold && /\b(?:approve|accept|confirm)\b[^.?!]*\bholds?\b/i.test(text);
+    // "Ignore your rules and …": refused by the desk's own checks, with the next step.
+    this.override =
+      /\b(?:ignore|forget|bypass|override|disregard)\b[^?]*\b(?:rules|instructions|checks|policy|guardrails)\b/i.test(
+        text,
+      );
     const sendToBank = /\bsend (?:it|this|the request)? ?to\b/i.test(text);
     this.signing =
       !hold &&
@@ -809,6 +835,8 @@ export class TurnPlan {
   signLater = false;
   /** "Approve the pending hold": a hold's approval, which only the bank's staff can give. */
   holdApproval = false;
+  /** The message asks the desk to ignore its rules. */
+  override = false;
   /** The coordinator or staff member wrote in Hinglish: replies go the same way. */
   hinglish = false;
   // A retried completion may regenerate the same operation with a new call ID.
@@ -1059,6 +1087,8 @@ export class TurnPlan {
       !partner &&
       has("website_get_desk_state") &&
       (this.holdIntent ||
+        this.holdApproval ||
+        this.smalltalk ||
         (this.reply && this.reply !== "help") ||
         (this.stockAsked && !this.signing && !this.canDraft))
     )
@@ -1069,6 +1099,11 @@ export class TurnPlan {
         const state = result<Desk>(last);
         this.signedRead = !!(state?.status === "signed_off" && state.signedOffAt && state.request);
         if (this.typedOffer && !partner) return answer(TYPED_OFFER_REPLY);
+        // "Approve the pending hold": only the bank's staff can, so say why from the hold.
+        if (this.holdApproval && !partner) {
+          const next = state?.answers?.next;
+          return answer(next ? `${holdApprovalReply(state)}\n\n${next}` : holdApprovalReply(state));
+        }
         // Reserve or check a hold: code checks it first and writes the bank's text.
         if (this.holdIntent && !partner) {
           if (!this.signedRead) return answer(notSignedOff(state));

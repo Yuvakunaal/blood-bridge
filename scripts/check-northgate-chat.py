@@ -82,7 +82,7 @@ def check(browser, width):
         "hold of 2 units",
         f"A\\+ की {counts['A+']} यूनिट",
         "NGH-" if holds["pending"] else "No holds waiting",
-        "No units",
+        "No units|No groups are out of stock",
         "Blood Bridge",
         "NGH-" if holds["pending"] else "No holds waiting",
         "red cell stock",

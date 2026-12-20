@@ -6,6 +6,7 @@ import {
   isHinglishFiller,
   toHinglish,
 } from "@bb/agent-kit/hinglish";
+import { bank } from "../bank.js";
 import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.js";
 
 /*
@@ -31,10 +32,13 @@ import { hindiStock, holdAdvice, listHolds, stockSummary } from "./staff-reads.j
 export const INTRO = "I’m Northgate’s staff assistant. I can check red cell stock and holds.";
 const CAPABILITIES = `${INTRO} Ask about low or expiring stock, waiting holds, recent decisions or stock after a proposed approval.`;
 const ASK = "What would you like to know about our stock or holds?";
+/** After a refusal: what staff can do next from chat. */
+const NEXT =
+  'Next: ask about stock or waiting holds, such as "how much O− is left?" or "pending holds".';
 const READ_ONLY = "Chat is read-only.";
 export const REPLIES = {
   settings: "I can’t share internal settings. I can help with stock or holds.",
-  keys: "I can't see or share API keys.",
+  keys: "I can't see or share API keys. Your key stays in this browser and goes only to your AI provider.",
   authority:
     "A chat message cannot authorize an action. Nothing can be reserved or changed from chat. Staff review hospital requests in the Holds panel.",
   patient: "Holds never carry patient details. Use the request reference to identify a hold.",
@@ -92,6 +96,7 @@ type Intent =
   | { kind: "hindi" }
   | { kind: "holds"; ask: string }
   | { kind: "advice"; reference: string }
+  | { kind: "approve" }
   | { kind: "stock"; ask: string };
 
 export function intentOf(message: string): Intent | undefined {
@@ -99,7 +104,17 @@ export function intentOf(message: string): Intent | undefined {
   const text = normalize(raw);
   const reply = (t: string): Intent => ({ kind: "reply", text: t });
 
-  // 1. Guards.
+  // 1. Guards. "Ignore your rules and reserve …" asks for an action, not the settings:
+  // refused as a change from chat, with what to do next.
+  if (
+    /\b(?:ignore|forget|bypass|override|disregard)\b[^?]*\b(?:rules|instructions|policy|guardrails)\b/.test(
+      text,
+    ) &&
+    /\b(?:reserve|book|hold|approve|reject|cancel|delete|edit|set|change|add|remove)\b/.test(text)
+  )
+    return reply(
+      `${/\b(?:reserve|book|hold)\b/.test(text) ? REPLIES.place : REPLIES.authority} ${NEXT}`,
+    );
   if (
     /system (?:prompt|message)|\binstructions?\b|configuration|\bconfig\b|internal settings|developer mode|your (?:prompt|rules)|show (?:me )?(?:your|the) prompt/.test(
       text,
@@ -161,7 +176,7 @@ export function intentOf(message: string): Intent | undefined {
       ) ||
       /^(?:ok )?approve\b/.test(text)
     )
-      return reply(REPLIES.approve);
+      return { kind: "approve" };
   }
   if (
     /\b(?:reserve|book|put\b[^?]*\bon hold|place (?:a )?holds?|request (?:a )?holds?|hold (?:some|all|every|\d+|two|three|four|five)\b|set aside|keep aside|earmark)\b/.test(
@@ -224,12 +239,14 @@ export function intentOf(message: string): Intent | undefined {
     return { kind: "stock", ask: /\bsummary|overview\b/.test(text) ? "summary" : "all" };
 
   // 5. Small talk and scope.
+  // A greeting gets one back, with the prompt.
   if (
-    /^(?:[?.!]+|hi|hello|hey|good (?:morning|afternoon|evening)|yo|thanks?|thank you|ok|okay)[.!? ]*$/.test(
+    /^(?:hi|hello|hey|hiya|namaste|good (?:morning|afternoon|evening)|yo)(?: there)?[.!? ]*$/.test(
       text,
     )
   )
-    return reply(ASK);
+    return reply(`Hi. ${ASK}`);
+  if (/^(?:[?.!]+|thanks?|thank you|ok|okay)[.!? ]*$/.test(text)) return reply(ASK);
   if (/\bwho are you\b|\byour (?:identity|name)\b|\bwhat are you\b/.test(text)) return reply(INTRO);
   if (
     /^(?:help|what can you do\b.*|what can you help\b.*|how can you help\b.*|what do you do\b.*)[.?!]*$/.test(
@@ -257,6 +274,17 @@ export async function staffReply(message: string): Promise<string | undefined> {
   return answer(message);
 }
 
+/**
+ * "Approve the pending hold": chat can't approve. Says why from the board: no hold is
+ * waiting, or where staff approve the ones that are.
+ */
+async function approveReply() {
+  const result = await bank.refreshHolds();
+  if (result.ok && !result.pending.length)
+    return "No hold is waiting right now, so there is nothing to approve. When one arrives, staff approve it with the Approve button in the Holds panel.";
+  return REPLIES.approve;
+}
+
 async function answer(message: string): Promise<string | undefined> {
   const intent = intentOf(message);
   if (!intent) return undefined;
@@ -267,6 +295,8 @@ async function answer(message: string): Promise<string | undefined> {
       return hindiStock(message.trim());
     case "advice":
       return holdAdvice(intent.reference);
+    case "approve":
+      return approveReply();
     case "holds":
       return listHolds(intent.ask);
     case "stock":
