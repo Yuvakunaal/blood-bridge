@@ -15,7 +15,6 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { attachChat, chatActivity, resetChatContext } from "./chat.js";
 import { installChatFeel } from "./chat-input.js";
-import { UsageLimitsFields, UsagePill } from "./UsagePill.js";
 import { startWorker, removeDemo } from "./demo-model/lifecycle.js";
 import { steps, offScript, prefix } from "./demo-model/protocol.js";
 import { installProgress } from "./progress.js";
@@ -87,7 +86,6 @@ const NO_GATE = { locked: true, subscribe: () => () => {} };
 /** Each mount's key gate. The boot is cached per mount, so its gate is too. */
 const gates = new WeakMap<HTMLElement, KeyGate>();
 const extrasHosts = new WeakMap<HTMLElement, HTMLElement>();
-const limitHosts = new WeakMap<HTMLElement, HTMLElement>();
 
 export function AgentPanel({
   siteBase,
@@ -107,7 +105,6 @@ export function AgentPanel({
 }: AgentPanelProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [extrasHost, setExtrasHost] = useState<HTMLElement | null>(null);
-  const [limitsHost, setLimitsHost] = useState<HTMLElement | null>(null);
   const [trace, setTrace] = useState<ActivityTrace>();
   const [status, setStatus] = useState<Status>("loading");
   const [gate, setGate] = useState<KeyGate | null>(null);
@@ -165,11 +162,6 @@ export function AgentPanel({
         host.className = "bb-chat-extras";
         mount.querySelector(".ns-inputbar")?.before(host);
         extrasHosts.set(mount, host);
-        // Usage limits, at the end of AI model settings.
-        const limits = document.createElement("div");
-        limits.className = "bb-usage-settings";
-        mount.querySelector(".ns-settings-body")?.append(limits);
-        limitHosts.set(mount, limits);
         if (demo && navigator.serviceWorker?.controller) void removeDemo().catch(() => {});
         if (demo && engine.mockLLM) {
           demoRouter.current = true;
@@ -213,7 +205,6 @@ export function AgentPanel({
         setTrace(result.trace);
         setGate(gates.get(mount) ?? null);
         setExtrasHost(extrasHosts.get(mount) ?? null);
-        setLimitsHost(limitHosts.get(mount) ?? null);
         setStatus("ready");
       })
       .catch((error: unknown) => {
@@ -299,15 +290,6 @@ export function AgentPanel({
       location.reload();
     }
   };
-  const editLimits = () => {
-    const settings = mountRef.current?.querySelector<HTMLDetailsElement>(".ns-settings");
-    if (!settings) return;
-    settings.open = true;
-    const field = mountRef.current?.querySelector<HTMLInputElement>("#bb-limit-minute");
-    field?.scrollIntoView({ block: "nearest" });
-    // After the popover returns focus to its button.
-    setTimeout(() => field?.focus(), 0);
-  };
   const openSettings = () => {
     const settings = mountRef.current?.querySelector<HTMLDetailsElement>(".ns-settings");
     if (!settings) return;
@@ -323,7 +305,6 @@ export function AgentPanel({
       actions={
         status === "ready" && (
           <>
-            <UsagePill onEditLimits={editLimits} />
             <Button
               size="sm"
               variant="ghost"
@@ -381,7 +362,6 @@ export function AgentPanel({
         </TraceContext.Provider>
       </div>
       {extrasHost && chatExtras && !locked ? createPortal(chatExtras, extrasHost) : null}
-      {limitsHost ? createPortal(<UsageLimitsFields />, limitsHost) : null}
       {running && demo && (
         <div className="flex flex-col gap-2 border-t border-line bg-subtle px-4 py-3">
           <p role="status" className="text-sm text-muted">

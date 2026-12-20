@@ -1,5 +1,4 @@
 import { onTick } from "./ticker.js";
-import { modelCallOf, readHeader, recordCall } from "./usage.js";
 
 // The runtime's HTTP error does not expose headers. Match responses by the
 // per-attempt signal and retain only Retry-After, never the outgoing request.
@@ -27,68 +26,25 @@ export function installProviderBoundary() {
     const auth = new Headers(
       options?.headers ?? (resource instanceof Request ? resource.headers : undefined),
     ).get("authorization");
-    // A call on the visitor's key: count it (time and status only, never the request).
-    let call: { provider: string; model: string } | undefined;
-    if (auth && auth !== "Bearer demo") {
+    // A call on the visitor's key: it must go to an external provider, never redirected.
+    const keyed = !!auth && auth !== "Bearer demo";
+    if (keyed) {
       const target = new URL(
         resource instanceof Request ? resource.url : String(resource),
         location.href,
       );
       if (target.origin === location.origin) throw new Error("Choose an external AI provider.");
       options = { ...options, redirect: "error" };
-      call = modelCallOf(target, options.body);
     }
-    let response: Response;
-    try {
-      response = await original(resource, options);
-    } catch (error) {
-      if (call && !options?.signal?.aborted) recordCall(call.provider, call.model, 0);
-      throw error;
-    }
-    let header = readHeader(response.headers);
-    let retry = response.headers.get("retry-after");
-    if (call && response.status === 429 && (!retry || !header)) {
-      try {
-        const data = await response.clone().json();
-        const details = quotaDetails(data?.error?.details);
-        retry ??= details.retry;
-        header ??= details.header;
-      } catch {
-        /* Non-JSON providers still use Retry-After. */
-      }
-    }
-    if (call) recordCall(call.provider, call.model, response.status, header);
-    if (options?.signal && (response.status === 429 || response.status === 503)) {
-      const delay = retry;
-      if (delay) delays.set(options.signal, delay);
-    }
+    const response = await original(resource, options);
+    // A busy provider (503) may say when to try again. Keep only that header.
+    const retry = response.headers.get("retry-after");
+    if (keyed && options?.signal && response.status === 503 && retry)
+      delays.set(options.signal, retry);
     return response;
   };
 }
 
-/** Retain only numeric request quotas and retry delays. Never store response bodies. */
-export function quotaDetails(details: unknown) {
-  let retry: string | null = null;
-  let header: ReturnType<typeof readHeader>;
-  if (Array.isArray(details))
-    for (const d of details) {
-      if (typeof d?.retryDelay === "string" && /^\d+(?:\.\d+)?s$/.test(d.retryDelay))
-        retry = String(Math.ceil(parseFloat(d.retryDelay)));
-      if (Array.isArray(d?.violations))
-        for (const v of d.violations) {
-          const id = String(v?.quotaId ?? "");
-          const limit = Number(v?.quotaValue);
-          if (Number.isSafeInteger(limit) && limit > 0 && /requests.*per(minute|day)/i.test(id))
-            header = {
-              limit,
-              remaining: 0,
-              window: /perminute/i.test(id) ? "minute" : "day",
-              at: Date.now(),
-            };
-        }
-    }
-  return { retry, header };
-}
 export const CANCELLED = "Retry cancelled.";
 
 export type Countdown = (seconds: number, cancel: () => void, status?: number) => void;
