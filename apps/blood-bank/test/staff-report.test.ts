@@ -155,3 +155,31 @@ it.each([true, false])(
     );
   },
 );
+
+const live = stockFacts(
+  [
+    { ...base, group: "A+", units: 12, earliestExpiry: "2027-01-04" },
+    { ...base, group: "B-", units: 2, earliestExpiry: "2026-12-24" },
+    { ...base, group: "O+", units: 16, earliestExpiry: "2026-12-28" },
+    { ...base, group: "B+", units: 16, earliestExpiry: "2026-12-28" },
+  ],
+  now,
+);
+// Live-run replies, as the model gave them, in both reply settings and with mixed input.
+it.each([
+  [false, "O+ and B+ have the most, 16 units each."],
+  [true, "O+ aur B+ mein sabse zyada stock hai, 16 units har group mein."],
+])(
+  "answers the highest-stock question instead of translating it, mixed=%s",
+  async (mixed, want) => {
+    for (const q of ["kounsa group sabse zyada hai?", "which group ka stock sabse zyada hai?"])
+      expect(
+        await staffReport(
+          q,
+          mixed,
+          [live],
+          "Hello! Which blood group has the highest stock right now?",
+        ),
+      ).toBe(want);
+  },
+);
