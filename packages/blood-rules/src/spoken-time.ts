@@ -67,8 +67,8 @@ export function resolveSpokenTime(
     const n = /^half/.test(span[1]!) ? 0.5 : /^(?:an?|one)$/.test(span[1]!) ? 1 : Number(span[1]);
     const minutes = /^min/.test(span[2]!) ? (span[1]!.startsWith("half") ? 30 : n) : n * 60;
     if (!Number.isFinite(minutes) || minutes <= 0) return;
-    const step = minutes === 60 && /\bwithin\b/.test(t) ? 300_000 : 60_000;
-    return { at: new Date(Math.floor((now.getTime() + minutes * 60_000) / step) * step) };
+    // Exactly on the clock: "within 1 hour" at 13:49 is 14:49, never rounded down.
+    return { at: new Date(Math.floor(now.getTime() / 60_000) * 60_000 + minutes * 60_000) };
   }
 
   let day: number | undefined;

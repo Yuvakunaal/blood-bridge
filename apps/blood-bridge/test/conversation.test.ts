@@ -923,7 +923,7 @@ it("asks New patient? only for a different active signed group, then forgets it 
   expect(chat.draft({ units: 1, group: "O-" }).message).not.toContain("New patient?");
 });
 
-it("Within 1 hour rounds 12:04:59 down to a deadline of 13:00", () => {
+it("Within 1 hour at 12:04:59 is 13:04 on the clock, never rounded down to 13:00", () => {
   const now = () => new Date(at("2026-12-18T12:04:59"));
   const desk = createDeskStore({ now });
   const chat = createConversation({ desk, now, timeZone: TZ });
@@ -931,7 +931,7 @@ it("Within 1 hour rounds 12:04:59 down to a deadline of 13:00", () => {
   chat.draft({ units: 2, group: "A-", urgency: "urgent" });
   chat.heard("Within 1 hour");
   chat.draft({});
-  expect(desk.getSnapshot().request?.neededBy).toBe(at("2026-12-18T13:00:00"));
+  expect(desk.getSnapshot().request?.neededBy).toBe(at("2026-12-18T13:04:00"));
 });
 
 it.each(["tonight 10", "today 22", "make it tonight 10 pm"])(

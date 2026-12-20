@@ -176,10 +176,17 @@ function nextAt(hour: number, minute: number, now: Date, timeZone?: string) {
     : atLocalTime(addDays(now, 1), hour, minute, timeZone);
 }
 
+/**
+ * "Within N minutes", exactly on the clock: at 13:49 "within 1 hour" is 14:49. Only the
+ * seconds are dropped, never minutes, so the deadline is never earlier than asked.
+ */
+export function fromNowExactly(now: Date, minutes: number): Date {
+  return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + minutes * 60_000);
+}
+
 /** Time choices: within an hour, tonight 23:00 (or tomorrow 08:00 late at night), type one. */
 export function timeChoices(now: Date, timeZone?: string): Choice[] {
-  // Rounded down, so "within 1 hour" is never more than an hour away.
-  const soon = new Date(Math.floor((now.getTime() + HOUR) / 300_000) * 300_000);
+  const soon = fromNowExactly(now, 60);
   const tonight = atLocalTime(now, 23, 0, timeZone);
   const late = tonight.getTime() - now.getTime() < 2 * HOUR;
   const later = late ? atLocalTime(addDays(now, 1), 8, 0, timeZone) : tonight;
@@ -199,12 +206,11 @@ export function timeChoices(now: Date, timeZone?: string): Choice[] {
 }
 
 /**
- * "stat", "ASAP", "now": a short window. Times round down, so "within 30 min" is never
- * more than 30 minutes away, and choosing it answers "is there time?" too.
+ * "stat", "ASAP", "now": a short window, exactly on the clock ("within 30 min" at 13:49
+ * is 14:19), and choosing it answers "is there time?" too.
  */
 export function asapChoices(now: Date): Choice[] {
-  const within = (minutes: number) =>
-    new Date(Math.floor((now.getTime() + minutes * 60_000) / 300_000) * 300_000).toISOString();
+  const within = (minutes: number) => fromNowExactly(now, minutes).toISOString();
   const half = within(30);
   return [
     {
