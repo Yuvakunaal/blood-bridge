@@ -32,9 +32,9 @@ export interface StockActionOptions {
 export const STOCK_DESCRIPTION =
   'Read this blood bank\'s live red cell stock: for each blood group the units in stock, the earliest expiry date and when staff last updated it, plus the bank\'s name, address and page link. Give a group, such as "O-" or "O neg", for that group only, or leave it out for all groups. Changes nothing. Call it before answering any question about stock.';
 
-/** The newest update time among the rows: when staff last changed this stock. */
-export function lastStaffUpdate(rows: { updatedAt: string }[]): string | null {
-  const times = rows.map((r) => Date.parse(r.updatedAt)).filter(Number.isFinite);
+/** When staff last edited this stock, from the recorded edits only; null when none is. */
+export function lastStaffUpdate(rows: { editedAt?: string | null }[]): string | null {
+  const times = rows.map((r) => Date.parse(r.editedAt ?? "")).filter(Number.isFinite);
   return times.length ? new Date(Math.max(...times)).toISOString() : null;
 }
 

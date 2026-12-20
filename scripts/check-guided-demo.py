@@ -74,7 +74,8 @@ def check(browser, width):
     reply = page.locator("#ns-msgs .ns-msg.bot").last
     link = reply.get_by_role("link", name="Open Northgate Blood Centre", exact=True)
     assert link.evaluate("a => a.href") == "http://localhost:8081/"
-    assert re.search(r"Stock updated by Northgate staff at \d{2}:\d{2}[^\n]*\.$", reply.inner_text())
+    # No staff edit on the sample board: the read time, not a claimed staff update.
+    assert re.search(r"Stock as of \d{2}:\d{2}[^\n]*\.$", reply.inner_text()), reply.inner_text()
     button("View offer").click()
     assert "Northgate" in page.locator("#desk-offers").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

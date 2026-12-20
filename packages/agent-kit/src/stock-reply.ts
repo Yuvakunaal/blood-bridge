@@ -21,6 +21,8 @@ export interface StockRow {
   units: number;
   earliestExpiry: string | null;
   updatedAt: string;
+  /** When the bank's staff last edited this row, or null when no edit is recorded. */
+  editedAt?: string | null;
 }
 
 /** Blood groups named in a message: "AB+", "O neg", "o-ve", "B positive". */
@@ -47,20 +49,27 @@ function shortName(bankName: string) {
   return bankName.replace(/ (?:Blood Centre|Blood Bank|Hospital Blood Bank)$/, "");
 }
 
+/** The bank's last recorded staff edit among the rows, if there is one. */
+export function lastStaffEdit(rows: { editedAt?: string | null }[]): Date | undefined {
+  const times = rows.map((r) => Date.parse(r.editedAt ?? "")).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)) : undefined;
+}
+
 /**
- * "Stock updated by Northgate staff at 21:04", from the newest update time: every change
- * to a bank's stock is a staff edit or a staff approval. The day is added when it isn't
- * today.
+ * "Stock updated by Northgate staff at 21:04" when the bank recorded a staff edit, at
+ * that edit's time. Otherwise "Stock as of 21:04", the time it was read: the sample's
+ * untouched rows age by themselves, and no one edited them. The day is added when it
+ * isn't today.
  */
 export function staffUpdateLine(
-  rows: { updatedAt: string }[],
+  rows: { editedAt?: string | null }[],
   bankName: string,
   now: Date,
   timeZone?: string,
 ) {
-  const times = rows.map((r) => Date.parse(r.updatedAt)).filter(Number.isFinite);
-  if (!times.length) return "";
-  const at = new Date(Math.max(...times));
+  if (!rows.length) return "";
+  const edit = lastStaffEdit(rows);
+  const at = edit ?? now;
   const zone = timeZone ? { timeZone } : {};
   const clock = at.toLocaleTimeString("en-GB", {
     hour: "2-digit",
@@ -71,7 +80,9 @@ export function staffUpdateLine(
   const dayOf = (d: Date) =>
     d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...zone });
   const day = dayOf(at) === dayOf(now) ? "" : ` on ${dayOf(at)}`;
-  return `Stock updated by ${shortName(bankName)} staff at ${clock}${day}`;
+  return edit
+    ? `Stock updated by ${shortName(bankName)} staff at ${clock}${day}`
+    : `Stock as of ${clock}${day}`;
 }
 
 function ago(value: string, now: Date) {
@@ -255,13 +266,14 @@ export function stockAnswer(rows: StockRow[], ask: StockAsk, options: StockAnswe
   const list = (rs: StockRow[], value: (r: StockRow) => string) =>
     rs.map((r) => `${formatGroup(r.group as BloodGroup)} ${value(r)}`).join(", ");
   const newest = Math.max(...known.map((r) => Date.parse(r.updatedAt)).filter(Number.isFinite));
+  const edited = lastStaffEdit(known);
   const updated = Number.isFinite(newest)
     ? `stock updated ${formatFromNow(new Date(newest), now)}`
     : "";
   const source = options.reusedFrom
     ? `\n\nFrom ${bank}'s reply ${options.reusedFrom}${updated ? ` (${updated})` : ""}. Nothing new was sent; say 'check Northgate again' to refresh.`
     : updated
-      ? `\n\n${staffUpdateLine(known, bank, now, options.timeZone)} (${updated.replace(/^stock updated /, "")}).`
+      ? `\n\n${staffUpdateLine(known, bank, now, options.timeZone)}${edited ? ` (${formatFromNow(edited, now)})` : ""}.`
       : "";
 
   if (!known.length) return `${bank} reported no red cell stock.${source}`;

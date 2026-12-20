@@ -20,15 +20,22 @@ describe("a bank's stock in the chat", () => {
     expect(text).toContain(
       "Northgate Blood Centre red cell stock: 38 units in 4 groups, last updated 4 min ago.",
     );
-    // Every change to the stock is a staff edit or approval at the bank.
-    expect(text.endsWith("\n\nStock updated by Northgate staff at 17:26.")).toBe(true);
+    // No staff edit is recorded, so the line says when the stock was read (8).
+    expect(text.endsWith("\n\nStock as of 17:30.")).toBe(true);
+    expect(
+      stockReply([{ ...ROWS[0]!, editedAt: "2026-12-18T11:56:00Z" }, ...ROWS.slice(1)], {
+        bankName: "Northgate Blood Centre",
+        now: NOW,
+        timeZone: "Asia/Kolkata",
+      }).endsWith("\n\nStock updated by Northgate staff at 17:26."),
+    ).toBe(true);
     expect(
       stockReply(ROWS, {
         bankName: "Northgate Blood Centre",
         now: new Date("2026-12-19T12:00:00Z"),
         timeZone: "Asia/Kolkata",
       }),
-    ).toContain("Stock updated by Northgate staff at 17:26 on 18 Dec.");
+    ).toContain("Stock as of 17:30.");
     const rows = text.split("\n").filter((l) => l.startsWith("| ") && !l.includes("---"));
     expect(rows).toEqual([
       "| Group | Units | Expires | Updated |",
@@ -220,7 +227,7 @@ describe("questions about the stock, answered by code", () => {
 
   it("answers which group has the most, and whether this patient can have it", () => {
     expect(stockAnswer(NORTHGATE, "most", BANK)).toBe(
-      "**O+ has the most** at Northgate Blood Centre: **18 units**. It can't be given to the O− patient. Next: B+ 16, A+ 14, O− 6.\n\nStock updated by Northgate staff at 17:26 (4 min ago).",
+      "**O+ has the most** at Northgate Blood Centre: **18 units**. It can't be given to the O− patient. Next: B+ 16, A+ 14, O− 6.\n\nStock as of 17:30.",
     );
   });
 

@@ -419,6 +419,10 @@ const REPLIES: [RegExp, Reply][] = [
     "$1 ek hi window mein reserve kijiye. Staff har line alag se approve karte hain.",
   ],
   [
+    /^Stock as of (\d{2}:\d{2})(?: on (\d{1,2} \w{3}))?\.$/gm,
+    (_, at: string, day?: string) => `${day ? `${day}, ` : ""}${at} tak ka stock.`,
+  ],
+  [
     /^Stock updated by (\S+) staff at (\d{2}:\d{2})(?: on (\d{1,2} \w{3}))?\.$/gm,
     (_, bank: string, at: string, day?: string) =>
       `${bank} staff ne stock ${day ? `${day} ko ` : ""}${at} par update kiya.`,

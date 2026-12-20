@@ -542,6 +542,20 @@ def hinglish_desk(browser):
 
 
 @scenario
+def stock_time(browser):
+    """No staff edit is recorded on the sample board: "Stock as of", never a staff update."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    chat.say("Sign off the request.")
+    _, reply = chat.say("What does Northgate have?")
+    edited = [r for r in chat.page.request.get("http://localhost:8081/api/stock").json()["rows"] if r.get("editedAt")]
+    if not edited:
+        assert re.search(r"(?m)^Stock as of \d{2}:\d{2}( on \d{1,2} \w{3})?\.$", reply), reply
+        assert "Stock updated by" not in reply, reply
+    return 0
+
+
+@scenario
 def stock_before_signoff(browser):
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)

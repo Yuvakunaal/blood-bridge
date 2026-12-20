@@ -11,21 +11,29 @@ const ROWS = [
   { group: "O-", units: 6, earliestExpiry: "2026-12-27", updatedAt: "2026-12-18T11:56:00Z" },
   { group: "O+", units: 18, earliestExpiry: "2026-12-30", updatedAt: "2026-12-18T10:00:00Z" },
 ];
-const read = (plan: TurnPlan, ok = true) =>
+const read = (plan: TurnPlan, ok = true, rows: object[] = ROWS) =>
   plan.observe([
     {
       action: "http://localhost:8081/northgate_blood_centre#get_stock",
       status: "succeeded",
       result: (ok
-        ? { ok: true, bank: { name: "Northgate Blood Centre" }, rows: ROWS }
+        ? { ok: true, bank: { name: "Northgate Blood Centre" }, rows }
         : { ok: false, reason: "Couldn't reach Northgate's stock service." }) as never,
     },
   ]);
 
-it("comes from the newest update in the bank's own stock read", () => {
+it("says the read time when no staff edit is recorded: untouched rows age by themselves", () => {
   const plan = new TurnPlan("Ask Northgate for compatible units");
   expect(plan.staffLine()).toBe("");
   read(plan);
+  expect(plan.staffLine(new Date("2026-12-18T12:00:00Z"), "Asia/Kolkata")).toBe(
+    "Stock as of 17:30",
+  );
+});
+
+it("names staff only for a recorded staff edit, at that edit's time", () => {
+  const plan = new TurnPlan("Ask Northgate for compatible units");
+  read(plan, true, [{ ...ROWS[0]!, editedAt: "2026-12-18T11:56:00Z" }, ROWS[1]!]);
   expect(plan.staffLine(new Date("2026-12-18T12:00:00Z"), "Asia/Kolkata")).toBe(
     "Stock updated by Northgate staff at 17:26",
   );
@@ -35,6 +43,12 @@ it("is not given when the read failed", () => {
   const plan = new TurnPlan("Ask Northgate for compatible units");
   read(plan, false);
   expect(plan.staffLine()).toBe("");
+});
+
+it("is added once, whichever wording it has", () => {
+  expect(withStaffLine("table\n\nStock as of 17:30.", "Stock as of 17:30")).toBe(
+    "table\n\nStock as of 17:30.",
+  );
 });
 
 it("is added to the ranking reply once, and never twice", () => {

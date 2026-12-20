@@ -41,8 +41,24 @@ describe("the stock board reads the bank's database", () => {
         "NGB-ON-4004",
         "NGB-ON-4005",
       ],
+      // The sample's rows age by themselves; no staff edit is recorded.
+      editedAt: null,
     });
     expect(bank.store.getState()).toMatchObject({ status: "ready", stockVersion: 1 });
+  });
+
+  it("records a staff edit's time on that group only (8)", async () => {
+    const api = apiFetch({ now: () => NOW });
+    const res = await api.fetch(BASE + "stock/B-", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://localhost:8081" },
+      body: JSON.stringify({ units: 3, earliestExpiry: "2026-12-28", expectedVersion: 1 }),
+    });
+    expect(res.ok).toBe(true);
+    const stock = await board(api.fetch).getStock();
+    const rows = stock.ok ? stock.rows : [];
+    expect(rows.find((r) => r.group === "B-")?.editedAt).toBe(NOW.toISOString());
+    expect(rows.filter((r) => r.editedAt).map((r) => r.group)).toEqual(["B-"]);
   });
 
   it.each(["O neg", "O-", "o−", "O negative"])(

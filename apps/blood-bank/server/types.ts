@@ -22,6 +22,8 @@ export interface ApiStockRow {
   unitIds: string[];
   /** Units of this group held by pending holds. Still in stock until staff approve. */
   held: number;
+  /** When staff last edited this group's stock (ISO, UTC), or null: none recorded. */
+  editedAt: string | null;
 }
 
 export interface ApiBank {

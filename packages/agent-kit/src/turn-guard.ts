@@ -123,7 +123,7 @@ export function localReply(text: string, now = new Date(), timeZone?: string) {
  * never depends on a model following an instruction. Goes before any widget block.
  */
 export function withStaffLine(text: string, line: string) {
-  if (!line || /Stock updated by .+ staff at/.test(text)) return text;
+  if (!line || /Stock (?:updated by .+ staff at|as of) \d/.test(text)) return text;
   const widget = text.search(/```cruse-ui/i);
   if (widget < 0) return `${text.trimEnd()}\n\n${line}.`;
   return `${text.slice(0, widget).trimEnd()}\n\n${line}.\n\n${text.slice(widget)}`;

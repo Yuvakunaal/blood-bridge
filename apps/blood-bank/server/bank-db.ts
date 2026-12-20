@@ -252,7 +252,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
   async function readStock(): Promise<ApiStock> {
     const at = now();
     await expireHolds(at);
-    const [rows, held, version] = await Promise.all([
+    const [rows, held, version, edits] = await Promise.all([
       db.prepare("SELECT * FROM stock ORDER BY position").all<StockDbRow>(),
       db
         .prepare(
@@ -260,8 +260,16 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         )
         .all<{ blood_group: BloodGroup; held: number }>(),
       stockVersion(),
+      // Each group's last recorded staff edit (the stock pencil). An approval or the
+      // sample's rolling ages are not edits.
+      db
+        .prepare(
+          "SELECT json_extract(detail, '$.group') AS blood_group, MAX(at) AS at FROM audit WHERE event = 'stock_edited' GROUP BY 1",
+        )
+        .all<{ blood_group: BloodGroup; at: string }>(),
     ]);
     const heldBy = new Map(held.results.map((r) => [r.blood_group, Number(r.held)]));
+    const editedBy = new Map(edits.results.map((r) => [r.blood_group, r.at]));
     return {
       ok: true,
       bank: { ...bank },
@@ -273,6 +281,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         ...effective(row, at),
         unitIds: unitIds(site.unitPrefix, row.blood_group, row.first_serial, row.units),
         held: heldBy.get(row.blood_group) ?? 0,
+        editedAt: editedBy.get(row.blood_group) ?? null,
       })),
     };
   }
