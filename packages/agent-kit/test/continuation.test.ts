@@ -1011,3 +1011,23 @@ describe("1: Northgate's front agent writes its own reply over the bridge", () =
     );
   });
 });
+
+describe("3: a sign-off put off until later is not a sign-off now", () => {
+  const DRAFT = { status: "draft", request: { recipient: "O-" }, signedOffAt: null };
+  it.each([
+    "Ask Northgate for stock now, I will sign off later",
+    "Check Northgate's stock, I'll sign it off afterwards",
+    "What does Northgate have? I'll sign the request off tomorrow",
+    "Ask Northgate before I sign",
+  ])("%s", (text) => {
+    const plan = new TurnPlan(text);
+    expect(plan.steps).toEqual(["ask Northgate"]);
+    expect(plan.unsignedReason(DRAFT)).toBe(
+      "Sign off the request first, then I can ask Northgate.",
+    );
+  });
+  it.each(["Sign off and ask Northgate", "Sign it off, then ask Northgate for stock"])(
+    "%s still signs off first",
+    (text) => expect(new TurnPlan(text).steps).toEqual(["sign-off", "ask Northgate"]),
+  );
+});

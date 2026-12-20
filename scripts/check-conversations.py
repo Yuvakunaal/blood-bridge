@@ -469,6 +469,20 @@ def stock_question(browser):
 
 
 @scenario
+def ask_before_signoff(browser):
+    """Asking Northgate with the sign-off put off until later: one line, nothing opens."""
+    chat = Chat(browser)
+    chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
+    calls, reply = chat.say("Ask Northgate for stock now, I will sign off later", confirm_dialog=False)
+    assert reply == "Sign off the request first, then I can ask Northgate.", reply
+    assert not [n for n in notes(chat) if "steps" in n], notes(chat)
+    assert chat.page.locator('[role="dialog"]').count() == 0
+    assert chat.page.locator(".ns-consent").count() == 0
+    assert "Sign off request" in chat.desk(), chat.desk()  # still unsigned
+    return calls
+
+
+@scenario
 def stock_before_signoff(browser):
     chat = Chat(browser)
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)

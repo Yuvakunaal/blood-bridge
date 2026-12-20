@@ -430,6 +430,11 @@ export class TurnPlan {
     );
     // "skip the sign-off", "without signing": not a request to sign.
     const skipSign = /\b(?:skip|bypass|ignore|without|no)\b[^.?!]*\bsign/i.test(text);
+    // "I will sign off later", "before I sign it": a sign-off for later is not one now.
+    this.signLater =
+      /\bsign(?:ing|ed)?(?:[ -]?off| (?:it|the (?:request|draft)) off)?\b[^.?!]*\b(?:later|after(?:wards?)?|tomorrow|next)\b/i.test(
+        text,
+      ) || /\bbefore (?:i |we )?sign/i.test(text);
     // A hold question comes first: "has Northgate approved it?" is not a sign-off.
     this.holdIntent = negated ? undefined : holdIntentOf(text);
     const hold = !!this.holdIntent;
@@ -437,6 +442,7 @@ export class TurnPlan {
       !hold &&
       !negated &&
       !skipSign &&
+      !this.signLater &&
       /\b(?:sign(?:[ -]off| (?:it|the (?:request|draft)) off)?|send it|approve|authori[sz]e|go ahead)\b/i.test(
         text,
       );
@@ -639,6 +645,8 @@ export class TurnPlan {
   unsignedReason(state?: { status: string; signedOffAt?: string | null; request?: unknown }) {
     if (!state || (state.status === "signed_off" && state.request && state.signedOffAt)) return;
     if (!this.holdIntent && (!this.stockAsked || this.signing || this.canDraft)) return;
+    if (this.signLater && state.status === "draft")
+      return "Sign off the request first, then I can ask Northgate.";
     return state.status === "draft"
       ? "The current request is a draft. Sign it off before contacting Northgate."
       : "No signed-off request is open. Create a request and sign it off before contacting Northgate.";
@@ -779,6 +787,8 @@ export class TurnPlan {
       this.issued.delete("website_draft_request");
   }
   attempts = 0;
+  /** The message puts the sign-off off until later: nothing is signed this turn. */
+  signLater = false;
   /** The coordinator or staff member wrote in Hinglish: replies go the same way. */
   hinglish = false;
   // A retried completion may regenerate the same operation with a new call ID.
