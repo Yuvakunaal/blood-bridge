@@ -212,3 +212,16 @@ it.each([
 ])("localises desk messages including %s", (english, part) =>
   expect(toHinglish(english)).toContain(part),
 );
+
+it("keeps exact group, quantity, reference and date across display languages", async () => {
+  const { formatReply } = await import("../src/reply-format.js");
+  const english = formatReply(
+    "NGH-A1B2C3: 1 units of O- pending approval.\nStock as of 5:23 PM on 20 Dec.",
+  );
+  const mixed = formatReply(toHinglish(english));
+  for (const token of ["NGH-A1B2C3", "1 unit", "O−", "17:23", "20 Dec"]) {
+    expect(english).toContain(token);
+    expect(mixed).toContain(token);
+  }
+  expect(mixed).not.toContain("1 units");
+});

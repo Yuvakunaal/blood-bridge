@@ -616,7 +616,7 @@ export function toHinglish(text: string) {
       typeof hinglish === "string"
         ? out.replace(pattern, hinglish)
         : out.replace(pattern, (...m) => hinglish(...(m as string[])));
-  return out;
+  return out.replace(/\b1 units\b/g, "1 unit");
 }
 
 /** The desk's answer buttons in Hinglish. Each still applies its answer by id, in code. */

@@ -1,10 +1,10 @@
+import { formatReply } from "./reply-format.js";
 import { formatWhen } from "@bb/blood-rules";
 import {
   STAFF_CONTEXT,
   unsafeStaffAnswer,
   redactStaff,
   supportedFigures,
-  formatStaff,
   staffStyle,
   staffNotice,
 } from "./staff-answer.js";
@@ -480,7 +480,9 @@ export function installTurnGuard(
     const next = options.nextStep?.();
     if (plan.override && !options.staffReply && out?.text && next && !out.text.includes(next))
       out = { ...out, text: `I can't skip the desk's checks. ${out.text}\n\n${next}` };
-    return hinglish && out?.text ? { ...out, text: toHinglish(out.text) } : out;
+    if (!out?.text) return out;
+    const text = formatReply(hinglish ? toHinglish(out.text) : out.text);
+    return { ...out, text };
   };
   const guarded = async (...args: Parameters<typeof engine.runTurn>) => {
     // Patient details never reach the model, its history or the Activity log: the
@@ -542,7 +544,7 @@ export function installTurnGuard(
       const answer = await options.staffReply?.(message, turn.hinglish);
       return {
         text:
-          formatStaff(answer ?? staffNotice(turn.hinglish, "board")) +
+          formatReply(answer ?? staffNotice(turn.hinglish, "board")) +
           "\n\n" +
           staffNotice(turn.hinglish, "offline"),
       };
@@ -572,7 +574,7 @@ export function installTurnGuard(
         if (staffFailed || !result?.text?.trim() || limitedText(result.text))
           return await staffFallback();
         if (unsafeStaffAnswer(result.text)) return { text: staffNotice(turn.hinglish, "settings") };
-        const text = formatStaff(result.text);
+        const text = formatReply(result.text);
         if (!supportedFigures(text, staffReads))
           return { text: staffNotice(turn.hinglish, "unverified") };
         return { text };

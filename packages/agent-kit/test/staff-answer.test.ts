@@ -1,9 +1,9 @@
+import { formatReply } from "../src/reply-format.js";
 import { it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   STAFF_CONTEXT,
   staffStyle,
-  formatStaff,
   staffNotice,
   unsafeStaffAnswer,
   redactStaff,
@@ -24,7 +24,7 @@ it.each([
   ["B- की १ यूनिट है।", "B− की 1 यूनिट है।"],
   ["NGH-AAAAAB at 9:00", "NGH-AAAAAB at 09:00"],
 ])("formats %s without translating the reply", (before, after) =>
-  expect(formatStaff(before)).toBe(after),
+  expect(formatReply(before)).toBe(after),
 );
 it("localises staff notices independently of the provider", () => {
   expect(staffNotice(true, "offline")).toContain("nahi");
