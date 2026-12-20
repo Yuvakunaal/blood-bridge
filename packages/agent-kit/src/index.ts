@@ -23,6 +23,7 @@ export {
   sendAsVisitor,
 } from "./chat.js";
 export { REDACTED_NOTE, installTurnGuard } from "./turn-guard.js";
+export type { BeginSearch, BankPeer, SearchOptions } from "./bank-search.js";
 export type { TurnGuardOptions } from "./turn-guard.js";
 export {
   HINGLISH_ASK,

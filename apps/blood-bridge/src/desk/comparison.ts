@@ -1,0 +1,212 @@
+import type { BankPeer, BeginSearch } from "@bb/agent-kit";
+import {
+  donorsFor,
+  formatGroup,
+  rankBanks,
+  quantities,
+  type Offer,
+  type BankRanking,
+} from "@bb/blood-rules";
+import { IsoDateTimeSchema, StockRowSchema, type BankSite, type DeskRequest } from "@bb/schemas";
+import { createStore } from "zustand/vanilla";
+import { z } from "zod";
+import { BANKS, networkUrlOf, originOf } from "../sites.js";
+import { desk, type DeskStore } from "./store.js";
+
+const rowSchema = StockRowSchema.omit({ unitIds: true });
+const stockSchema = z.strictObject({
+  ok: z.literal(true),
+  stockVersion: z.int().positive(),
+  readAt: IsoDateTimeSchema,
+  lastStaffUpdate: IsoDateTimeSchema.nullable(),
+  bank: z.strictObject({
+    id: z.string(),
+    name: z.string(),
+    address: z.string(),
+    page: z.string(),
+    travelMinutes: z.number(),
+  }),
+  rows: z.array(rowSchema).length(8),
+});
+type Row = z.infer<typeof rowSchema>;
+type Response =
+  | { status: "waiting" }
+  | { status: "error"; error: string }
+  | { status: "answered"; rows: Row[]; reply: string };
+export interface Comparison {
+  request: DeskRequest;
+  reference: string;
+  responses: Record<string, Response>;
+  limited: boolean;
+}
+export function comparisonRank(state: Comparison, now: Date) {
+  const offers: Offer[] = [];
+  for (const bank of BANKS) {
+    const report = state.responses[bank.id];
+    if (report?.status !== "answered") continue;
+    for (const row of report.rows) {
+      if (!row.units || !row.earliestExpiry) continue;
+      offers.push({
+        bankId: bank.id,
+        bankName: bank.name,
+        group: row.group,
+        travelMinutes: bank.travelMinutes,
+        unitsAvailable: row.units,
+        earliestExpiry: row.earliestExpiry,
+        updatedAt: row.updatedAt,
+      });
+    }
+  }
+  return rankBanks(state.request, offers, now);
+}
+const short = (id: string) => BANKS.find((bank) => bank.id === id)!.shortName;
+export function recommendation(rank: BankRanking, mixed: boolean, state: Comparison) {
+  if (!Object.values(state.responses).some((r) => r.status === "answered"))
+    return mixed ? "Kisi bank se stock confirm nahi hua." : "No verified stock replies.";
+  const pick = rank.recommendation;
+  if (!pick)
+    return mixed
+      ? `${rank.uncovered} units kam hain. Stock dobara check kijiye.`
+      : `Short by ${rank.uncovered} ${rank.uncovered === 1 ? "unit" : "units"}. Check stock again.`;
+  const first = pick.legs[0]!;
+  if (pick.kind === "split")
+    return (
+      (mixed ? "Alag banks se lijiye" : "Split across banks") +
+      " · " +
+      pick.legs.map((l) => short(l.bankId) + " " + quantities(l.lines)).join(", ") +
+      "."
+    );
+  const name = short(first.bankId);
+  const amount = quantities(first.lines);
+  const all = first.units === first.exactUnits && first.units > 1;
+  return mixed
+    ? `${name} ${first.travelMinutes} min door hai. ${all ? "Saare " : ""}${amount} mil sakte hain.`
+    : `${name} is ${first.travelMinutes} min away and ${all ? "has all" : "can supply"} ${amount}${all ? " units" : ""}.`;
+}
+export function failure(bank: BankSite, reason: string, mixed: boolean) {
+  return mixed
+    ? `${bank.shortName} se jawab nahi aaya: ${reason}`
+    : `${bank.shortName} didn't answer: ${reason}`;
+}
+export function summary(state: Comparison, mixed: boolean, now = new Date()) {
+  const rank = comparisonRank(state, now);
+  const lines = [recommendation(rank, mixed, state)];
+  for (const bank of BANKS) {
+    const response = state.responses[bank.id];
+    if (response?.status === "error") lines.push(failure(bank, response.error, mixed));
+  }
+  for (const late of rank.late)
+    lines.push(
+      mixed
+        ? `${short(late.bankId)} ${late.minutesLate} min late hoga.`
+        : `${short(late.bankId)} would arrive ${late.minutesLate} min late.`,
+    );
+  if (Object.values(state.responses).some((r) => r.status === "error"))
+    lines.push(
+      mixed ? "Dobara check karne ke liye Ask banks dabaiye." : "Select Ask banks to retry.",
+    );
+  return lines.join("\n\n");
+}
+
+export function verifiedRows(bank: BankSite, value: unknown, request: DeskRequest) {
+  const parsed = stockSchema.safeParse(value);
+  if (!parsed.success) return;
+  const { bank: info, rows } = parsed.data;
+  if (
+    info.id !== bank.id ||
+    info.name !== bank.name ||
+    info.address !== bank.address ||
+    info.travelMinutes !== bank.travelMinutes ||
+    info.page !== originOf(bank) + "/" ||
+    new Set(rows.map((r) => r.group)).size !== 8 ||
+    rows.some((r) => r.units && !r.earliestExpiry)
+  )
+    return;
+  return donorsFor(request.recipient).map((group) => rows.find((row) => row.group === group)!);
+}
+
+export function createComparison(store: DeskStore) {
+  const board = createStore<{ value: Comparison | null }>(() => ({ value: null }));
+  let generation = 0;
+  store.store.subscribe((s, prev) => {
+    if (
+      s.request !== prev.request ||
+      s.signedOffAt !== prev.signedOffAt ||
+      s.reference !== prev.reference ||
+      s.status !== "signed_off" ||
+      s.offers !== prev.offers
+    ) {
+      generation++;
+      board.setState({ value: null });
+    }
+  });
+  const begin =
+    (mixed: boolean): BeginSearch =>
+    (reference, signedAt) => {
+      const before = store.getSnapshot();
+      if (
+        before.status !== "signed_off" ||
+        before.reference !== reference ||
+        before.signedOffAt !== signedAt ||
+        !before.request ||
+        store.inDemo()
+      )
+        return;
+      const request = before.request;
+      if (before.offers.length) store.store.setState({ offers: [], version: before.version + 1 });
+      const token = ++generation;
+      const current = () => token === generation;
+      const responses: Comparison["responses"] = {};
+      const publish = (limited = false) => {
+        if (current())
+          board.setState({ value: { reference, request, responses: { ...responses }, limited } });
+      };
+      const peers = BANKS.map((bank): BankPeer => {
+        responses[bank.id] = { status: "waiting" };
+        let rows: Row[] | undefined;
+        return {
+          url: networkUrlOf(bank),
+          tool: bank.networkName,
+          read(receipt) {
+            if (
+              !current() ||
+              receipt.status !== "succeeded" ||
+              receipt.action !== networkUrlOf(bank) + "#get_stock"
+            )
+              return;
+            rows = verifiedRows(bank, receipt.result, request);
+            if (!rows) return;
+            const amount = rows.map((row) => row.units + " " + formatGroup(row.group)).join(", ");
+            const canonical = `${bank.shortName} has ${amount} available.`;
+            const facts = `Stock checker result for ${bank.name}: ${JSON.stringify(rows)}. Write one short English sentence reporting available units in this order. Use "${bank.shortName} has <counts> available." or "Available at ${bank.shortName}: <counts>." Replace <counts> with comma-separated number and group pairs (e.g. 2 B+). No extra claims.`;
+            return {
+              facts,
+              reply: (text) => {
+                const clean = text.trim().replaceAll("−", "-");
+                const allowed = [canonical, `Available at ${bank.shortName}: ${amount}.`];
+                return (
+                  allowed.find((line) => line.replaceAll("−", "-") === clean) ??
+                  "Verified stock: " + amount + "."
+                );
+              },
+            };
+          },
+          settle(result) {
+            if (!current()) return;
+            if ("error" in result) responses[bank.id] = { status: "error", error: result.error };
+            else if (rows) responses[bank.id] = { status: "answered", rows, reply: result.reply };
+            publish();
+          },
+        };
+      });
+      publish();
+      return {
+        peers,
+        current,
+        summary: () => summary(board.getState().value!, mixed),
+        limited: () => publish(true),
+      };
+    };
+  return { board, begin };
+}
+export const comparison = createComparison(desk);

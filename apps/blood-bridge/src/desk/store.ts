@@ -1,5 +1,5 @@
 import { sampleUpdate } from "../sample/offers.js";
-import { BANKS } from "../sites.js";
+import { NORTHGATE } from "../sites.js";
 import {
   allocation,
   quantities,
@@ -944,7 +944,7 @@ function tabStorage() {
 }
 export const desk = createDeskStore({
   storage: tabStorage(),
-  holdBanks: BANKS.map((bank) => ({
+  holdBanks: [NORTHGATE].map((bank) => ({
     bankId: bank.id,
     bankName: bank.name,
     shortName: bank.shortName,

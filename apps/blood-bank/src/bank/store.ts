@@ -136,7 +136,10 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     holdHistory: api.holdHistory,
 
     /** Stock for every group, or for one group written any way people write it. Read live. */
-    async getStock(args: { group?: unknown } = {}): Promise<StockResult | Refusal> {
+    async getStock(
+      args: { group?: unknown } = {},
+      availableOnly = false,
+    ): Promise<StockResult | Refusal> {
       let group: string | undefined;
       if (args.group !== undefined && args.group !== null && args.group !== "") {
         const normalized = normalizeBloodGroup(args.group);
@@ -157,7 +160,9 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
         readAt: stock.readAt,
         rows: stock.rows
           .filter((row) => !group || row.group === group)
-          .map(({ held: _held, ...row }) => row),
+          .map(({ held, ...row }) =>
+            availableOnly ? { ...row, units: Math.max(0, row.units - held) } : row,
+          ),
       };
     },
 

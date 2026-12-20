@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useStore } from "zustand";
+import { comparison } from "../desk/comparison.js";
 import { desk, type TimelineKind } from "../desk/store.js";
 
 const ICON_OF: Record<TimelineKind, LucideIcon> = {
@@ -40,11 +41,17 @@ const ICON_OF: Record<TimelineKind, LucideIcon> = {
 export function RequestTimeline() {
   const state = useStore(desk.store);
   const now = useNow();
+  const replies = useStore(comparison.board, (s) => s.value);
+  const received =
+    state.offers.length > 0 ||
+    (!!replies &&
+      !replies.limited &&
+      Object.values(replies.responses).some((r) => r.status === "answered"));
   const stages = [
     { label: "Request created", done: state.request !== null },
     { label: "Signed off", done: state.status === "signed_off" },
-    { label: "Offers received", done: state.offers.length > 0 },
-    { label: "Ranked by code", done: state.status === "signed_off" && state.offers.length > 0 },
+    { label: "Offers received", done: received },
+    { label: "Ranked by code", done: state.status === "signed_off" && received },
     { label: "Hold placed", done: state.hold !== null },
     { label: "Bank approved", done: state.hold?.status === "approved" },
   ];

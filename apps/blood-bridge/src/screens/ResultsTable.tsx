@@ -29,6 +29,8 @@ import { Ban, FlaskConical, Inbox, ListOrdered, Lock } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
 import { desk, type DeskHold } from "../desk/store.js";
+import { comparison } from "../desk/comparison.js";
+import { BankComparison } from "./BankComparison.js";
 import { sampleOffers } from "../sample/offers.js";
 
 const column = createColumnHelper<RankedOffer>();
@@ -156,8 +158,10 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
  */
 export function ResultsTable() {
   const state = useStore(desk.store);
+  const search = useStore(comparison.board, (s) => s.value);
   const now = useNow();
   // Ranking is cheap and pure: recompute on every change and every clock tick.
+  if (search && state.reference === search.reference) return <BankComparison state={search} />;
   const result = desk.rankOffers();
 
   const signedOff = state.status === "signed_off";

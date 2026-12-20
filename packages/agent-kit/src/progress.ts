@@ -20,8 +20,10 @@ const descriptions = new Map([
   ["website_sign_off_request", "Waiting for doctor confirmation"],
   ["request_signoff", "Preparing the request for sign-off"],
   ["northgate_blood_centre", "Asking Northgate for stock"],
-  ["website_get_stock", "Checking Northgate stock"],
-  ["bank_desk", "Checking Northgate stock"],
+  ["riverside_blood_bank", "Asking Riverside for stock"],
+  ["hillview_blood_centre", "Asking Hillview for stock"],
+  ["website_get_stock", "Checking bank stock"],
+  ["bank_desk", "Checking bank stock"],
 ]);
 
 const mixed: Record<string, string> = {
@@ -33,6 +35,8 @@ const mixed: Record<string, string> = {
   "Waiting for doctor confirmation": "Doctor ki confirmation ka intezaar hai",
   "Preparing the request for sign-off": "Sign-off ki taiyaari ho rahi hai",
   "Asking Northgate for stock": "Northgate se stock pooch rahe hain",
+  "Asking Riverside for stock": "Riverside se stock pooch rahe hain",
+  "Asking Hillview for stock": "Hillview se stock pooch rahe hain",
   "Writing the reply": "Jawab likh rahe hain",
 };
 export function displayProgress(text: string) {

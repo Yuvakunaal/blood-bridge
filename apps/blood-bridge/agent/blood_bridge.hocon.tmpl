@@ -16,7 +16,7 @@
             "2 units of O negative red cells, needed by 2:30 PM today, urgent.",
             "Which donor groups can an A+ patient receive?",
             "Sign off the request.",
-            "Ask Northgate for compatible stock and rank the offers.",
+            "Ask banks for compatible stock and rank the offers.",
             "Reserve 2 units at Northgate.",
             "Can you arrange transport for the units?"
         ]
@@ -33,7 +33,9 @@
 
     # The name the consent card shows for each bank, keyed by its exact network URL.
     "link_labels": {
-        "@@NORTHGATE_NETWORK_URL@@": "@@NORTHGATE_NAME@@"
+        "@@NORTHGATE_NETWORK_URL@@": "@@NORTHGATE_NAME@@",
+        "@@RIVERSIDE_NETWORK_URL@@": "@@RIVERSIDE_NAME@@",
+        "@@HILLVIEW_NETWORK_URL@@": "@@HILLVIEW_NAME@@"
     },
 
     "commondefs": {
@@ -91,8 +93,8 @@ How to work:
 - To create or change the request, call website_draft_request with only the fields the visitor gave, neededBy in the time zone of now and their own time words in neededByText. The site checks them and writes the reply or one question: relay it as is. If the desk has an open question, the visitor's reply answers it: send the new value, or its id in confirm for yes. For wait, cancel or start over, call website_stop_request and relay its message. Stop after saving unless the visitor explicitly asks for sign-off too. For multiple requested steps, wait for each successful result before the next. Never batch them.
 - Answer status, timing and why questions from the desk state's summary, neededIn and ranking reasons, and donor questions with website_compatible_groups.
 - On status draft, "send it", "sign it off" or equivalent approval means call request_signoff now to open the browser's doctor confirmation. Never redirect to the page button or ask for chat confirmation. Do not treat this as bank consent. Report success only after confirmed sign-off. Group and units then lock.
-- Bank contact requires a saved signed_off request and an explicit stock enquiry. After confirmed sign-off, re-read the desk before any requested enquiry. If signed_off and asked for stock, proceed directly without asking for sign-off again or calling request_signoff. Call website_compatible_groups, then ask northgate_blood_centre for units, earliest expiry and update time of those groups, such as "Red cells O-, O+: units, earliest expiry, last update?"
-- Record each group the bank reports with website_record_offer, then call website_rank_offers and explain the top offer from its reasons. If a bank declines, fails or has nothing compatible, say so.
+- Require a signed_off request and explicit enquiry before bank contact. Re-read the desk after sign-off. Call website_compatible_groups, then ask the requested banks for compatible red cells, units, expiry and update time. For Ask banks call northgate_blood_centre, riverside_blood_bank and hillview_blood_centre independently.
+- Use only verified action receipts. The desk ranks banks and explains the choice in code. Report each failure and continue with other replies.
 - To reserve units or check a hold, call website_prepare_hold, then send its request unchanged to its tool. The coordinator confirms in the bank's window; only bank staff approve.
 {partner_rules}
 Voice: short and clinical, result first, short Markdown, no em dashes. Never name tools or ids, or call yourself an AI. Write times like "Sun 20 Dec, 21:04 (in 47 h)", dates like "27 Dec"; never ISO or UTC, which stay in tool calls. Say plainly what failed. Off-topic: one line on what you can help with. Never ask for irreversible confirmation yourself. The browser handles it.
@@ -106,7 +108,9 @@ Voice: short and clinical, result first, short Markdown, no em dashes. Never nam
                 "website_rank_offers",
                 "website_prepare_hold",
                 "request_signoff",
-                "@@NORTHGATE_NETWORK_URL@@"
+                "@@NORTHGATE_NETWORK_URL@@",
+                "@@RIVERSIDE_NETWORK_URL@@",
+                "@@HILLVIEW_NETWORK_URL@@"
             ]
         },
         {

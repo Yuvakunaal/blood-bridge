@@ -1,4 +1,4 @@
-import { AgentPanel, installReview } from "@bb/agent-kit";
+import { AgentPanel, installReview, chatActivity } from "@bb/agent-kit";
 import { toast } from "@bb/ui";
 import { useStore } from "zustand";
 import { reviewSignOff, signOffReviews } from "../agent/review.js";
@@ -6,12 +6,12 @@ import { conversation } from "../desk/conversation.js";
 import { observeBankReceipts } from "../desk/bank-receipts.js";
 import { redactPatient } from "../desk/private.js";
 import { desk } from "../desk/store.js";
-import { NORTHGATE } from "../sites.js";
+import { comparison } from "../desk/comparison.js";
 import { ChatChoices } from "./ChatChoices.js";
 import { SignOffDialog } from "./SignOffDialog.js";
 
 const GREETING =
-  `I can structure a red cell request, have a doctor sign it off, ask ${NORTHGATE.name} for compatible stock once you approve, and rank the offers by code. ` +
+  `I can structure a red cell request, have a doctor sign it off, ask three blood banks for compatible stock once you approve, and rank the offers by code. ` +
   "For example: 2 units of O negative red cells, needed within 2 hours, urgent.";
 
 /** The desk's assistant, and the dialog its sign-off opens. */
@@ -23,6 +23,9 @@ export function AssistantPanel() {
     <>
       <AgentPanel
         greeting={GREETING}
+        beginSearch={(reference, at) =>
+          comparison.begin(chatActivity.getState().hinglish)(reference, at)
+        }
         chatExtras={<ChatChoices />}
         consentNotSent="Not sent: patient name and record number. They stay on this page."
         deskState={desk.store.getState}

@@ -402,9 +402,9 @@ def chips(browser):
     chat.say("2 units O neg by 3 PM, urgent", SIMPLE)
     assert chat.chips() == ["Sign off", "Change something"], chat.chips()
     _, reply = chat.chip("Sign off")
-    assert reply == "The request was signed off. You can now ask Northgate for stock.", reply
-    assert chat.chips() == ["Ask Northgate for compatible units", "What does Northgate have?", "What's the status?"], chat.chips()
-    calls, reply = chat.chip("Ask Northgate for compatible units")
+    assert reply == "The request was signed off. Select Ask banks to compare stock.", reply
+    assert chat.chips() == ["Ask banks", "What does Northgate have?", "What's the status?"], chat.chips()
+    calls, reply = chat.say("Ask Northgate for compatible units")
     assert reply.startswith("[Northgate Blood Centre]") or reply.startswith("Northgate Blood Centre ranks first"), reply
     assert chat.chips() == ["Reserve 2 units at Northgate", "Why this bank?", "Start a new request"], chat.chips()
     return calls
@@ -578,7 +578,7 @@ def hinglish_desk(browser):
     _, reply = chat.say("3 unit kar do", dict(units=3))
     assert reply.startswith("Badlav: Units 2 → 3. Draft save ho gaya (version 2): O+, 3 units red cells"), reply
     _, reply = chat.say("sign off kar do")
-    assert reply == "Request sign off ho gayi. Ab Northgate se stock pooch sakte hain.", reply
+    assert reply == "Request sign off ho gayi. Stock compare karne ke liye Ask banks dabaiye.", reply
     assert notes(chat)[-1].startswith("Sign off ho raha hai: O+, 3 units red cells, Urgent"), notes(chat)
     return 0
 
@@ -908,7 +908,7 @@ def bank_names(browser):
     start = len(chat.model.offered)
     calls, reply = chat.say("what are all available blood banks (just names)")
     lines = [l for l in reply.splitlines() if l.strip()]
-    assert lines == ["One blood bank is connected to this desk:", "Northgate Blood Centre"], repr(reply)
+    assert lines == ["3 blood banks are connected to this desk:", "Northgate Blood Centre", "Riverside Blood Bank", "Hillview Blood Centre"], repr(reply)
     assert chat.page.locator(".ns-consent").count() == 0, "no consent card"
     offered = set().union(*chat.model.offered[start:])
     assert offered == {"website_get_desk_state"}, offered
@@ -963,7 +963,7 @@ def report_fixes(browser):
     assert reply == "Kept the signed-off request as it is. Nothing changed.", reply
     # E2 and D10: next step and status, written by code.
     _, reply = chat.say("what's the most urgent thing to do now?")
-    assert reply.startswith("Next: Ask Northgate for compatible units."), reply
+    assert reply.startswith("Next: Ask banks."), reply
     chat.say("Ask Northgate for compatible units")
     _, reply = chat.say("What's the status?")
     assert reply.startswith("Signed off at 12:00: O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 21:00"), reply

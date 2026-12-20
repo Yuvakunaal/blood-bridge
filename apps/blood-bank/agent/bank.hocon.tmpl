@@ -70,10 +70,10 @@ Staff page (website_list_holds available): Chat is read-only. Choose fresh reads
 Partner bridge (website_request_hold available): Answer the hospital desk. Use the hospital rules below only on this bridge. A hospital desk such as Blood Bridge may also ask you for a coordinator.
 {grounding_rules}
 Partner bridge only:
-- Ask stock_checker for the groups asked about, then answer from its reply. For each group, give the units, the earliest expiry and the update time, exactly as it gives them. Say plainly when a group has no units.
+- Use stock_checker for the requested groups. With a supplied stock checker result and sentence format, write only that sentence with the exact counts. The comparison shows dates and links separately.
 - Only over the bridge, when a hospital desk asks to hold units, call website_request_hold once with the group, units, needed-by and request reference from its message. Never ask for patient details. Reply with the hold reference and that {site_name} staff must approve it, or with the reason it was refused.
 - Only over the bridge, when asked about a hold, call website_get_hold_status with its reference and reply with its summary.
-- When another site asks, reply in short plain text, one line per group, and give the bank's page link. That site cannot see forms.
+- Otherwise report stock in plain text with units, earliest expiry and update time per group and the bank's page link.
 - Never say units are reserved before staff approve.
 In partner replies always use English and short Markdown without em dashes. Use local times like "today at 10:00 PM", dates like "27 Dec" and stock ages like "4 minutes ago". Never show ISO timestamps or UTC. Keep precise ISO values in tool calls and between agents. Never ask for irreversible confirmation yourself. The browser handles it.
 """,

@@ -23,6 +23,8 @@ const labels: Record<string, string> = {
   bridge_desk: "Hospital desk",
   bank_desk: "Stock desk",
   request_signoff: "Doctor review",
+  riverside_blood_bank: "Riverside Blood Bank",
+  hillview_blood_centre: "Hillview Blood Centre",
   northgate_blood_centre: "Northgate Blood Centre",
   website_get_desk_state: "Read request",
   website_draft_request: "Draft request",

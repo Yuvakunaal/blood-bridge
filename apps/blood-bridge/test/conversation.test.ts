@@ -459,7 +459,7 @@ describe("next-step chips fit the desk's state", () => {
     expect(chat.nextSteps()).toEqual(["Sign off", "Change something"]);
     desk.signOff(saved.ok ? saved.version : -1);
     expect(chat.nextSteps()).toEqual([
-      "Ask Northgate for compatible units",
+      "Ask banks",
       "What does Northgate have?",
       "What's the status?",
     ]);
@@ -582,7 +582,7 @@ describe("report fixes: version, time, cancel and written answers", () => {
     expect(chat.brief().answers.status).toMatch(/^\*\*Draft version 1\*\*, not signed off yet/);
     expect(chat.brief().answers.next).toContain("Get draft version 1 signed off");
     desk.signOff(desk.getSnapshot().version);
-    expect(chat.brief().answers.next).toContain("Ask Northgate for compatible units");
+    expect(chat.brief().answers.next).toContain("Ask banks");
     desk.recordOffer(NG);
     const { status, next, help, why } = chat.brief().answers;
     expect(status).toContain("**Offers:** 1 group offered by Northgate Blood Centre.");

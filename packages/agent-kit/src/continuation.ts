@@ -1,3 +1,4 @@
+import { BankSearch, type BeginSearch } from "./bank-search.js";
 import {
   mentionedGroups,
   staffUpdateLine,
@@ -40,6 +41,7 @@ interface RequestDetails {
   urgency: string;
 }
 interface Desk {
+  reference?: string;
   /** Answers written by the desk's code: status, next step, help, why a bank ranks first. */
   answers?: Partial<Record<Reply, string>>;
   status: string;
@@ -389,6 +391,11 @@ export function forgetStock() {
 }
 
 export class TurnPlan {
+  beginSearch?: BeginSearch;
+  search?: BankSearch;
+  private get allBanks() {
+    return !!this.beginSearch && /\bbanks\b/i.test(this.text) && !/\bnorthgate\b/i.test(this.text);
+  }
   private readonly draftOnly: boolean;
   private readonly signing: boolean;
   private readonly standalone: boolean;
@@ -531,6 +538,8 @@ export class TurnPlan {
       !bankHas &&
       !/\b(?:stock|units?|inventory|supply|expir\w*|groups?|available units)\b/i.test(asksDesk) &&
       mentionedGroups(text).length === 0;
+    if (/\b(?:ask|contact|check|query) (?:all |the |three |blood )*banks\b/i.test(text))
+      this.directory = false;
     this.namesOnly =
       this.directory && /\b(?:just|only)\b[\s\S]*\bnames?\b|\bnames? only\b/i.test(text);
     this.stockAsked =
@@ -643,7 +652,7 @@ export class TurnPlan {
     return [
       ...(this.askedDraft && (this.signing || this.stockAsked) ? ["draft"] : []),
       ...(this.signing ? ["sign-off"] : []),
-      ...(this.stockAsked ? ["ask Northgate"] : []),
+      ...(this.stockAsked ? [this.allBanks ? "ask banks" : "ask Northgate"] : []),
     ];
   }
   get combined() {
@@ -673,7 +682,11 @@ export class TurnPlan {
    */
   followUp(): string | undefined {
     if (this.bankOnly || !this.askedDraft || !this.signing || this.saved || !this.answered) return;
-    return this.stockAsked ? "Sign it off and ask Northgate for compatible units" : "Sign it off";
+    return this.stockAsked && this.allBanks
+      ? "Sign it off and ask banks"
+      : this.stockAsked
+        ? "Sign it off and ask Northgate for compatible units"
+        : "Sign it off";
   }
   /** This turn saved a draft. */
   get savedDraft() {
@@ -691,6 +704,7 @@ export class TurnPlan {
   unsignedReason(state?: { status: string; signedOffAt?: string | null; request?: unknown }) {
     if (!state || (state.status === "signed_off" && state.request && state.signedOffAt)) return;
     if (!this.holdIntent && (!this.stockAsked || this.signing || this.canDraft)) return;
+    if (this.allBanks) return "Sign off the request before asking banks.";
     if (this.signLater && state.status === "draft")
       return "Sign off the request first, then I can ask Northgate.";
     return state.status === "draft"
@@ -742,6 +756,8 @@ export class TurnPlan {
     if (name === "request_signoff" || name === "website_sign_off_request")
       return this.standalone || (this.signing && (!this.canDraft || this.saved));
     if (name === "website_draft_request") return this.standalone || this.canDraft;
+    if (["riverside_blood_bank", "hillview_blood_centre"].includes(name))
+      return !!this.search && this.allBanks && this.signedRead;
     if (name === "northgate_blood_centre")
       return (
         this.stockAsked && this.signedRead && !this.draftOnly && (!this.signing || this.signed)
@@ -856,7 +872,9 @@ export class TurnPlan {
       const { name, arguments: args } = call.function;
       if (
         !this.allowed(name) ||
-        ((name === "northgate_blood_centre" || name === this.holdPlan?.tool) &&
+        ((this.search?.options.peers.some((p) => p.tool === name) ||
+          name === "northgate_blood_centre" ||
+          name === this.holdPlan?.tool) &&
           (!this.enquiry || args !== JSON.stringify({ request: this.enquiry }))) ||
         (drafting && !["website_draft_request", "website_get_desk_state"].includes(name))
       ) {
@@ -877,6 +895,8 @@ export class TurnPlan {
           "request_signoff",
           "website_sign_off_request",
           "northgate_blood_centre",
+          "riverside_blood_bank",
+          "hillview_blood_centre",
           "website_rank_offers",
           "website_update_stock",
           "website_request_hold",
@@ -1040,6 +1060,7 @@ export class TurnPlan {
       .slice(messages.findLastIndex((m) => m.role === "user") + 1)
       .filter((m) => m.role === "tool");
     const last = results.at(-1);
+    if (!partner && this.search) return this.search.finish(results);
     const has = (name: string) => input.tools?.some((t) => t.function.name === name);
     // Northgate's front agent, asked by the desk: it hands the request to its own stock
     // agent, whose model reads the stock. No model call is needed to pass it on.
@@ -1170,6 +1191,7 @@ export class TurnPlan {
         // A follow-up about stock Northgate sent minutes ago, for this request: answered
         // from that reply, with no new contact. Its offers are already on the desk.
         if (
+          !this.allBanks &&
           (this.inventory || this.ask) &&
           !this.fresh &&
           !partner &&
@@ -1195,7 +1217,10 @@ export class TurnPlan {
         }
         // Signing off first, in this same turn: the sign-off step goes on from here.
         if (this.signing || this.asked) return;
-        if (!this.signedRead || !state?.request) return answer(notSignedOff(state));
+        if (!this.signedRead || !state?.request)
+          return answer(
+            this.allBanks ? "Sign off the request before asking banks." : notSignedOff(state),
+          );
         // Signed off already: code runs the steps, the coordinator still allows contact.
         this.asked = true;
         return calls("website_compatible_groups", [{ group: state.request.recipient }]);
@@ -1213,11 +1238,29 @@ export class TurnPlan {
           return answer(
             "Signed off. I couldn't verify compatible groups, so I stopped before contacting Northgate.",
           );
-        this.enquiry = this.allGroups
-          ? "Red cells, all groups: units, earliest expiry, last update?"
-          : "Red cells " +
-            groups.donors.map((g) => formatGroup(g as BloodGroup)).join(", ") +
-            ": units, earliest expiry, last update?";
+        this.enquiry =
+          !this.allBanks && this.allGroups
+            ? "Red cells, all groups: units, earliest expiry, last update?"
+            : "Red cells " +
+              groups.donors.map((g) => formatGroup(g as BloodGroup)).join(", ") +
+              ": units, earliest expiry, last update?";
+        if (this.allBanks && this.beginSearch) {
+          const state = result<Desk>(results.findLast((m) => m.name === "website_get_desk_state"));
+          if (!state?.reference || !state.signedOffAt)
+            return answer("Sign off the request before asking banks.");
+          const round = this.beginSearch(state.reference, state.signedOffAt);
+          if (!round) return answer("The signed request changed. Check it before asking banks.");
+          const search = new BankSearch(round, this.enquiry);
+          this.search = search;
+          const toolCalls = round.peers.flatMap((peer) => {
+            if (!has(peer.tool)) {
+              search.fail(peer, "The bank network is not linked.");
+              return [];
+            }
+            return calls(peer.tool, [{ request: this.enquiry }]).toolCalls;
+          });
+          return toolCalls.length ? { content: "", toolCalls } : this.search.finish([]);
+        }
         return calls("northgate_blood_centre", [{ request: this.enquiry }]);
       }
       case "website_draft_request": {
@@ -1253,7 +1296,11 @@ export class TurnPlan {
               (this.stockAsked ? " Northgate was not asked." : ""),
           );
         if (this.signed)
-          return answer("The request was signed off. You can now ask Northgate for stock.");
+          return answer(
+            this.beginSearch
+              ? "The request was signed off. Select Ask banks to compare stock."
+              : "The request was signed off. You can now ask Northgate for stock.",
+          );
         return;
       case "website_get_stock": {
         // Only the read shared by the bank bridge supplies stock. Never parse

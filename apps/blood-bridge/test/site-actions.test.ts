@@ -66,7 +66,11 @@ describe("desk site actions", () => {
     const state = call("get_desk_state");
     expect(state).toMatchObject({
       status: "empty",
-      banks: [{ bankId: "northgate", tool: "northgate_blood_centre", travelMinutes: 35 }],
+      banks: [
+        { bankId: "northgate", tool: "northgate_blood_centre", travelMinutes: 35 },
+        { bankId: "riverside", tool: "riverside_blood_bank", travelMinutes: 20 },
+        { bankId: "hillview", tool: "hillview_blood_centre", travelMinutes: 50 },
+      ],
     });
     expect(state.now).toMatchObject({ iso: expect.stringMatching(/[+-]\d{2}:\d{2}$|Z$/) });
     expect(state).not.toHaveProperty("timeline");

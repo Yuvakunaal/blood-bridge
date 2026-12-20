@@ -39,7 +39,7 @@ const board = createBankStore({ site, api });
 export const ACTIONS = [
   {
     ...stockAction({
-      read: (args) => board.getStock(args),
+      read: (args) => board.getStock(args, true),
       page: __BANK_PAGE__,
       withoutUnitIds: true,
     }),

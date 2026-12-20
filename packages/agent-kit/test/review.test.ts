@@ -94,13 +94,13 @@ describe("the consent card shows exactly what is sent", () => {
 });
 
 describe("7: each reserve confirmation says in one line why it is needed", () => {
-  it("the consent card (Allow): approval before each contact", () => {
+  it("the consent card (Allow): approval once or until reload", () => {
     document.body.innerHTML = `<div id="ns-msgs"><div class="ns-msg bot ns-consent">
       <div class="ns-consent-title">Contact <b>Northgate</b>?</div>
       <div class="ns-consent-actions"><button data-d="allow">Allow</button></div></div></div>`;
     showExactRequest({ kind: "network", requestText: "Hold 2 units of O− red cells…" });
     expect(CONSENT_WHY).toBe(
-      "Asked because this page contacts another site only with your approval, each time.",
+      "Allow once, or choose Always allow for this site until you reload this tab.",
     );
     expect(document.querySelectorAll(".bb-consent-why")).toHaveLength(1);
     expect(document.querySelector(".bb-consent-why")!.textContent).toBe(CONSENT_WHY);

@@ -2,6 +2,7 @@ import { chatActivity, continuePlan, postExchange, sendAsVisitor, toHinglish } f
 import { Button } from "@bb/ui";
 import { useStore } from "zustand";
 import { conversation } from "../desk/conversation.js";
+import { comparison } from "../desk/comparison.js";
 import { desk } from "../desk/store.js";
 
 /*
@@ -27,7 +28,12 @@ export function ChatChoices() {
   );
   if (active) return null;
   // The guided demo has its own buttons, and its script answers only its own steps.
-  const steps = demo ? [] : conversation.nextSteps();
+  const compared = !!comparison.board.getState().value;
+  const steps = demo
+    ? []
+    : compared && !desk.store.getState().hold
+      ? ["Ask banks", "Why this bank?", "Start a new request"]
+      : conversation.nextSteps();
   // The second request of a two-request message, once the first is signed off.
   const next = !question && queued && deskStatus !== "draft" ? queued : undefined;
   if (!question && !pending && !steps.length && !next) return null;

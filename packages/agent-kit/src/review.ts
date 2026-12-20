@@ -93,7 +93,7 @@ export function showExactRequest(info: ConsentInfo, notSent?: string): void {
 
 /** Said on the consent card: why the visitor is asked. */
 export const CONSENT_WHY =
-  "Asked because this page contacts another site only with your approval, each time.";
+  "Allow once, or choose Always allow for this site until you reload this tab.";
 
 /** Said under the runtime's "Open <partner>" message: why a window opens. */
 export function windowWhy(partner: string) {

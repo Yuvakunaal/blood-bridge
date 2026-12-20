@@ -261,3 +261,45 @@ The caller must verify bank identity and match replies to the signed request.
 - Ranking and allocation take zero provider calls. Five stand-in runs of the
   current desk measured draft 2, sign-off 3, Northgate 1, reserve 1 and
   status 1. The tested staff stock question took two calls per language.
+
+## Step 4 results — 20 December 2026
+
+After sign-off, **Ask banks** sends the compatible groups and stock question
+through the three published networks. Each site reports available units after
+pending holds. The comparison lives in the current tab. Reloading it requires
+asking again. The existing Northgate-only flow still supports holds. Multi-bank
+reservations and the extended guided demo remain in Steps 5 and 6.
+
+- The reference engine remembers **Always allow** by peer origin in memory.
+  In a browser test Northgate got Always allow, Riverside got Allow and
+  Hillview got Decline. The second ask prompted only for Riverside and
+  Hillview. Reloading prompted for all three. Each approval still goes
+  through the runtime.
+- For 4 O− the desk read the signed request and compatible groups with zero
+  provider calls. Northgate, Riverside and Hillview each ran bank_desk and
+  stock_checker, read their own stock and made one bank_desk provider call
+  with plain context. The trace recorded 3 remote calls, 7 agent invocations
+  including bridge_desk and 3 model calls. Ranking and explanation used zero.
+  Riverside won with 8 available and 20 minutes of travel. This used a
+  stand-in provider. Live Otari cost and attribution remain unverified.
+- On a simulated Hillview manifest 503, the two other agents answered and
+  Riverside still won. The panel retained the runtime error and a retry
+  instruction. A stalled first bank did not block provisional results.
+  Each bank has 8 seconds to load and 20 seconds to answer after consent.
+  A timed-out result cannot replace a newer comparison. A 429 stopped the
+  search with one provider note and no retries.
+- The desk checks the action origin, network, bank metadata and stock schema
+  against the signed request before ranking compatible groups. If provider
+  text fails the count and wording checks, only verified stock is shown.
+  Late banks stay grey with minutes late. A change of request clears results.
+- Run `python3 scripts/check-ask-banks.py` with `pnpm local`. It uses
+  disposable databases, checks English and Hinglish, consent, trace counts,
+  outages, timeouts, injection and rate limits, and saves comparison screenshots
+  under test-results. The desk, bank and confirmation checks passed at 1440,
+  1024 and 390 px without unexpected console errors. All 40 conversation
+  scenarios passed after updating the old Hinglish sign-off expectation.
+  Five legacy runs measured draft 2, sign-off 3, ask Northgate 1, reserve 1
+  and status 1. The staff question used two calls per language.
+- Local and production builds, lint, typecheck, 1,089 tests in 62 files and
+  agent:check passed. The expanded desk instructions use 4,662 characters.
+  Existing optional cruse and partner_rules warnings remain. No deployment.

@@ -141,6 +141,19 @@ const REPLIES: [RegExp, Reply][] = [
     /A request has to be signed off and Northgate asked first\./g,
     "Pehle sign-off lijiye aur Northgate se stock poochiye.",
   ],
+  [
+    /Sign off the request before asking banks\./g,
+    "Banks se poochne se pehle request sign off kijiye.",
+  ],
+  [
+    /The request was signed off\. Select Ask banks to compare stock\./g,
+    "Request sign off ho gayi. Stock compare karne ke liye Ask banks dabaiye.",
+  ],
+  [/Ask banks\. Needed by ([^\n]+?)\.$/gm, "Ask banks dabaiye. $1 tak chahiye."],
+  [
+    /^3\. \*\*Ask banks\.\*\* After sign-off.*$/gm,
+    "3. **Ask banks.** Sign-off ke baad har site ke liye ek baar Allow ya reload tak Always allow chuniye. Patient ka naam aur record number isi page par rehte hain.",
+  ],
   [/Ask Northgate for compatible units first\./g, "Pehle Northgate se compatible units poochiye."],
   [
     /No hold is waiting right now, so there's nothing to approve\. A bank's staff approve its holds on their own site, never from this chat\./g,
@@ -184,7 +197,7 @@ const REPLIES: [RegExp, Reply][] = [
   ],
   [
     /^4\. \*\*Rank\.\*\* Code ranks.*$/gm,
-    "4. **Rank.** Code pehle exact group, phir poori supply, taaza stock, travel time aur expiry dekhta hai.",
+    "4. **Rank.** Code pehle ek bank se poori supply dekhta hai, phir split. Exact units, compatible groups, travel time aur expiry se ranking hoti hai.",
   ],
   [
     /^5\. \*\*Reserve\.\*\* Say .*$/gm,

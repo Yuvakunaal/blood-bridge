@@ -24,13 +24,13 @@ import {
 } from "@bb/blood-rules";
 import { URGENCIES } from "@bb/schemas";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { BANKS } from "../sites.js";
+import { NORTHGATE } from "../sites.js";
 import { desk as sharedDesk, type DeskHold, type DeskStore } from "./store.js";
 
 /** "Northgate Blood Centre" -> "Northgate". */
 const shortBank = (name: string) => name.replace(/ (?:Blood Centre|Blood Bank)$/, "");
 /** Banks whose own site takes holds from this desk. Others are reserved by phone. */
-const takesHolds = (bankId: string) => BANKS.some((b) => b.id === bankId);
+const takesHolds = (bankId: string) => bankId === NORTHGATE.id;
 
 /*
  * The conversation around the desk: what the coordinator has said so far, the one open
@@ -436,8 +436,7 @@ export function createConversation(options: ConversationOptions = {}) {
       next = `Tell me the request: blood group, units, needed-by time and urgency. For example: 2 units O neg ${exampleTime()}, urgent.`;
     else if (d.status === "draft")
       next = `Get draft version ${d.revision} signed off by a doctor. Say "sign it off" or press Sign off.`;
-    else if (!d.offers.length)
-      next = `Ask Northgate for compatible units. Needed by ${when(r.neededBy)}.`;
+    else if (!d.offers.length) next = `Ask banks. Needed by ${when(r.neededBy)}.`;
     else if (!top)
       next = "No offer met the request. Check the exclusions on the desk, or start a new request.";
     else {
@@ -511,8 +510,8 @@ export function createConversation(options: ConversationOptions = {}) {
       "I run this red cell request desk with you, one step at a time:",
       "1. **Draft.** Tell me the group, units, needed-by time and urgency in your own words. I check every value and ask about anything missing or unusual.",
       "2. **Sign-off.** A doctor confirms the request in a dialog. Group and units are then locked.",
-      "3. **Ask Northgate.** Only after sign-off, and only when you press Allow on the consent card. Patient name and record number never leave this page.",
-      "4. **Rank.** Code ranks the offers, not the AI: exact group first, full supply, fresh stock, travel time, then expiry.",
+      "3. **Ask banks.** After sign-off, choose Allow once or Always allow until reload for each site. Patient name and record number never leave this page.",
+      "4. **Rank.** Code ranks complete single-bank plans before splits. It favours exact units, then compatible groups in donor order, travel time and expiry.",
       '5. **Reserve.** Say "reserve" and confirm in Northgate\'s own window. Northgate staff approve the hold; ask me to check its status.',
       "",
       "You can also ask who can donate to a group, what Northgate has (most, fewest, expiring first, low, total), the status, or why a bank ranks first. Say wait, cancel or start over at any time.",
@@ -1165,12 +1164,7 @@ export function createConversation(options: ConversationOptions = {}) {
       // An approved hold is final: nothing more to check. Reserve stays hidden either way.
       if (d.hold?.status === "approved") return ["What's the status?", "Start a new request"];
       if (d.hold) return ["Check hold status", "What's the status?", "Start a new request"];
-      if (!d.offers.length)
-        return [
-          "Ask Northgate for compatible units",
-          "What does Northgate have?",
-          "What's the status?",
-        ];
+      if (!d.offers.length) return ["Ask banks", "What does Northgate have?", "What's the status?"];
       const ranked = desk.rankOffers();
       const top = ranked.ok ? ranked.ranked[0] : undefined;
       if (!desk.inDemo() && top && takesHolds(top.offer.bankId) && d.request) {
