@@ -1,3 +1,4 @@
+import { chatActivity } from "./chat.js";
 import { waitingText } from "./provider-messages.js";
 interface ProgressEvent {
   phase: string;
@@ -18,6 +19,22 @@ const descriptions = new Map([
   ["website_get_stock", "Checking Northgate stock"],
   ["bank_desk", "Checking Northgate stock"],
 ]);
+
+const mixed: Record<string, string> = {
+  "Checking the request": "Request check ho rahi hai",
+  "Drafting the request": "Draft ban raha hai",
+  "Checking compatible groups": "Compatible groups check ho rahe hain",
+  "Checking the offer": "Offer check ho raha hai",
+  "Ranking the offers": "Offers ki ranking ho rahi hai",
+  "Waiting for doctor confirmation": "Doctor ki confirmation ka intezaar hai",
+  "Preparing the request for sign-off": "Sign-off ki taiyaari ho rahi hai",
+  "Asking Northgate for stock": "Northgate se stock pooch rahe hain",
+  "Checking Northgate stock": "Northgate ka stock check ho raha hai",
+  "Writing the reply": "Jawab likh rahe hain",
+};
+export function displayProgress(text: string) {
+  return chatActivity.getState().hinglish ? (mixed[text] ?? text) : text;
+}
 
 export function progressText(event: ProgressEvent) {
   if (event.kind === "run" && event.phase === "end") return "";
@@ -40,7 +57,7 @@ export function installProgress(mount: HTMLElement, trace?: EventTarget) {
     if (waiting) return;
     if (!["run", "agent", "tool"].includes(detail.kind)) return;
     const text = progressText(detail);
-    if (text !== undefined) line.textContent = text;
+    if (text !== undefined) line.textContent = displayProgress(text);
   });
 
   const copy = document.createElement("span");
@@ -50,12 +67,14 @@ export function installProgress(mount: HTMLElement, trace?: EventTarget) {
   return (seconds: number, cancel: () => void) => {
     waiting = seconds > 0;
     if (!waiting) {
-      line.textContent = "Checking the request";
+      line.textContent = displayProgress("Checking the request");
       cancelButton.onclick = null;
       return;
     }
     if (!line.contains(copy)) line.replaceChildren(copy, cancelButton);
-    copy.textContent = waitingText();
+    copy.textContent = chatActivity.getState().hinglish
+      ? "AI provider busy hai. Dobara koshish kar rahe hain…"
+      : waitingText();
     cancelButton.onclick = cancel;
   };
 }

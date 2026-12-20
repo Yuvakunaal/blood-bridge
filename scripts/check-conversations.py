@@ -121,8 +121,9 @@ class Model:
 
 
 class Chat:
-    def __init__(self, browser, width=1440):
-        self.page = browser.new_page(timezone_id="Asia/Kolkata", viewport={"width": width, "height": 900})
+    def __init__(self, browser, width=1440, shared=False):
+        options=dict(timezone_id="Asia/Kolkata", viewport={"width": width, "height": 900})
+        self.page = browser.new_context(**options).new_page() if shared else browser.new_page(**options)
         self.page.clock.set_fixed_time(NOW)
         self.page.add_init_script("sessionStorage.setItem('nsweb-byok-key', crypto.randomUUID())")
         self.model = Model()
@@ -188,7 +189,7 @@ class Chat:
             card = self.page.locator(f'.ns-consent button[data-d="{consent}"]')
             if card.count():
                 card.click()
-            if self.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and self.model.calls > before:
+            if self.page.evaluate("document.querySelector('.ns-inputbar').dataset.turnActive === 'false'") and (self.model.calls > before or _ >= 3):
                 break
             self.page.wait_for_timeout(100)
         self.page.wait_for_timeout(300)
@@ -282,7 +283,7 @@ def readback_and_consent(browser):
 def english_bridge(browser):
     """Selections on either origin never enter a partner request or consent text."""
     for mixed_desk in (True, False):
-        chat = Chat(browser)
+        chat = Chat(browser, shared=True)
         bank = chat.page.context.new_page()
         bank.goto("http://localhost:8081/")
         bank.get_by_role("button",name="Hinglish",exact=True).click()
@@ -562,7 +563,7 @@ def hinglish_desk(browser):
     chat.page.get_by_role("button",name="Hinglish",exact=True).click()
     _, reply = chat.say("O+ wala blood chahiye, 2 unit, jaldi", dict(group="O+", units=2, urgency="urgent"))
     assert reply == "Kab tak chahiye?", reply
-    assert chat.choices() == ["1 ghante ke andar", "Aaj raat 23:00", "Samay chuniye"], chat.choices()
+    assert chat.choices() == ["Within 1 hour", "Tonight 23:00", "Pick a time"], chat.choices()
     _, reply = chat.say("aaj shaam 5 baje tak", dict(neededBy=iso("2026-12-18T17:00:00"), neededByText="aaj shaam 5 baje tak"))
     # "Jaldi" says soon, not how urgent: the model's Urgent is not taken, so code asks.
     assert reply == "Kitna urgent hai?", reply

@@ -1,11 +1,4 @@
-import {
-  chatActivity,
-  continuePlan,
-  hinglishLabel,
-  postExchange,
-  sendAsVisitor,
-  toHinglish,
-} from "@bb/agent-kit";
+import { chatActivity, continuePlan, postExchange, sendAsVisitor, toHinglish } from "@bb/agent-kit";
 import { Button } from "@bb/ui";
 import { useStore } from "zustand";
 import { conversation } from "../desk/conversation.js";
@@ -23,9 +16,9 @@ export function ChatChoices() {
   const queued = useStore(conversation.store, (s) => s.queued);
   const deskStatus = useStore(desk.store, (s) => s.status);
   const { active, demo, hinglish } = useStore(chatActivity);
-  // After a Hinglish message, the answers and what code says back follow its style.
+  // Only the chat text changes. Buttons keep the same label and action ID.
   const say = (text: string) => (hinglish ? toHinglish(text) : text);
-  const label = (text: string) => (hinglish ? hinglishLabel(text) : text);
+
   // Re-render when the desk changes, so the next steps follow it.
   useStore(desk.store, (s) => `${s.status}:${s.offers.length}`);
   if (active) return null;
@@ -58,12 +51,8 @@ export function ChatChoices() {
           className={`flex flex-wrap gap-2${pending ? " mt-2" : ""}`}
         >
           {question.choices.map((choice) => (
-            <Button
-              key={choice.id}
-              size="sm"
-              onClick={() => choose(choice.id, label(choice.label))}
-            >
-              {label(choice.label)}
+            <Button key={choice.id} size="sm" onClick={() => choose(choice.id, choice.label)}>
+              {choice.label}
             </Button>
           ))}
         </div>

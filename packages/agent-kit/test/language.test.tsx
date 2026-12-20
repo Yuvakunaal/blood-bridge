@@ -34,3 +34,18 @@ it("leaves prior replies unchanged and applies the new language to the next turn
   expect(first.text).toBe("By when are they needed?");
   expect(second.text).toBe("Kab tak chahiye?");
 });
+
+it("localises waiting status without relabelling Cancel", async () => {
+  const { installProgress } = await import("../src/progress.js");
+  const { selectHinglish } = await import("../src/chat.js");
+  const mount = document.createElement("div");
+  mount.innerHTML = '<div class="ns-inputbar"></div>';
+  const wait = installProgress(mount);
+  selectHinglish(true);
+  wait(3, () => {});
+  expect(mount.textContent).toContain("busy hai");
+  expect(mount.querySelector("button")?.textContent).toBe("Cancel");
+  selectHinglish(false);
+  wait(2, () => {});
+  expect(mount.textContent).toContain("Trying again");
+});
