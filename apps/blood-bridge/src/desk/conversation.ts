@@ -249,13 +249,13 @@ export function createConversation(options: ConversationOptions = {}) {
   /**
    * Said when a request with an active hold is cancelled or closed, from the hold's real
    * status: an approved hold already has its units, so only a waiting one can still be
-   * rejected or expire.
+   * rejected or expire, and only a waiting one gets advice to tell the bank.
    */
   const holdNote = (h: DeskHold | null) => {
     if (!h) return "";
     const bank = shortBank(h.bankName);
     if (h.status === "approved")
-      return ` Hold ${h.reference} at ${bank} was approved: ${bank} took ${unitsText(h.units)} of ${formatGroup(h.group)} from its stock for this request. Tell ${bank} they're no longer needed.`;
+      return ` Hold ${h.reference} at ${bank} was approved: ${bank} took ${unitsText(h.units)} of ${formatGroup(h.group)} from its stock for this request.`;
     if (h.status === "pending")
       return ` Hold ${h.reference} at ${bank} was still waiting for its staff when last checked, so it stays until they reject it or it expires: tell ${bank} it's no longer needed.`;
     return "";
