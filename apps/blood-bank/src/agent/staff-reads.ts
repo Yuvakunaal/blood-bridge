@@ -125,14 +125,17 @@ export async function stockSummary(text: string) {
 }
 
 // Staff actions expose only the fields needed to answer board questions.
-async function readStock(args: Record<string, unknown>) {
+export async function readStock(args: Record<string, unknown>) {
   const stock = await bank.refreshStock();
   return stock.ok
-    ? stockFacts(
-        stock.rows,
-        stock.readAt,
-        typeof args.requested === "number" ? args.requested : undefined,
-      )
+    ? {
+        view: args.view,
+        ...stockFacts(
+          stock.rows,
+          stock.readAt,
+          typeof args.requested === "number" ? args.requested : undefined,
+        ),
+      }
     : stock;
 }
 async function readHolds(args: Record<string, unknown>) {
@@ -202,8 +205,11 @@ export const staffReads: ActionDefinition[] = [
   ),
   read(
     "stock_summary",
-    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. For watch-outs highlight low or empty groups and expiry within two days. Answer only the requested comparison or fact.",
-    { requested: { type: "integer", minimum: 1, maximum: 999 } },
+    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. For expiry questions set view to week and list every weekExpiries entry. Only earliest dates are known. Never say how many units expire. Answer only the requested comparison or fact.",
+    {
+      view: { type: "string", enum: ["stock", "week"] },
+      requested: { type: "integer", minimum: 1, maximum: 999 },
+    },
     readStock,
   ),
   read(

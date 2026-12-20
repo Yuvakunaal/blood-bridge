@@ -25,8 +25,26 @@ export function period(when: unknown, now = new Date()) {
       ? day(new Date(now.getTime() - 86400000))
       : undefined;
 }
+/** D1 records one earliest expiry per group. No batch quantities are recorded. */
+export function expiryDays(expiry: string, now: Date) {
+  return (Date.parse(expiry) - Date.parse(day(now))) / 86400000;
+}
+export function weekExpiries(
+  rows: Pick<ApiStockRow, "units" | "group" | "earliestExpiry">[],
+  now: Date,
+) {
+  return rows
+    .flatMap((r) => {
+      if (!r.earliestExpiry || !r.units) return [];
+      const days = expiryDays(r.earliestExpiry, now);
+      return days >= 0 && days <= 7
+        ? [{ group: formatGroup(r.group), earliestExpiry: r.earliestExpiry }]
+        : [];
+    })
+    .sort((a, b) => a.earliestExpiry.localeCompare(b.earliestExpiry));
+}
 export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: number) {
-  const today = day(new Date(readAt));
+  const now = new Date(readAt);
   const rows = stock.map(({ group, units, held, earliestExpiry, updatedAt, editedAt }) => {
     const free = Math.max(0, units - held);
     return {
@@ -36,9 +54,7 @@ export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: num
       free,
       status: STATUSES[stockLevel(units)].label,
       earliestExpiry,
-      daysToExpiry: earliestExpiry
-        ? (Date.parse(earliestExpiry) - Date.parse(today)) / 86400000
-        : null,
+      daysToExpiry: earliestExpiry ? expiryDays(earliestExpiry, now) : null,
       updatedAt: local(updatedAt),
       editedAt: local(editedAt),
       ...(requested === undefined
@@ -57,11 +73,13 @@ export function stockFacts(stock: ApiStockRow[], readAt: string, requested?: num
     .flatMap((r) => (r.earliestExpiry && r.units ? [r.earliestExpiry] : []))
     .sort()[0];
   return {
-    ok: true,
+    ok: true as const,
     readAt: local(readAt),
     totalUnits: counts.reduce((a, b) => a + b, 0),
     totalFree: rows.reduce((a, b) => a + b.free, 0),
     lowOrEmpty: rows.filter((r) => stockLevel(r.units) !== "available").map((r) => r.group),
+    weekExpiries: weekExpiries(stock, now),
+    batchCountsAvailable: false,
     expiryWithinTwoDays: rows
       .filter((r) => r.daysToExpiry !== null && r.daysToExpiry <= 2)
       .map((r) => r.group),
@@ -100,7 +118,7 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
   const placed = selected.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const holds = (args.event === "decision" ? decisions : placed).map(holdFacts);
   return {
-    ok: true,
+    ok: true as const,
     today: day(now),
     attribution:
       "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
@@ -122,7 +140,7 @@ export function approvalFacts(row: ApiStockRow, hold: ApiHold, readAt: string) {
   const otherPending = Math.max(0, row.held - hold.units);
   const expiry = row.earliestExpiry;
   return {
-    ok: true,
+    ok: true as const,
     hold: holdFacts(hold),
     inStock: row.units,
     otherPending,

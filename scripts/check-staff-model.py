@@ -23,7 +23,7 @@ ROWS = [
         updatedAt=NOW,
         editedAt=NOW if g == "A+" else None,
         unitIds=[],
-        earliestExpiry="2026-12-20" if g == "B-" else "2026-12-27",
+        earliestExpiry={"B-":"2026-12-20","A-":"2026-12-22"}.get(g,"2026-12-27"),
     )
     for g, n in zip(GROUPS, [18, 6, 5, 3, 16, 2, 5, 1], strict=True)
 ]
@@ -416,6 +416,10 @@ def matrix():
 
 
 CASES.extend(matrix())
+# An unrelated AB− quantity must never be accepted as a B− batch count.
+for language in ("en","mix"):
+    CASES.append((language,"kya kuch expire hone wala hai is hafte?",S,"B− has 1 unit expiring on 20 Dec.","B− 20 Dec;A− 22 Dec;earliest expiry|sabse pehli expiry"))
+
 
 
 def check_answer(language, question, patterns, reply):
@@ -433,6 +437,8 @@ def check_answer(language, question, patterns, reply):
     if "every stock group" not in question:
         assert len(reply.splitlines()) <= 3 and len(reply) <= 300
         assert len(set(re.findall(r"\b(?:AB|A|B|O)[+−]", reply))) <= 3
+    if "hafte" in question:
+        assert "unit" not in reply.lower()
     if "approval" in question or "मंज़ूर हुआ" in question:
         assert "NGH-AAAAAD" not in reply and "NGH-AAAAAC" not in reply
 

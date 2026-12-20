@@ -1,0 +1,33 @@
+import { expect, it } from "vitest";
+import { staffReport } from "../src/agent/staff-report.js";
+import { stockFacts } from "../src/agent/board-facts.js";
+import type { ApiStockRow } from "../src/bank/api.js";
+const now = "2026-12-20T11:00:00Z";
+const base = { held: 0, unitIds: [], editedAt: null, updatedAt: now };
+const rows: ApiStockRow[] = [
+  { ...base, group: "A-", units: 3, earliestExpiry: "2026-12-26" },
+  { ...base, group: "B-", units: 2, earliestExpiry: "2026-12-24" },
+  { ...base, group: "O+", units: 18, earliestExpiry: "2026-12-28" },
+  { ...base, group: "AB-", units: 1, earliestExpiry: "2027-01-01" },
+];
+const stock = stockFacts(rows, now);
+it.each([true, false])(
+  "repairs a partial week and unsupported batch count, mixed=%s",
+  async (mixed) => {
+    const answer = await staffReport(
+      "kya kuch expire hone wala hai is hafte?",
+      mixed,
+      [stock],
+      "24 Dec ko B− group ka 1 unit expire hone wala hai",
+    );
+    expect(answer).toContain(mixed ? "sabse pehli expiry" : "Earliest expiry");
+    expect(answer).toContain("B− 24 Dec 2026, A− 26 Dec 2026");
+    expect(answer).not.toMatch(/unit|O\+|AB−/);
+  },
+);
+it("uses the same inclusive week as the board", () => {
+  expect(stockFacts(rows, "2026-12-19T12:00:00Z").weekExpiries.map((r) => r.group)).toEqual([
+    "B−",
+    "A−",
+  ]);
+});

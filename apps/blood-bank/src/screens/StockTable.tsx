@@ -21,7 +21,6 @@ import {
   TableHeader,
   TableRow,
   Tooltip,
-  daysUntil,
   formatDate,
   formatDuration,
   useNow,
@@ -31,6 +30,7 @@ import { Boxes, Pencil, RefreshCw, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { useStore } from "zustand";
 import type { ApiStockRow } from "../bank/api.js";
+import { weekExpiries, expiryDays } from "../agent/board-facts.js";
 import { bank } from "../bank.js";
 import { EditStockDialog } from "./EditStockDialog.js";
 
@@ -57,7 +57,7 @@ export function StockTable() {
   const rows = state.rows;
   const total = rows.reduce((sum, r) => sum + r.units, 0);
   const low = rows.filter((r) => stockStatus(r.units) !== "available").length;
-  const soon = rows.filter((r) => r.earliestExpiry && daysUntil(r.earliestExpiry, now) <= 7).length;
+  const soon = weekExpiries(rows, now).length;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -185,7 +185,7 @@ function StockLine({
   onEdit: () => void;
 }) {
   const minutesOld = (now.getTime() - Date.parse(row.updatedAt)) / 60_000;
-  const days = row.earliestExpiry ? daysUntil(row.earliestExpiry, now) : null;
+  const days = row.earliestExpiry ? expiryDays(row.earliestExpiry, now) : null;
   return (
     <TableRow changed={changed}>
       <TableCell mono className="text-lg font-semibold">

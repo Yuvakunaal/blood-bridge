@@ -20,7 +20,7 @@ import { steps, offScript, prefix } from "./demo-model/protocol.js";
 import { toHinglish } from "./hinglish.js";
 import { ReplyLanguage } from "./ReplyLanguage.js";
 import { installProgress } from "./progress.js";
-import { installTurnGuard } from "./turn-guard.js";
+import { installTurnGuard, type TurnGuardOptions } from "./turn-guard.js";
 import { bootRuntime } from "./boot-runtime.js";
 import { installKeyGate, type KeyGate } from "./key-gate.js";
 import { installConsentFocus, installWindowWhy } from "./review.js";
@@ -54,6 +54,7 @@ export interface AgentPanelProps {
   /** One more line under the key notice, such as why another site's key isn't used. */
   keyNote?: string;
   /** Enables staff-only read tools. Called only after a failed model turn. */
+  staffReport?: TurnGuardOptions["staffReport"];
   staffReply?: (message: string, hinglish: boolean) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
   deskState?: () => { status: string; signedOffAt: string | null; request: unknown };
@@ -99,6 +100,7 @@ export function AgentPanel({
   chatExtras,
   consentNotSent,
   keyNote,
+  staffReport,
   staffReply,
   onTurn,
   deskState,
@@ -150,6 +152,7 @@ export function AgentPanel({
           previousModel = model?.value;
         });
         installTurnGuard(engine, countdown, mount, {
+          ...(staffReport ? { staffReport } : {}),
           ...(staffReply ? { staffReply } : {}),
           ...(deskState ? { deskState } : {}),
           ...(nextStep ? { nextStep } : {}),

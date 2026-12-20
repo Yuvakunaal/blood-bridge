@@ -215,6 +215,13 @@ export function cancelTurn() {
 }
 
 export interface TurnGuardOptions {
+  /** Verify completeness of board reports after the model has chosen its reads. */
+  staffReport?: (
+    question: string,
+    mixed: boolean,
+    results: unknown[],
+    candidate: string,
+  ) => Promise<string | undefined>;
   /** Enables staff-only read tools. Called only after a failed model turn. */
   staffReply?: (message: string, hinglish: boolean) => Promise<string | undefined>;
   onTurn?: (text: string) => void;
@@ -538,7 +545,9 @@ export function installTurnGuard(
     let reason = "completed";
     const staffFallback = async () => {
       reason = "fallback: staff model unavailable";
-      const answer = await options.staffReply?.(message, turn.hinglish);
+      const answer =
+        (await options.staffReport?.(message, turn.hinglish, [], "")) ??
+        (await options.staffReply?.(message, turn.hinglish));
       return {
         text:
           formatReply(answer ?? staffNotice(turn.hinglish, "board")) +
@@ -576,6 +585,11 @@ export function installTurnGuard(
         )
           return await staffFallback();
         if (unsafeStaffAnswer(result.text)) return { text: staffNotice(turn.hinglish, "settings") };
+        const facts = staffReads
+          .filter((r) => r.status === "succeeded" && r.result?.ok)
+          .map((r) => r.result);
+        const report = await options.staffReport?.(message, turn.hinglish, facts, result.text);
+        if (report) return { text: formatReply(report) };
         const text = formatReply(result.text);
         if (!supportedFigures(text, staffReads))
           return { text: staffNotice(turn.hinglish, "unverified") };
