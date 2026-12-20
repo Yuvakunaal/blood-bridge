@@ -105,6 +105,12 @@ export function holdFacts(h: ApiHold) {
 }
 export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = new Date()) {
   const date = period(args.day, now);
+  const today = day(now);
+  // A hold placed yesterday can be decided today. Pending spans all days.
+  const decisionsToday = (status: "approved" | "rejected") =>
+    all
+      .filter((h) => h.status === status && local(h.decidedAt)?.startsWith(today))
+      .map((h) => h.reference);
   const selected = all.filter(
     (h) =>
       (args.event !== "decision" || h.status === "approved" || h.status === "rejected") &&
@@ -119,7 +125,12 @@ export function holdReport(all: ApiHold[], args: Record<string, unknown>, now = 
   const holds = (args.event === "decision" ? decisions : placed).map(holdFacts);
   return {
     ok: true as const,
-    today: day(now),
+    today,
+    shift: {
+      waiting: all.filter((h) => h.status === "pending").length,
+      approved: decisionsToday("approved"),
+      rejected: decisionsToday("rejected"),
+    },
     attribution:
       "Give requestingDesk when recorded. Holds record the request reference, not the hospital. Staff decisions are made at Northgate. No individual decision maker is recorded. Never infer identity from a reference.",
     count: holds.length,

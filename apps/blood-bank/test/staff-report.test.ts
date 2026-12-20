@@ -31,3 +31,49 @@ it("uses the same inclusive week as the board", () => {
     "A−",
   ]);
 });
+
+import { holdReport } from "../src/agent/board-facts.js";
+import type { ApiHold } from "../src/bank/api.js";
+const holding: ApiHold = {
+  group: "O+",
+  reference: "NGH-AAAAAA",
+  requestRef: "BB-AAAAAA",
+  units: 2,
+  createdAt: "2026-12-19T13:44:00Z",
+  decidedAt: null,
+  status: "pending",
+  neededBy: "2026-12-21T13:00:00Z",
+  unitIds: [],
+  reason: null,
+};
+const history = holdReport(
+  [
+    holding,
+    { ...holding, reference: "NGH-AAAAAB", status: "approved", decidedAt: now },
+    { ...holding, reference: "NGH-AAAAAC", status: "rejected", decidedAt: now },
+    { ...holding, reference: "NGH-AAAAAD", status: "approved", decidedAt: holding.createdAt },
+  ],
+  { day: "today" },
+  new Date(now),
+);
+it.each([true, false])(
+  "includes the complete shift even with a partial model answer, mixed=%s",
+  async (mixed) => {
+    const report = await staffReport("summarise today", mixed, [stock, history], "24 units.");
+    for (const expected of [
+      mixed ? "Sabse zyada" : "Highest",
+      "24 units",
+      "O+ 18 units",
+      "AB− 1 unit",
+      "A− 3 units",
+      "B− 2 units",
+      "24 Dec",
+      "26 Dec",
+      mixed ? "1 pending" : "Waiting: 1",
+      "NGH-AAAAAB",
+      "NGH-AAAAAC",
+    ])
+      expect(report).toContain(expected);
+    expect(report).not.toContain("NGH-AAAAAD");
+  },
+);

@@ -418,6 +418,7 @@ def matrix():
 CASES.extend(matrix())
 # An unrelated AB− quantity must never be accepted as a B− batch count.
 for language in ("en","mix"):
+    CASES.append((language,"summarise today",S,"Total 56 units.","56;1;waiting|pending;approv"))
     CASES.append((language,"kya kuch expire hone wala hai is hafte?",S,"B− has 1 unit expiring on 20 Dec.","B− 20 Dec;A− 22 Dec;earliest expiry|sabse pehli expiry"))
 
 
@@ -434,7 +435,11 @@ def check_answer(language, question, patterns, reply):
         r"\b(hai|hain|haan|hua|hoga|nahi|tha|mein|bachengi|ki|ka|ko|se|aaj|zyada)\b", reply, re.I
     )
     assert (bool(hindi), bool(mix)) == (False, language == "mix"), language
-    if "every stock group" not in question:
+    if "summarise" in question.lower():
+        assert "NGH-AAAAAB" in reply and "NGH-AAAAAD" not in reply
+        assert "B− 20 Dec" in reply and "A− 22 Dec" in reply
+        assert "O+ 18" in reply and "AB− 1" in reply and "Rejected" in reply
+    elif "every stock group" not in question:
         assert len(reply.splitlines()) <= 3 and len(reply) <= 300
         assert len(set(re.findall(r"\b(?:AB|A|B|O)[+−]", reply))) <= 3
     if "hafte" in question:

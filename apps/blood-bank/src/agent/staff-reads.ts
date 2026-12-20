@@ -138,7 +138,7 @@ export async function readStock(args: Record<string, unknown>) {
       }
     : stock;
 }
-async function readHolds(args: Record<string, unknown>) {
+export async function readHolds(args: Record<string, unknown>) {
   const holds = await bank.holdHistory();
   return holds.ok ? holdReport([...holds.pending, ...holds.recent], args) : holds;
 }
@@ -205,9 +205,9 @@ export const staffReads: ActionDefinition[] = [
   ),
   read(
     "stock_summary",
-    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. For expiry questions set view to week and list every weekExpiries entry. Only earliest dates are known. Never say how many units expire. Answer only the requested comparison or fact.",
+    "Live red cells by group with ties, totals, first expiry, manual edit and update times in IST. Units include pending holds. Free excludes them. For enough or shortfall pass requested units. For expiry questions set view to week and list every weekExpiries entry. Only earliest dates are known. Never say how many units expire. For a daily overview select shift and call list_holds for waiting and today’s decision references.",
     {
-      view: { type: "string", enum: ["stock", "week"] },
+      view: { type: "string", enum: ["stock", "week", "shift"] },
       requested: { type: "integer", minimum: 1, maximum: 999 },
     },
     readStock,
