@@ -65,6 +65,10 @@ export async function staffReport(
         : "Shift report incomplete. Refresh stock and holds.";
     return shiftLines(stock, holds, mixed);
   }
+  // "If I approve 3 units of B−, what happens?", with no reference:
+  // answered from the stock row by code, with the number, in the reply language.
+  const quantity = await quantityAnswer(question, mixed, results);
+  if (quantity) return quantity;
   // A translated question can be fluent but contain no board facts at all.
   if (
     /\b(?:sabse\s+(?:zya?da|jyada|zyaada)|highest|most|maximum)\b/i.test(question) &&
@@ -133,6 +137,79 @@ export async function staffReport(
         ? "Stock nahi mila. Table refresh kijiye."
         : "Stock unavailable. Refresh the table.";
   }
+}
+
+const WORDS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  ek: 1,
+  do: 2,
+  teen: 3,
+  char: 4,
+  chaar: 4,
+  paanch: 5,
+  panch: 5,
+};
+const GROUP = /\b(AB|A|B|O)\s*(?:([+−-])|\s(pos(?:itive)?|neg(?:ative)?)\b|(\+?ve|-ve)\b)/i;
+
+/** The blood group and unit count a question names, if it names one of each. */
+function groupAndUnits(question: string) {
+  const g = GROUP.exec(question);
+  if (!g) return undefined;
+  const sign = g[2] ?? g[3] ?? g[4] ?? "";
+  const negative = /^(?:[−-]|neg|-ve)/i.test(sign);
+  const group = g[1]!.toUpperCase() + (negative ? "−" : "+");
+  const rest = question.slice(0, g.index) + " " + question.slice(g.index + g[0].length);
+  const n =
+    /\b(\d{1,3})\b/.exec(rest)?.[1] ??
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|chaar|char|paanch|panch)\b/i.exec(
+      rest,
+    )?.[1];
+  if (!n) return undefined;
+  const units = /^\d+$/.test(n) ? Number(n) : WORDS[n.toLowerCase()]!;
+  return units > 0 ? { group, units } : undefined;
+}
+
+async function quantityAnswer(question: string, mixed: boolean, results: unknown[]) {
+  if (/NGH-[A-Z0-9]{6}/i.test(question)) return undefined;
+  const asked = groupAndUnits(question);
+  if (!asked) return undefined;
+  const approval =
+    /\bapprov|\bmanzoor|मंज़?ूर/i.test(question) &&
+    /\b(?:if|agar|suppose|what happens|what would|kya hoga|to kya|toh kya|karun|karein|karoon|karne par)\b/i.test(
+      question,
+    );
+  if (!approval) return undefined;
+  const stock = await stockFor(results);
+  const row = stock?.rows.find((r) => r.group === asked.group);
+  if (!row) return undefined;
+  const { group } = row;
+  const n = asked.units;
+  const free = row.free;
+  const units = (k: number) => (k === 1 ? "1 unit" : `${k} units`);
+  // Free excludes units already on hold for other requests: said when there are some.
+  const onHold = row.held
+    ? mixed
+      ? ` free hain (${row.held} hold par)`
+      : ` free (${row.held} on hold)`
+    : mixed
+      ? " hain"
+      : "";
+  if (n > free)
+    return mixed
+      ? `${group} ke ${units(free)}${onHold}, to ${n} stock se ${n - free} zyada hai.`
+      : `${group} has ${free}${onHold}, so ${n} is ${n - free} more than stock.`;
+  return mixed
+    ? `${group} ke ${units(free)}${onHold}, ${n} approve karne par ${free - n} bachenge.`
+    : `${group} has ${free}${onHold}, so approving ${n} leaves ${free - n}.`;
 }
 
 type Holds = Extract<Awaited<ReturnType<typeof readHolds>>, { ok: true }>;

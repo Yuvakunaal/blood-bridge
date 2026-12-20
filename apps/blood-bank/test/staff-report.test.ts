@@ -167,6 +167,41 @@ const live = stockFacts(
 );
 // Live-run replies, as the model gave them, in both reply settings and with mixed input.
 it.each([
+  [false, "if I approve 3 units of B−, what happens?", "B− has 2, so 3 is 1 more than stock."],
+  [
+    true,
+    "if I approve 3 units of B−, what happens?",
+    "B− ke 2 units hain, to 3 stock se 1 zyada hai.",
+  ],
+  [
+    true,
+    "agar B- ke 3 units approve karun to kya hoga?",
+    "B− ke 2 units hain, to 3 stock se 1 zyada hai.",
+  ],
+  [
+    false,
+    "agar B neg ke 3 units approve karun to kya hoga?",
+    "B− has 2, so 3 is 1 more than stock.",
+  ],
+  [false, "if I approve 1 unit of A+, what happens?", "A+ has 12, so approving 1 leaves 11."],
+])("simulates a hypothetical approval with no reference, mixed=%s: %s", async (mixed, q, want) => {
+  const candidate =
+    "B− group ka koi pending hold nahi hai is reference par. Holds panel check kijiye.";
+  const text = await staffReport(q, mixed, [live], candidate);
+  expect(text).toBe(want);
+  expect(text).not.toMatch(/reference|NGH-/);
+});
+it("leaves a command to approve to the read-only answer", async () => {
+  expect(await staffReport("can you approve 3 units of B−?", false, [live], "x")).not.toMatch(
+    /more than stock/,
+  );
+});
+it("leaves a simulation of a named pending hold to its tool", async () => {
+  expect(
+    await staffReport("if I approve NGH-AAAAAC, what happens?", false, [live], "x"),
+  ).toBeUndefined();
+});
+it.each([
   [false, "O+ and B+ have the most, 16 units each."],
   [true, "O+ aur B+ mein sabse zyada stock hai, 16 units har group mein."],
 ])(

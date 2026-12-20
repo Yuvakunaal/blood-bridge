@@ -427,6 +427,8 @@ NO_REF = "B− group ka koi pending hold nahi hai is reference par. Holds panel 
 for language in ("en", "mix"):
     CASES.extend([
         (language, "which group ka stock sabse zyada hai?", S, ECHO, r"O\+;18 units;most|sabse zyada"),
+        (language, "if I approve 3 units of B−, what happens?", S, NO_REF, r"B−;\b2\b;\b3\b;\b1\b;more than stock|stock se 1 zyada"),
+        (language, "agar B- ke 3 units approve karun to kya hoga?", S, NO_REF, r"B−;\b2\b;\b3\b;more than stock|zyada"),
     ])
 # An unrelated AB− quantity must never be accepted as a B− batch count.
 for language in ("en", "mix"):
@@ -481,6 +483,8 @@ def check_answer(language, question, patterns, reply):
         assert len(set(re.findall(r"\b(?:AB|A|B|O)[+−]", reply))) <= 3
     if "hafte" in question:
         assert "unit" not in reply.lower()
+    if "approv" in question and "units" in question and "NGH-" not in question:
+        assert "reference" not in reply.lower() and "NGH-" not in reply, reply
     if "approval" in question or "मंज़ूर हुआ" in question:
         assert "NGH-AAAAAD" not in reply and "NGH-AAAAAC" not in reply
 
