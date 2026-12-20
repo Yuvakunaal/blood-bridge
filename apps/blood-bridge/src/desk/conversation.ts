@@ -9,6 +9,7 @@ import {
   formatFromNow,
   formatWhen,
   MAX_UNITS,
+  namesEmergency,
   namesUrgency,
   nextQuestion,
   normalizeBloodGroup,
@@ -610,10 +611,13 @@ export function createConversation(options: ConversationOptions = {}) {
       }
       // An urgency the coordinator didn't give is not filled from an earlier request: the
       // model may carry one over from the chat, so only a message that names one sets it.
+      // Emergency needs the word, or "needed now": "jaldi" or "quickly" alone keeps the value.
+      const sameAsBefore = !!said && /\bsame\b/i.test(said);
       if (
         typeof args.urgency === "string" &&
         (URGENCIES as readonly string[]).includes(args.urgency) &&
-        (!said || namesUrgency(said) || /\bsame\b/i.test(said))
+        (!said || namesUrgency(said) || sameAsBefore) &&
+        (args.urgency !== "emergency" || !said || sameAsBefore || namesEmergency(said))
       ) {
         draft.urgency = args.urgency as Urgency;
       }

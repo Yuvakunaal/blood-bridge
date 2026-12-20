@@ -47,6 +47,6 @@ export type {
   RequestDraft,
   Urgency,
 } from "./request-checks.js";
-export { namesUrgency, resolveSpokenTime, timeText } from "./spoken-time.js";
+export { namesEmergency, namesUrgency, resolveSpokenTime, timeText } from "./spoken-time.js";
 export type { SpokenTime } from "./spoken-time.js";
 export { allocation, quantities, type Allocation } from "./reservation.js";

@@ -531,6 +531,9 @@ def hinglish_desk(browser):
     assert reply == "Kab tak chahiye?", reply
     assert chat.choices() == ["1 ghante ke andar", "Aaj raat 23:00", "Samay chuniye"], chat.choices()
     _, reply = chat.say("aaj shaam 5 baje tak", dict(neededBy=iso("2026-12-18T17:00:00"), neededByText="aaj shaam 5 baje tak"))
+    # "Jaldi" says soon, not how urgent: the model's Urgent is not taken, so code asks.
+    assert reply == "Kitna urgent hai?", reply
+    _, reply = chat.choose("Urgent")
     assert reply == ("Draft save ho gaya (version 1): O+, 2 units red cells, Urgent, Fri 18 Dec, 17:00 (5 h mein) "
                      "tak chahiye. Sign-off se pehle check kar lijiye."), reply
     _, reply = chat.say("3 unit kar do", dict(units=3))
@@ -538,6 +541,22 @@ def hinglish_desk(browser):
     _, reply = chat.say("sign off kar do")
     assert reply == "Request sign off ho gayi. Ab Northgate se stock pooch sakte hain.", reply
     assert notes(chat)[-1].startswith("Sign off ho raha hai: O+, 3 units red cells, Urgent"), notes(chat)
+    return 0
+
+
+@scenario
+def jaldi_keeps_urgency(browser):
+    """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
+    chat = Chat(browser)
+    chat.say("2 units O+ by 5 PM today, urgent",
+             dict(group="O+", units=2, urgency="urgent", neededBy=iso("2026-12-18T17:00:00")))
+    assert "Urgent" in chat.desk(), chat.desk()
+    chat.say("O+ wala blood chahiye, 2 unit, jaldi", dict(group="O+", units=2, urgency="emergency"))
+    assert "Urgent" in chat.desk() and "Emergency" not in chat.desk(), chat.desk()
+    chat.say("quickly please", dict(urgency="emergency"))
+    assert "Emergency" not in chat.desk(), chat.desk()
+    chat.say("make it emergency", dict(urgency="emergency"), confirm_dialog=False)
+    assert "Emergency" in chat.desk(), chat.desk()
     return 0
 
 

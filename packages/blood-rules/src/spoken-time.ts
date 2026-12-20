@@ -121,9 +121,20 @@ export function resolveSpokenTime(
   };
 }
 
-/** Whether a message says how urgent it is, in any of the ways coordinators do. */
+/**
+ * Whether a message says how urgent it is, in any of the ways coordinators do. "Jaldi",
+ * "fast" and "quickly" say only that it is wanted soon, so they set no urgency.
+ */
 export function namesUrgency(message: string): boolean {
-  return /\b(?:urg\w*|emerg\w*|routine|elective|planned|stat|asap|critical|life[- ]?threatening|immediate(?:ly)?|now|right away|non[- ]?urgent|priority|jaldi|turant|abhi)\b/i.test(
+  return /\b(?:urg\w*|emerg\w*|routine|elective|planned|stat|asap|critical|life[- ]?threatening|immediate(?:ly)?|now|right away|non[- ]?urgent|priority|turant|abhi)\b/i.test(
     message,
   );
+}
+
+/**
+ * Whether a message asks for Emergency: it says "emergency", or that it is needed now
+ * ("stat", "ASAP", "now"), which marks Emergency in code.
+ */
+export function namesEmergency(message: string): boolean {
+  return /\bemerg\w*/i.test(message) || NOW_WORDS.test(message);
 }

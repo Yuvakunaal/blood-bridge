@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesUrgency, resolveSpokenTime, timeText } from "../src/index.js";
+import { namesEmergency, namesUrgency, resolveSpokenTime, timeText } from "../src/index.js";
 
 const TZ = "Asia/Kolkata";
 const NOW = new Date("2026-12-18T15:20:00+05:30"); // Fri 18 Dec, 15:20
@@ -51,6 +51,16 @@ describe("the needed-by time, read by code", () => {
   it("knows when a message gives the urgency", () => {
     expect(namesUrgency("2 untis o neg by 9 tonite urgnt")).toBe(true);
     expect(namesUrgency("1 unit O- by 6 AM today")).toBe(false);
+  });
+
+  it("speed words alone name no urgency, and Emergency needs the word or \"now\"", () => {
+    for (const said of ["O+ wala blood chahiye, 2 unit, jaldi", "2 units fast", "quickly please"]) {
+      expect(namesUrgency(said), said).toBe(false);
+      expect(namesEmergency(said), said).toBe(false);
+    }
+    expect(namesEmergency("make it emergency")).toBe(true);
+    expect(namesEmergency("2 units O- stat")).toBe(true);
+    expect(namesEmergency("this is urgent")).toBe(false);
   });
 });
 

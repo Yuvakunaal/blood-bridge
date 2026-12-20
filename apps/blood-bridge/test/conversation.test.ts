@@ -677,6 +677,39 @@ describe("exploratory test replays: stale state", () => {
       }),
     ).toMatchObject({ ask: { id: "missing_urgency" } });
   });
+
+  it.each(["O+ wala blood chahiye, 2 unit, jaldi", "2 units O+ fast", "2 units O+ quickly please"])(
+    "%s: a speed word alone keeps the urgency as it was",
+    (message) => {
+      const { desk, chat } = setup();
+      chat.heard("2 units O+ by 6 PM today, urgent");
+      chat.draft({ group: "O+", units: 2, urgency: "urgent", neededBy: at("2026-12-18T18:00:00") });
+      expect(desk.getSnapshot().request!.urgency).toBe("urgent");
+      chat.heard(message);
+      chat.draft({ group: "O+", units: 2, urgency: "emergency" });
+      expect(desk.getSnapshot().request!.urgency).toBe("urgent");
+    },
+  );
+
+  it("a speed word alone sets no urgency on a new draft", () => {
+    const { chat } = setup();
+    chat.heard("O+ wala blood chahiye, 2 unit, jaldi, aaj shaam 6 baje tak");
+    expect(
+      chat.draft({ group: "O+", units: 2, urgency: "urgent", neededBy: at("2026-12-18T18:00:00") }),
+    ).toMatchObject({ ask: { id: "missing_urgency" } });
+  });
+
+  it.each(["make it emergency", "emergency hai, jaldi"])(
+    "%s: Emergency when the message says so",
+    (message) => {
+      const { desk, chat } = setup();
+      chat.heard("2 units O+ by 6 PM today, urgent");
+      chat.draft({ group: "O+", units: 2, urgency: "urgent", neededBy: at("2026-12-18T18:00:00") });
+      chat.heard(message);
+      chat.draft({ urgency: "emergency" });
+      expect(desk.getSnapshot().request!.urgency).toBe("emergency");
+    },
+  );
 });
 
 describe("exploratory test replays: stat, ASAP and now", () => {
