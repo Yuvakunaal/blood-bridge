@@ -28,6 +28,7 @@ const WORDS: [RegExp, string][] = [
   ],
   [/\b(?:aap|tum) kaun ho\b|\bkaun ho (?:aap|tum)\b/gi, "who are you"],
   // Questions.
+  [/\bnext kya hai\b/gi, "what is next"],
   [/\b(?:kitne|kitna|kitni)\b/gi, "how many"],
   [/\b(?:kaun ?sa|konsa|kaunse|kaun se|kaun)\b/gi, "which"],
   [/\bkab tak\b/gi, "by when"],

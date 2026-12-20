@@ -157,3 +157,24 @@ describe("the spec's visible errors stay visible", () => {
     );
   });
 });
+
+it("uses selected Hinglish for both provider-limit paths even on English input", async () => {
+  const { selectHinglish } = await import("../src/chat.js");
+  selectHinglish(true);
+  try {
+    const desk = limitedEngine();
+    installTurnGuard(desk.engine as unknown as RuntimeEngine);
+    await desk.engine.runTurn("draft a request");
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0]).toContain("limit aa gayi hai");
+    const bank = limitedEngine();
+    installTurnGuard(bank.engine as unknown as RuntimeEngine, undefined, undefined, {
+      staffReply: async (_, mixed) => (mixed ? "Koi hold pending nahi hai." : "No holds waiting."),
+    });
+    expect(await bank.engine.runTurn("pending holds")).toEqual({
+      text: "Koi hold pending nahi hai.\n\nModel available nahi hai. Jawab board se hai.",
+    });
+  } finally {
+    selectHinglish(false);
+  }
+});

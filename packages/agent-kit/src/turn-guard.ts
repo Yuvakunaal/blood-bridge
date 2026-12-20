@@ -362,10 +362,7 @@ export function installTurnGuard(
                   m.role === "system"
                     ? {
                         ...m,
-                        content:
-                          m.content +
-                          STAFF_CONTEXT +
-                          "Use plain sentences and 24-hour IST. Copy figures only from fresh results.",
+                        content: m.content + STAFF_CONTEXT,
                       }
                     : m,
                 ),
@@ -571,7 +568,12 @@ export function installTurnGuard(
       }
       const result = (await run(...args)) as { text?: string } | undefined;
       if (options.staffReply && !cancel.aborted) {
-        if (staffFailed || !result?.text?.trim() || limitedText(result.text))
+        if (
+          staffFailed ||
+          !result?.text?.trim() ||
+          limitedText(result.text) ||
+          /[\u0900-\u0965]/.test(result.text)
+        )
           return await staffFallback();
         if (unsafeStaffAnswer(result.text)) return { text: staffNotice(turn.hinglish, "settings") };
         const text = formatReply(result.text);

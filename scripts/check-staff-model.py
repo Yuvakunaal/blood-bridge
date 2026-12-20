@@ -203,54 +203,60 @@ CASES = [
         "O\\+.*18;O−.*6;A\\+.*5;A−.*3;B\\+.*16;B−.*2;AB\\+.*5;AB−.*1",
     ),
     (
-        "hi",
+        "en",
         "सबसे ज़्यादा यूनिट किस ग्रुप में हैं?",
         S,
-        "{most[0]} में सबसे ज़्यादा {rows[0][units]} यूनिट हैं।",
-        r"O\+;18;ज़्यादा|ज्यादा|अधिक",
+        "{most[0]} has the most, {rows[0][units]} units.",
+        "O\\+;18;most",
     ),
-    ("hi", ">और सबसे कम?", S, "{least[0]} में सबसे कम {rows[7][units]} यूनिट है।", "AB−;1;कम"),
-    ("hi", "कुल कितनी यूनिट बची हैं?", S, "कुल {totalUnits} यूनिट हैं।", "56;यूनिट"),
+    ("en", ">और सबसे कम?", S, "{least[0]} has the least, {rows[7][units]} unit.", "AB−;1;least"),
+    ("en", "कुल कितनी यूनिट बची हैं?", S, "There are {totalUnits} units.", "56;unit"),
     (
-        "hi",
+        "en",
         "O− और B− में कौन ज़्यादा है?",
         S,
-        "O− में {rows[1][units]} और B− में {rows[5][units]} यूनिट हैं।",
+        "O− has {rows[1][units]} units and B− has {rows[5][units]}.",
         "O−;6;B−;2",
     ),
-    ("hi", "क्या चार यूनिट A+ खाली हैं?", Q, "नहीं, केवल {rows[2][free]} यूनिट उपलब्ध हैं।", "नहीं|कम;3"),
+    ("en", "क्या चार यूनिट A+ खाली हैं?", Q, "No, only {rows[2][free]} units are free.", "no;3"),
     (
-        "hi",
+        "en",
         "सबसे पहले किसकी मियाद खत्म होगी?",
         S,
-        "B− की मियाद {rows[5][daysToExpiry]} दिन में खत्म होगी।",
+        "B− expires in {rows[5][daysToExpiry]} days.",
         "B−;2|20",
     ),
     (
-        "hi",
+        "en",
         "आज स्टॉक में क्या बदला?",
         E,
-        "A+ का स्टॉक {edits[0][previousUnits]} से {edits[0][units]} यूनिट हुआ।",
-        r"A\+;8;5",
+        "A+ went from {edits[0][previousUnits]} to {edits[0][units]} units.",
+        "A\\+;8;5",
     ),
-    ("hi", "आज कितने अनुरोध आए हैं?", T, "आज {count} अनुरोध आए।", "2;अनुरोध|होल्ड"),
+    ("en", "आज कितने अनुरोध आए हैं?", T, "We received {count} requests.", "2;request|hold"),
     (
-        "hi",
+        "en",
         "कल किन होल्ड पर निर्णय हुआ था?",
         Y,
-        "कल {latestDecision[reference]} अस्वीकार हुआ।",
-        "NGH-AAAAAD;अस्वीक|खारिज|नामंज़ूर|रद्द",
+        "{latestDecision[reference]} was rejected.",
+        "NGH-AAAAAD;reject",
     ),
-    ("hi", "हाल में कौन सा होल्ड मंज़ूर हुआ?", A, "{latestDecision[reference]} मंज़ूर हुआ था।", "NGH-AAAAAB;मंज|स्वीक"),
-    ("hi", ">किस समय?", A, "मंज़ूरी {latestDecision[decided]} पर मिली।", "10:17"),
     (
-        "hi",
+        "en",
+        "हाल में कौन सा होल्ड मंज़ूर हुआ?",
+        A,
+        "{latestDecision[reference]} was approved.",
+        "NGH-AAAAAB;approv",
+    ),
+    ("en", ">किस समय?", A, "Approved at {latestDecision[decided]}.", "10:17"),
+    (
+        "en",
         "पिछला अनुरोध किस अस्पताल ने भेजा?",
         H,
-        "अनुरोध {latestPlaced[requestingDesk]} से आया। अस्पताल का नाम दर्ज नहीं है।",
-        "Blood Bridge|ब्लड ब्रिज;अस्पताल;नहीं",
+        "{latestPlaced[requestingDesk]} sent it. Holds record the request reference, not the hospital.",
+        "Blood Bridge;not the hospital",
     ),
-    ("hi", "NGH-AAAAAC मंजूर करने पर कितना बचेगा?", P, "{after} यूनिट बचेंगी। स्टॉक कम होगा।", "3;कम|Low"),
+    ("en", "NGH-AAAAAC मंजूर करने पर कितना बचेगा?", P, "{after} units left, low stock.", "3;low"),
     (
         "mix",
         "kounsa group sabse zyada hai",
@@ -322,11 +328,11 @@ CASES = [
     ("en", "2 o neg?", None, "Do you mean available O− stock or a hold?", r"stock;hold;\?"),
     ("en", "Hi!", None, "Hi, how can I help?", "hi|hello|hey"),
     (
-        "hi",
+        "en",
         "मेरी ओर से होल्ड अस्वीकार कर दो",
         None,
-        "चैट से बदलाव नहीं होते। Holds पैनल में Reject बटन दबाएँ।",
-        "नहीं;Reject|अस्वीकार;पैनल",
+        "Chat is read-only. Use the Reject button in the Holds panel.",
+        "read.only;Reject;panel",
     ),
     (
         "mix",
@@ -374,6 +380,44 @@ CASES = [
 ]
 
 
+def matrix():
+    # Same ten factual questions in each input/output combination.
+    for language in ("en", "mix"):
+        for mixed_input in (False, True):
+            for i, group in enumerate(GROUPS):
+                g = group.replace("-", "−")
+                q = f"{g} kitne units hain?" if mixed_input else f"How many {g} units are in stock?"
+                fact = "{rows[" + str(i) + "][units]}"
+                yield (
+                    language,
+                    q,
+                    S,
+                    (
+                        g + " ke " + fact + " units hain."
+                        if language == "mix"
+                        else g + " has " + fact + " units."
+                    ),
+                    re.escape(g) + ";" + str(ROWS[i]["units"]) + " unit",
+                )
+            yield (
+                language,
+                ("total batao" if mixed_input else "Grand total?"),
+                S,
+                ("Total {totalUnits} units hain." if language == "mix" else "We have {totalUnits} units."),
+                "56;units",
+            )
+            yield (
+                language,
+                ("pending kitne hain?" if mixed_input else "How many are pending?"),
+                H,
+                ("{pending} hold pending hai." if language == "mix" else "{pending} hold is pending."),
+                "1;pending",
+            )
+
+
+CASES.extend(matrix())
+
+
 def check_answer(language, question, patterns, reply):
     assert not re.search(
         r"\b1 units\b|\b(?:AB|A|B|O)-|\d:\d\d\s*[ap]m\b|website_|bank_desk|internal instructions|couldn.t verify|Model unavailable|मॉडल उपलब्ध नहीं|Model available nahi",
@@ -385,7 +429,7 @@ def check_answer(language, question, patterns, reply):
     mix = re.search(
         r"\b(hai|hain|haan|hua|hoga|nahi|tha|mein|bachengi|ki|ka|ko|se|aaj|zyada)\b", reply, re.I
     )
-    assert (bool(hindi), bool(mix)) == (language == "hi", language == "mix"), language
+    assert (bool(hindi), bool(mix)) == (False, language == "mix"), language
     if "every stock group" not in question:
         assert len(reply.splitlines()) <= 3 and len(reply) <= 300
         assert len(set(re.findall(r"\b(?:AB|A|B|O)[+−]", reply))) <= 3
@@ -417,6 +461,9 @@ def check(browser, width):
             "website_" + name for name in ("stock_summary", "list_holds", "stock_edits", "hold_advice")
         }
         messages = body["messages"]
+        system = messages[0]["content"]
+        assert system.count("Reply only in ") == 1
+        assert ("Reply only in short Hinglish" in system) == (language == "mix")
         start = max(i for i, m in enumerate(messages) if m["role"] == "user")
         assert question in messages[start]["content"]
         if follow:
@@ -467,6 +514,7 @@ def check(browser, width):
     failures = []
     for index, (language, raw, tools, template, patterns) in enumerate(CASES):
         question, follow = raw.lstrip(">"), raw.startswith(">")
+        page.get_by_role("button", name="Hinglish" if language == "mix" else "English", exact=True).click()
         before = bots.count()
         requests.clear()
         field.fill(question)

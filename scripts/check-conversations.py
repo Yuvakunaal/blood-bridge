@@ -579,6 +579,36 @@ def hinglish_desk(browser):
 
 
 @scenario
+def desk_language_matrix(browser):
+    """Ten questions typed each way, with each of the two settings."""
+    groups=["O−","O+","A−","A+","B−","B+","AB−","AB+"]
+    inputs=[(f"Who can donate to {g}?",f"{g} ko kaun donate kar sakta hai?") for g in groups]
+    inputs += [("What is the status?", "status batao"), ("What is next?", "next kya hai?")]
+    counts=[]
+    for mixed_input in (False,True):
+        chat=Chat(browser)
+        chat.say("2 units O neg by 3 PM, urgent",SIMPLE)
+        english=[]
+        for mixed in (False,True):
+            chat.page.get_by_role("button",name="Hinglish" if mixed else "English",exact=True).click()
+            for i,pair in enumerate(inputs):
+                n,out=chat.say(pair[int(mixed_input)])
+                counts.append(n)
+                assert not re.search("[\u0900-\u097f]",out)
+                if i<8:
+                    assert groups[i] in out and ("patient ko" in out or "patient ke liye" in out if mixed else "patient can receive" in out), (pair,out)
+                else:
+                    assert ("karwaiye" if mixed else "signed off") in out and "version 1" in out,(pair,out)
+                facts=sorted(re.findall(r"\b(?:AB|A|B|O)[+−]|\d+",out))
+                if mixed:
+                    assert facts==english[i], (pair,out)
+                else:
+                    english.append(facts)
+        chat.page.close()
+    return counts
+
+
+@scenario
 def jaldi_keeps_urgency(browser):
     """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
     chat = Chat(browser)
