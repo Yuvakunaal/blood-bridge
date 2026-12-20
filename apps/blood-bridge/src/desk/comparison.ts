@@ -1,4 +1,4 @@
-import type { BankPeer, BeginSearch } from "@bb/agent-kit";
+import { chatActivity, type BankPeer, type BeginSearch } from "@bb/agent-kit";
 import {
   donorsFor,
   formatGroup,
@@ -83,10 +83,26 @@ export function recommendation(rank: BankRanking, mixed: boolean, state: Compari
     ? `${name} ${first.travelMinutes} min door hai. ${all ? "Saare " : ""}${amount} mil sakte hain.`
     : `${name} is ${first.travelMinutes} min away and ${all ? "has all" : "can supply"} ${amount}${all ? " units" : ""}.`;
 }
+/**
+ * A bank that didn't reply, in plain words for its card and the chat. The technical
+ * reason (status code, URL, runtime error) goes to Activity only: see diagnose().
+ */
 export function failure(bank: BankSite, reason: string, mixed: boolean) {
+  if (/declined to contact/i.test(reason))
+    return mixed
+      ? `Aapne ${bank.shortName} se sampark mana kiya, isliye poocha nahi gaya.`
+      : `You declined contacting ${bank.shortName}, so it wasn't asked.`;
   return mixed
-    ? `${bank.shortName} se jawab nahi aaya: ${reason}`
-    : `${bank.shortName} didn't answer: ${reason}`;
+    ? `${bank.shortName} abhi jawab nahi de raha.`
+    : `${bank.shortName} isn't answering right now.`;
+}
+
+/** The technical reason for Activity, verbatim, one line per bank. */
+export function diagnose(bank: BankSite, reason: string) {
+  const line = `${bank.name}: ${reason}`;
+  const { diagnostic } = chatActivity.getState();
+  const lines = (diagnostic ?? "").split("\n").filter((l) => l && !l.startsWith(`${bank.name}: `));
+  chatActivity.setState({ diagnostic: [...lines, line].join("\n") });
 }
 export function summary(state: Comparison, mixed: boolean, now = new Date()) {
   const rank = comparisonRank(state, now);
@@ -193,8 +209,10 @@ export function createComparison(store: DeskStore) {
           },
           settle(result) {
             if (!current()) return;
-            if ("error" in result) responses[bank.id] = { status: "error", error: result.error };
-            else if (rows) responses[bank.id] = { status: "answered", rows, reply: result.reply };
+            if ("error" in result) {
+              responses[bank.id] = { status: "error", error: result.error };
+              diagnose(bank, result.error);
+            } else if (rows) responses[bank.id] = { status: "answered", rows, reply: result.reply };
             publish();
           },
         };

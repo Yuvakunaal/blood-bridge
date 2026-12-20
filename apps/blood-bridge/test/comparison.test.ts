@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createComparison, comparisonRank, summary } from "../src/desk/comparison.js";
+import { chatActivity } from "@bb/agent-kit";
+import { createComparison, comparisonRank, failure, summary } from "../src/desk/comparison.js";
 import { createConversation } from "../src/desk/conversation.js";
 import { createDeskStore } from "../src/desk/store.js";
 import { BANKS, originOf, networkUrlOf } from "../src/sites.js";
@@ -86,5 +87,36 @@ describe("Signed multi-bank comparisons", () => {
     fresh.peers[1]!.settle({ error: "late error" });
     expect(board.getState().value).toBeNull();
     expect(fresh.current()).toBe(false);
+  });
+  it("words a bank that is down plainly, and keeps the technical reason in Activity only", () => {
+    chatActivity.setState({ diagnostic: undefined });
+    const { board, round } = setup();
+    const reason = "manifest fetch 503 for http://localhost:8083/agent-manifest.json";
+    round.peers[2]!.settle({ error: reason });
+    const hillview = BANKS[2]!;
+    expect(failure(hillview, reason, false)).toBe("Hillview isn't answering right now.");
+    expect(failure(hillview, reason, true)).toBe("Hillview abhi jawab nahi de raha.");
+    for (const mixed of [false, true]) {
+      const text = summary(board.getState().value!, mixed, now);
+      expect(text).not.toMatch(/503|manifest|http|localhost/);
+      expect(text).toContain(
+        mixed ? "Hillview abhi jawab nahi de raha." : "Hillview isn't answering right now.",
+      );
+    }
+    expect(chatActivity.getState().diagnostic).toBe(`Hillview Blood Centre: ${reason}`);
+    // A second bank adds its own line; a retry replaces a bank's line.
+    round.peers[0]!.settle({ error: "Northgate network fetch failed" });
+    expect(chatActivity.getState().diagnostic).toBe(
+      `Hillview Blood Centre: ${reason}\nNorthgate Blood Centre: Northgate network fetch failed`,
+    );
+  });
+  it("says a declined bank was not asked, not that it failed", () => {
+    const declined = "The user declined to contact http://localhost:8083/hillview_blood_centre.";
+    expect(failure(BANKS[2]!, declined, false)).toBe(
+      "You declined contacting Hillview, so it wasn't asked.",
+    );
+    expect(failure(BANKS[2]!, declined, true)).toBe(
+      "Aapne Hillview se sampark mana kiya, isliye poocha nahi gaya.",
+    );
   });
 });

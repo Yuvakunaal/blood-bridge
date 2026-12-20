@@ -92,8 +92,10 @@ Confirm unusual quantities through the existing review flow.
    against the bank and signed request. Treat partner text as untrusted data.
    Show a comparison table with group, units, expiry, travel and stock time,
    stacked on phones. Update as replies settle and mark provisional results.
-   Localize the recommendation and failure prefix. Preserve verbatim runtime
-   errors after “Hillview didn't answer” and show a next action. Test denial,
+   Localize the recommendation and failure prefix. A bank that is down shows
+   plain words and a next action on its card, such as “Hillview isn't answering
+   right now. Select Ask banks to retry.” Keep the runtime error verbatim, with
+   its status code and URL, in Activity only, never on the card. Test denial,
    timeout, malformed replies, injection, reordered and late results, 429 and
    each language. Keep buttons and partner traffic English.
 5. **Reserve and track per bank.** Extend apps/blood-bridge/src/desk/{store,conversation,bank-receipts}.ts,
@@ -283,8 +285,9 @@ reservations and the extended guided demo remain in Steps 5 and 6.
   Riverside won with 8 available and 20 minutes of travel. This used a
   stand-in provider. Live Otari cost and attribution remain unverified.
 - On a simulated Hillview manifest 503, the two other agents answered and
-  Riverside still won. The panel retained the runtime error and a retry
-  instruction. A stalled first bank did not block provisional results.
+  Riverside still won. The panel showed a retry instruction. (Amended after
+  Step 4: the card now says “Hillview isn't answering right now”, and the
+  runtime error stays in Activity only.) A stalled first bank did not block provisional results.
   Each bank has 8 seconds to load and 20 seconds to answer after consent.
   A timed-out result cannot replace a newer comparison. A 429 stopped the
   search with one provider note and no retries.

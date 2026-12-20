@@ -131,7 +131,7 @@ def check(browser, width, banks, mode):
                 f'[data-d="{decision}"]'
             ).click()
         calls, reply = chat.wait(5, True, "allow")
-        assert calls == 2 and "Hillview didn't answer" in reply, reply
+        assert calls == 2 and "You declined contacting Hillview, so it wasn't asked." in reply, reply
         assert chat.say("Ask banks")[0] == 3
         assert page.locator(".ns-consent").count() == 5
         assert (
@@ -191,17 +191,23 @@ def check(browser, width, banks, mode):
         assert "5 min late" in content and "Recommended" in content, content
         assert panel.locator("section.bg-subtle").count() == 1
     elif mode == "down":
+        # Plain words on the card and in the chat; the technical reason in Activity only.
+        activity = page.locator("#assistant-activity").text_content()
+        assert calls == 2, calls
         assert (
-            calls == 2
-            and "manifest fetch 503 for http://localhost:8083/agent-manifest.json"
-            in content
-        ), content
+            "Hillview abhi jawab nahi de raha" if width == 390 else "Hillview isn't answering right now."
+        ) in content, content
+        for shown in (content, reply):
+            assert not any(t in shown for t in ("503", "manifest", "localhost", "http")), shown
         assert (
-            "Hillview se jawab" if width == 390 else "Hillview didn't answer"
-        ) in content
+            "Hillview Blood Centre: manifest fetch 503 for http://localhost:8083/agent-manifest.json"
+            in activity
+        ), activity
     elif mode == "timeout":
         assert page.evaluate("window.provisional")
-        assert calls == 2 and "timed out" in content, content
+        activity = page.locator("#assistant-activity").text_content()
+        assert calls == 2 and "isn't answering right now." in content, content
+        assert "timed out" not in content and "timed out" in activity, (content, activity)
         for r in chat.hung:
             r.continue_()
         page.wait_for_timeout(500)
