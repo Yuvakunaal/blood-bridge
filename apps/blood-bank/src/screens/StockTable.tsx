@@ -127,8 +127,8 @@ export function StockTable() {
               <dd className="num font-semibold">{state.status === "loading" ? "…" : soon}</dd>
             </div>
           </dl>
-          <Table>
-            <TableHeader>
+          <Table className="stock-board">
+            <TableHeader className="max-lg:sr-only">
               <TableRow className="hover:bg-transparent">
                 <TableHead>Group</TableHead>
                 <TableHead numeric>Units</TableHead>
@@ -142,7 +142,7 @@ export function StockTable() {
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="max-lg:block">
               {state.status === "loading"
                 ? Array.from({ length: 8 }, (_, i) => (
                     <TableRow key={i}>
@@ -187,12 +187,15 @@ function StockLine({
   const minutesOld = (now.getTime() - Date.parse(row.updatedAt)) / 60_000;
   const days = row.earliestExpiry ? expiryDays(row.earliestExpiry, now) : null;
   return (
-    <TableRow changed={changed}>
+    <TableRow changed={changed} className="stock-line">
       <TableCell mono className="text-lg font-semibold">
         {formatGroup(row.group)}
       </TableCell>
       <TableCell numeric>
         <span className="font-semibold">{row.units}</span>
+        <span aria-hidden="true" className="font-sans text-sm text-muted lg:hidden">
+          {row.units === 1 ? " unit" : " units"}
+        </span>
         {row.held > 0 ? (
           <Tooltip
             content={`${row.held} of these ${row.held === 1 ? "is" : "are"} held by pending holds. Stock only goes down when staff approve.`}
@@ -207,6 +210,9 @@ function StockLine({
         <StatusBadge status={stockStatus(row.units)} />
       </TableCell>
       <TableCell>
+        <span aria-hidden="true" className="text-xs font-medium text-muted lg:hidden">
+          Expiry
+        </span>
         {row.earliestExpiry ? (
           <span className="flex flex-wrap items-center gap-x-2">
             <span className="num">{formatDate(row.earliestExpiry)}</span>
@@ -223,6 +229,9 @@ function StockLine({
         )}
       </TableCell>
       <TableCell>
+        <span aria-hidden="true" className="text-xs font-medium text-muted lg:hidden">
+          Updated
+        </span>
         {minutesOld > STALE_AFTER_MINUTES ? (
           <StatusBadge status="stale" label={`${formatDuration(minutesOld)} ago`} />
         ) : (
@@ -230,6 +239,9 @@ function StockLine({
         )}
       </TableCell>
       <TableCell>
+        <span aria-hidden="true" className="text-xs font-medium text-muted lg:hidden">
+          Unit IDs
+        </span>
         <UnitIds ids={row.unitIds} />
       </TableCell>
       <TableCell className="w-10 text-right">

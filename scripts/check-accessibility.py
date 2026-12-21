@@ -88,6 +88,25 @@ def check(browser, site, width, bank):
     if not desk:
         edit = page.get_by_role("button", name=re.compile("^Edit .* stock$")).first
         edit.wait_for()
+
+    def check_stock():
+        if desk:
+            return
+        board = page.locator(".stock-board")
+        assert board.evaluate("""table => {
+            const wrapper = table.parentElement;
+            const visible = el => {
+                const box = el.getBoundingClientRect();
+                return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+            };
+            return wrapper.scrollWidth <= wrapper.clientWidth + 1 &&
+                table.tBodies[0].rows.length === 8 &&
+                [...table.tBodies[0].rows].every(row =>
+                    [...row.cells].every(visible) && visible(row.querySelector('button[aria-label^="Edit"]')) &&
+                    (innerWidth >= 1024 ? getComputedStyle(row).display === "table-row" :
+                        row.cells[4].getBoundingClientRect().top > row.cells[0].getBoundingClientRect().top));
+        }"""), state
+
     def check_header():
         group = page.get_by_role("group", name="Assistant reply language")
         assert group.evaluate("""el => {
@@ -104,11 +123,13 @@ def check(browser, site, width, bank):
         }"""), state
         return page.locator("header .site-mark").evaluate("el => getComputedStyle(el).backgroundColor")
 
+    check_stock()
     logo = check_header()
     scan(page, state)
     button("Dark theme").press("Enter")
     scan(page, state + " dark")
     assert check_header() == logo, state
+    check_stock()
     button("Light theme").press("Enter")
     exercise(page, button("Activity"), state + " activity", desk)
     if desk:
