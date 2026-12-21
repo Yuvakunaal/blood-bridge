@@ -6,6 +6,7 @@ import {
   validateData,
 } from "../../../agentic-web/skills/agentify-website/runtime/actions.js";
 import { observeBankReceipts } from "../src/desk/bank-receipts.js";
+import { BANKS, originOf } from "../src/sites.js";
 import { patientPrivate } from "../src/desk/private.js";
 import { desk } from "../src/desk/store.js";
 import { ACTIONS, AGENT_TOOLS, registerActions } from "../src/agent/site-actions.js";
@@ -72,6 +73,9 @@ describe("desk site actions", () => {
         { bankId: "hillview", tool: "hillview_blood_centre", travelMinutes: 50 },
       ],
     });
+    expect(state.banks).toMatchObject(
+      BANKS.map((bank) => ({ bankId: bank.id, page: originOf(bank) + "/" })),
+    );
     expect(state.now).toMatchObject({ iso: expect.stringMatching(/[+-]\d{2}:\d{2}$|Z$/) });
     expect(state).not.toHaveProperty("timeline");
 
