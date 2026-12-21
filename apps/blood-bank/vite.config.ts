@@ -1,4 +1,4 @@
-import { siteActions } from "@bb/agent-kit/vite";
+import { siteActions, siteIcons } from "@bb/agent-kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
   const port = Number(new URL(config.origins.local).port);
   return {
     resolve: { alias: { "#bank-site": siteFile } },
-    plugins: [react(), tailwindcss(), siteActions()],
+    plugins: [react(), tailwindcss(), siteActions(), siteIcons()],
     publicDir: `public/${mode}`,
     // Wrangler serves each API on its own port (Northgate starts at 8788)
     // with the local D1 database. The dev server passes /api through to it, same-origin.

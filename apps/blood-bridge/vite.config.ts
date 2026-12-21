@@ -1,4 +1,4 @@
-import { siteActions } from "@bb/agent-kit/vite";
+import { siteActions, siteIcons } from "@bb/agent-kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -8,7 +8,7 @@ import { defineConfig } from "vite";
 // (agentify-website, "Two linked sites"). public/ holds the generated agent files
 // (pnpm agent:build); site-actions.js is a second entry of this build.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), siteActions()],
+  plugins: [react(), tailwindcss(), siteActions(), siteIcons()],
   server: { host: "127.0.0.1", port: 8090, strictPort: true },
   preview: { host: "127.0.0.1", port: 8090, strictPort: true },
 });

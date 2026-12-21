@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 
@@ -75,6 +75,27 @@ export function siteActions(source = "src/agent/site-actions.ts"): Plugin {
         }
         next();
       });
+    },
+  };
+}
+
+// A new URL forces the browser's separate favicon cache to notice artwork changes.
+// Both Vite dev and the Pages build use the files emitted by pnpm agent:build.
+export function siteIcons(): Plugin {
+  let dir: string;
+  return {
+    name: "bb-site-icons",
+    configResolved(config) {
+      dir = config.publicDir;
+    },
+    transformIndexHtml(html) {
+      const name = readdirSync(dir).find((file) => /^[a-f0-9]{12}-favicon\.svg$/.test(file));
+      if (!name) throw new Error("Missing site icons. Run pnpm agent:build.");
+      const prefix = name.split("-")[0];
+      return html.replace(
+        /href="\/(favicon\.svg|favicon\.png|apple-touch-icon\.png)"/g,
+        `href="/${prefix}-$1"`,
+      );
     },
   };
 }

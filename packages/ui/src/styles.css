@@ -59,3 +59,17 @@ button[aria-pressed="true"],
 label:has(> input:disabled) {
   cursor: not-allowed !important;
 }
+
+/* Let the page surface show through the mark in both themes. */
+.site-mark {
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  background-color: var(--bank-accent, #b42318);
+}
+:root[data-theme="dark"] .site-mark {
+  background-color: color-mix(in srgb, var(--bank-accent, #b42318) 55%, white);
+}

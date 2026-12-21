@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from site_icons import check_icons
 from isolated_bank import isolated_bank
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,11 +96,7 @@ def check(browser, site, width, bank):
     page = ctx.new_page()
     page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
     page.goto(url)
-    logo = page.locator('header img[src="/favicon.svg"]')
-    logo.wait_for()
-    logo.evaluate("(img) => img.decode()")
-    for icon in ("favicon.svg", "favicon.png", "apple-touch-icon.png"):
-        assert page.locator(f'link[href="/{icon}"]').count() == 1
+    check_icons(page)
 
     assert site["name"] in page.title()
     assert site["address"] in page.locator("body").inner_text()

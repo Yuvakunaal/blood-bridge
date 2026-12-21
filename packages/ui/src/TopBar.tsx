@@ -15,18 +15,22 @@ export interface TopBarProps {
  * site has one role (the hospital desk, the bank's staff page).
  */
 export function TopBar({ siteName, context, actions }: TopBarProps) {
+  const mark =
+    document
+      .querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]')
+      ?.getAttribute("href") ?? "/favicon.svg";
   return (
     <header className="border-b border-line bg-surface">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-          <img
-            src="/favicon.svg"
-            alt=""
-            width={24}
-            height={24}
-            className="dark:rounded-sm dark:bg-white"
-          />
-          <span className="text-lg font-semibold">{siteName}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="site-mark"
+              style={{ maskImage: `url("${mark}")` }}
+            />
+            <span className="text-lg font-semibold leading-tight">{siteName}</span>
+          </span>
           {context ? <span className="w-full text-sm text-muted sm:w-auto">{context}</span> : null}
         </div>
         <SampleDataNotice />

@@ -3,6 +3,7 @@ import re
 from time import monotonic
 
 from playwright.sync_api import sync_playwright
+from site_icons import check_icons
 
 DESK = "http://127.0.0.1:8090/"
 FALLBACK = ("Scripted demo: I can only follow the guided steps here. "
@@ -34,11 +35,7 @@ def check(browser, width):
 
     page.on("response", observe)
     page.goto(DESK)
-    logo = page.locator('header img[src="/favicon.svg"]')
-    logo.wait_for()
-    logo.evaluate("(img) => img.decode()")
-    for icon in ("favicon.svg", "favicon.png", "apple-touch-icon.png"):
-        assert page.locator(f'link[href="/{icon}"]').count() == 1
+    check_icons(page)
 
     button("Try the guided demo (no key needed)").wait_for()
     assert not calls and page.evaluate("navigator.serviceWorker.controller === null")
