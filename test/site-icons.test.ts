@@ -19,6 +19,15 @@ it("renders distinct site marks and correctly sized fallback and touch icons", a
       const svg = readFileSync(path.join(dir, "favicon.svg"), "utf8");
       const color = "accent" in site ? site.accent : "#B42318";
       expect(svg).toContain(color);
+      const pixels = await sharp(Buffer.from(svg))
+        .resize(16, 16)
+        .extractChannel("alpha")
+        .raw()
+        .toBuffer();
+      const filled = [...pixels.keys()].filter((i) => pixels[i]! > 16);
+      for (const axis of [filled.map((i) => i % 16), filled.map((i) => Math.floor(i / 16))]) {
+        expect(Math.max(...axis) - Math.min(...axis) + 1).toBeGreaterThanOrEqual(14);
+      }
       shapes.add(svg.replace(color, ""));
       expect(await sharp(path.join(dir, "favicon.png")).metadata()).toMatchObject({
         width: 32,
