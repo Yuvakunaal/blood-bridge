@@ -60,7 +60,11 @@ export function RequestTimeline() {
   ];
 
   return (
-    <Panel title="Request timeline" icon={History}>
+    <Panel
+      title="Request timeline"
+      icon={History}
+      mobileSummary={state.timeline.length === 0 && "Timeline · No activity yet"}
+    >
       <ol className="mb-4 flex flex-col gap-1.5" aria-label="Stages">
         {stages.map((stage) => (
           <li

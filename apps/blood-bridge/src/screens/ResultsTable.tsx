@@ -186,6 +186,29 @@ export function ResultsTable() {
   return (
     <Panel
       title="Offers from blood banks"
+      mobileSummary={
+        !signedOff
+          ? "Offers · Sign off the request first"
+          : !ranked.length &&
+            !excluded.length && (
+              <>
+                <span>No offers yet</span>
+                {desk.inDemo() ? (
+                  "· Ask banks in the assistant"
+                ) : (
+                  <Button
+                    className="ml-auto"
+                    size="sm"
+                    variant="secondary"
+                    icon={FlaskConical}
+                    onClick={addSample}
+                  >
+                    Add sample offers
+                  </Button>
+                )}
+              </>
+            )
+      }
       icon={ListOrdered}
       badges={
         hasSample ? (

@@ -28,6 +28,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { formatISO } from "date-fns";
 import {
   Calendar,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   ClipboardList,
   Clock,
@@ -129,6 +131,7 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
   // Values understood in the chat but not saved: New request clears them too.
   const unsaved = useStore(conversation.store, (s) => s.pending !== null || s.question !== null);
   const [confirming, setConfirming] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const locked = state.status === "signed_off";
 
   const form = useForm<FormValues>({
@@ -227,6 +230,7 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
 
   const startNew = () => {
     resetChatContext();
+    setExpanded(false);
     desk.newRequest();
     conversation.clear();
     patientPrivate.clear();
@@ -242,6 +246,22 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
   return (
     <Panel
       title="Blood request"
+      mobileExpanded={expanded}
+      mobileSummary={
+        locked &&
+        state.request && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+            className="flex min-h-8 flex-1 items-center gap-2 font-medium"
+          >
+            {state.request.units} × {formatGroup(state.request.recipient)} · Signed off
+            <span className="ml-auto text-muted">{expanded ? "Collapse" : "Details"}</span>
+            <Icon icon={expanded ? ChevronUp : ChevronDown} />
+          </button>
+        )
+      }
       icon={ClipboardList}
       badges={
         state.request ? (
@@ -426,7 +446,11 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
       </form>
 
       <div
-        className="flex flex-col gap-3 border-t border-line p-4 md:border-t-0"
+        className={
+          state.request
+            ? "flex flex-col gap-3 border-t border-line p-4 md:border-t-0"
+            : "hidden md:flex md:flex-col md:gap-3 md:p-4"
+        }
         aria-live="polite"
       >
         <h3 className="text-sm font-medium text-muted">Request as recorded</h3>
@@ -493,6 +517,11 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
         )}
       </div>
 
+      {!state.request && (
+        <p className="border-t border-line px-4 py-3 text-sm text-muted md:hidden">
+          No request yet · Save to review and sign off
+        </p>
+      )}
       <SignOffDialog
         open={confirming}
         request={state.request}

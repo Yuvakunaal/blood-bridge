@@ -66,6 +66,14 @@ def check(browser, width):
     page.locator("#ns-input").wait_for()
     assert page.get_by_label("Patient blood group").input_value() == "O-"
     assert page.get_by_label("Patient blood group").is_disabled()
+    if width == 390:
+        toggle = page.locator("#desk-request button[aria-expanded]").first
+        assert toggle.get_attribute("aria-expanded") == "false"
+        toggle.press("Enter")
+        assert page.get_by_label("Patient blood group").is_visible()
+        toggle.press("Enter")
+        assert toggle.evaluate("el => document.activeElement === el")
+        assert not page.get_by_label("Patient blood group").is_visible()
     attempts = []
     def busy(route):
         attempts.append(1)

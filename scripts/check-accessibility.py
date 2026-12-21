@@ -85,6 +85,21 @@ def check(browser, site, width, bank):
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
+    if desk:
+        nav = page.get_by_role("navigation", name="Desk sections")
+        if width == 390:
+            for name in ("Request", "Assistant", "Offers"):
+                link = nav.get_by_role("link", name=name)
+                link.focus()
+                link.press("Enter")
+                target = page.locator("#desk-" + name.lower())
+                assert target.evaluate("el => el === document.activeElement"), name
+                assert target.bounding_box()["y"] >= nav.bounding_box()["height"] - 1, name
+                assert nav.bounding_box()["y"] == 0, name
+            assert page.locator("#desk-offers").bounding_box()["height"] <= 56
+            page.evaluate("scrollTo(0,0)")
+        else:
+            assert not nav.is_visible()
     if not desk:
         edit = page.get_by_role("button", name=re.compile("^Edit .* stock$")).first
         edit.wait_for()

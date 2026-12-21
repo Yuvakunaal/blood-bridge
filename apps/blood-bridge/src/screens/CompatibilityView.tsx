@@ -35,6 +35,7 @@ export function CompatibilityView({ recipient, preview }: CompatibilityViewProps
     <Panel
       title="Compatible donor groups"
       icon={ShieldCheck}
+      mobileSummary={!recipient && "Donor groups · Choose a blood group"}
       badges={
         <Badge tone="neutral" icon={CodeXml}>
           Checked by code, not by the AI model

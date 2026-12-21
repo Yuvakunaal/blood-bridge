@@ -1,6 +1,6 @@
 import type { BloodGroup } from "@bb/blood-rules";
 import { TOAST_CLEARANCE, TopBar, Panel, Icon, cn } from "@bb/ui";
-import { Network, ExternalLink } from "lucide-react";
+import { Network, ExternalLink, ClipboardList, MessagesSquare, ListOrdered } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useStore } from "zustand";
 import { desk } from "./desk/store.js";
@@ -28,6 +28,25 @@ export function App() {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar siteName={DESK.name} context={DESK.hospital} />
+      <nav
+        aria-label="Desk sections"
+        className="sticky top-0 z-20 grid grid-cols-3 border-b border-line bg-surface md:hidden"
+      >
+        {[
+          { id: "desk-request", label: "Request", icon: ClipboardList },
+          { id: "desk-assistant", label: "Assistant", icon: MessagesSquare },
+          { id: "desk-offers", label: "Offers", icon: ListOrdered },
+        ].map(({ id, label, icon }) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className="flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+          >
+            <Icon icon={icon} />
+            {label}
+          </a>
+        ))}
+      </nav>
       <main
         className={cn(
           "mx-auto grid w-full max-w-[1440px] flex-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_420px]",
@@ -69,15 +88,28 @@ export function App() {
               ))}
             </ul>
           </Panel>
-          <RequestPanel key={demo ? "demo" : "desk"} onGroupChange={onGroupChange} />
+          <div id="desk-request" tabIndex={-1} role="group" aria-label="Request">
+            <RequestPanel key={demo ? "demo" : "desk"} onGroupChange={onGroupChange} />
+          </div>
           <CompatibilityView recipient={shown} preview={recipient === null && picked !== null} />
-          <div id="desk-offers" tabIndex={-1} className="space-y-3">
+          <div
+            id="desk-offers"
+            role="group"
+            aria-label="Offers"
+            tabIndex={-1}
+            className="space-y-3"
+          >
             <AllocationBar />
             <ResultsTable />
           </div>
           <HoldPanel />
         </div>
-        <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and request progress">
+        <aside
+          id="desk-assistant"
+          tabIndex={-1}
+          className="flex min-w-0 flex-col gap-4"
+          aria-label="Assistant and request progress"
+        >
           <AssistantPanel launcher={launcher} />
           <RequestTimeline />
         </aside>
