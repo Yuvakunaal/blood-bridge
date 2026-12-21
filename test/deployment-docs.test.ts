@@ -42,3 +42,13 @@ it("takes judges to all live sites and includes the captured walkthrough", () =>
     ).toBe("PNG");
   }
 });
+
+it("ends the submission walkthrough with all four live sites and a safe sample request", () => {
+  const draft = read("docs/submission.md");
+  expect(draft).toContain("Sample data. Not for clinical use.");
+  const walkthrough = draft.split("## Test it in 3 minutes")[1]!;
+  expect(walkthrough).toContain("4 units of O negative, needed within 3 hours");
+  expect(walkthrough).toContain("Break it");
+  for (const site of [desk, northgate, riverside, hillview])
+    expect(walkthrough.trim().split("\n").at(-1)).toContain(site.origins.prod + "/");
+});
