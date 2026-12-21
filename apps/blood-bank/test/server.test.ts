@@ -74,6 +74,18 @@ const request = (extra: Record<string, unknown> = {}) => ({
 const place = (extra: Record<string, unknown> = {}) =>
   call("POST", "/holds", { ...request(extra), callerOrigin: "http://127.0.0.1:8090" });
 
+// Commit a competing request after validation and before the selected batch starts.
+function beforeBatch(size: number, compete: () => Promise<void>) {
+  const batch = db.batch.bind(db);
+  db.batch = async (statements) => {
+    if (statements.length === size) {
+      db.batch = batch;
+      await compete();
+    }
+    return batch(statements);
+  };
+}
+
 describe("stock", () => {
   it("reads the seed from sites/northgate.json, relative to now", async () => {
     const s = await stock();
@@ -142,6 +154,29 @@ describe("stock", () => {
     // AB+ written as a URL path segment.
     expect((await call("PUT", "/stock/AB%2B", { units: 0 })).status).toBe(200);
     expect(await row("AB+")).toMatchObject({ units: 0, earliestExpiry: null, unitIds: [] });
+  });
+
+  it.each(["edit", "approval"])("rejects a stale edit racing another %s", async (winner) => {
+    const edit = (units: number) =>
+      call("PUT", "/stock/O-", { units, earliestExpiry: "2026-12-24", expectedVersion: 1 });
+    if (winner === "approval") await place();
+    beforeBatch(3, async () => {
+      const result =
+        winner === "edit" ? await edit(8) : await call("POST", "/holds/NGH-AAAAAB/approve");
+      expect(result.status).toBe(200);
+    });
+    expect(await edit(3)).toMatchObject({
+      status: 409,
+      body: { reason: expect.stringContaining("version 1, now 2") },
+    });
+    expect((await stock()).stockVersion).toBe(2);
+    const remaining = await row("O-");
+    expect(remaining.units).toBe(winner === "edit" ? 8 : 4);
+    expect(remaining.unitIds[0]).toBe(winner === "edit" ? "NGB-ON-4000" : "NGB-ON-4002");
+    const edits = db.sqlite.prepare("SELECT detail FROM audit WHERE event = 'stock_edited'").all();
+    expect(edits).toEqual(
+      winner === "edit" ? [{ detail: JSON.stringify({ group: "O-", from: 6, to: 8 }) }] : [],
+    );
   });
 
   it("refuses edits that would put wrong figures on the board", async () => {

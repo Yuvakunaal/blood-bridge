@@ -312,26 +312,36 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         "That expiry date has passed. Expired units can't be in stock.",
         "earliestExpiry",
       );
-    const version = await stockVersion();
-    if (expectedVersion !== undefined && expectedVersion !== version)
-      return refuse(
-        409,
-        `The stock changed since you opened it (version ${expectedVersion}, now ${version}). Check the new figures and try again.`,
-      );
+    const version = expectedVersion ?? (await stockVersion());
     const before = await stockRow(group.data);
-    await db.batch([
+    if (!before) return refuse(404, "This group is missing from the stock board.");
+    // D1 commits the statements together, but a failed comparison changes zero rows.
+    // Guard both writes with the same version and advance it last.
+    const current = "EXISTS (SELECT 1 FROM meta WHERE key = 'stock_version' AND value = ?)";
+    const [edit] = await db.batch([
       db
         .prepare(
-          "UPDATE stock SET units = ?, earliest_expiry = ?, updated_at = ?, pinned = 1 WHERE blood_group = ?",
+          `UPDATE stock SET units = ?, earliest_expiry = ?, updated_at = ?, pinned = 1 WHERE blood_group = ? AND ${current}`,
         )
-        .bind(units, units > 0 ? earliestExpiry : null, iso(at), group.data),
-      db.prepare("UPDATE meta SET value = value + 1 WHERE key = 'stock_version'"),
-      audit(iso(at), "stock_edited", null, {
-        group: group.data,
-        from: before?.units ?? null,
-        to: units,
-      }),
+        .bind(units, units > 0 ? earliestExpiry : null, iso(at), group.data, version),
+      db
+        .prepare(
+          `INSERT INTO audit (at, event, detail) SELECT ?, 'stock_edited', ? WHERE ${current}`,
+        )
+        .bind(
+          iso(at),
+          JSON.stringify({ group: group.data, from: before.units, to: units }),
+          version,
+        ),
+      db
+        .prepare("UPDATE meta SET value = value + 1 WHERE key = 'stock_version' AND value = ?")
+        .bind(version),
     ]);
+    if (!edit?.meta.changes)
+      return refuse(
+        409,
+        `The stock changed since you opened it (version ${version}, now ${await stockVersion()}). Check the new figures and try again.`,
+      );
     return readStock();
   }
 
