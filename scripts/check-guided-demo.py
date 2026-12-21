@@ -34,6 +34,12 @@ def check(browser, width):
 
     page.on("response", observe)
     page.goto(DESK)
+    logo = page.locator('header img[src="/favicon.svg"]')
+    logo.wait_for()
+    logo.evaluate("(img) => img.decode()")
+    for icon in ("favicon.svg", "favicon.png", "apple-touch-icon.png"):
+        assert page.locator(f'link[href="/{icon}"]').count() == 1
+
     button("Try the guided demo (no key needed)").wait_for()
     assert not calls and page.evaluate("navigator.serviceWorker.controller === null")
     assert page.locator("main a[target=_blank]").count() >= 3

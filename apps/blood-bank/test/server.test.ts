@@ -640,7 +640,8 @@ describe("bank identity", () => {
     expect(site).toMatchObject({
       networkName: "northgate_blood_centre",
       agentName: "bank_desk",
-      accent: "#24292f",
+      logo: "gate",
+      accent: "#1E40AF",
       unitPrefix: "NGB",
       holdPrefix: "NGH",
       database: { name: "northgate-blood-centre", binding: "NORTHGATE_DB" },
@@ -648,6 +649,7 @@ describe("bank identity", () => {
   });
 
   it.each([
+    { logo: "unknown" },
     { accent: "red" },
     { agentName: "bad/name" },
     { holdPrefix: ".*H" },

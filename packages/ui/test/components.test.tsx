@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Droplet, Inbox } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import {
   Button,
@@ -50,7 +50,6 @@ describe("TopBar", () => {
       <TooltipProvider>
         <TopBar
           siteName="Blood Bridge"
-          siteIcon={Droplet}
           context="Sundarpur City Hospital"
           actions={<Button>Guided demo</Button>}
         />

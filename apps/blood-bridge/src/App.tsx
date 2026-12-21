@@ -1,6 +1,6 @@
 import type { BloodGroup } from "@bb/blood-rules";
 import { TOAST_CLEARANCE, TopBar, Panel, Icon, cn } from "@bb/ui";
-import { Droplet, Network, ExternalLink } from "lucide-react";
+import { Network, ExternalLink } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useStore } from "zustand";
 import { desk } from "./desk/store.js";
@@ -26,7 +26,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar siteName={DESK.name} siteIcon={Droplet} context={DESK.hospital} />
+      <TopBar siteName={DESK.name} context={DESK.hospital} />
       <main
         className={cn(
           "mx-auto grid w-full max-w-[1440px] flex-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_420px]",

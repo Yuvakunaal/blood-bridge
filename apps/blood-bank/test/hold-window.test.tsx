@@ -152,7 +152,7 @@ it("the shared action opens the window chunk and returns the same result", async
   const action = requestHoldAction({
     api: bankApi,
     callers: [DESK],
-    accent: "#24292f",
+    accent: "#1E40AF",
     siteName: "Northgate Blood Centre",
     shortName: "Northgate",
   });

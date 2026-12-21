@@ -7,6 +7,7 @@
   "address": "8 Canal Road, Riverside, Sundarpur",
   "travelMinutes": 20,
   "agentName": "bank_desk",
+  "logo": "waves",
   "accent": "#0F766E",
   "database": {
     "name": "riverside-blood-bank",

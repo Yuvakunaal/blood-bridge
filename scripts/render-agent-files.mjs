@@ -7,6 +7,7 @@
 // app's static/ files. For each bank it also bundles bridge/bridge-actions.js, with that
 // bank's site file and the desk's origin built in. scripts/agent-build.mjs then runs the
 // skill's build_network.mjs, which writes the network JSON, discovery files and bridge page.
+import { writeIcons } from "./lib/site-icons.mjs";
 import {
   cpSync,
   existsSync,
@@ -71,7 +72,8 @@ function pagePolicy(site, peers) {
   ].join("; ");
 }
 
-function copyStatic(site) {
+async function copyStatic(site) {
+  await writeIcons(site, publicDirOf(site));
   const dir = path.join(appDirOf(site), "static");
   if (existsSync(dir)) cpSync(dir, publicDirOf(site), { recursive: true });
 }
@@ -134,7 +136,7 @@ export async function renderAll(env) {
   const written = [];
 
   clean(publicDirOf(desk));
-  copyStatic(desk);
+  await copyStatic(desk);
   const { build } = await import("vite");
   await build({
     configFile: false,
@@ -189,7 +191,7 @@ export async function renderAll(env) {
   for (const bank of banks) {
     const bankOrigin = originOf(bank, env);
     clean(publicDirOf(bank));
-    copyStatic(bank);
+    await copyStatic(bank);
     const tokens = {
       PAGE_POLICY: pagePolicy(bank, []),
       NETWORK: bank.networkName,

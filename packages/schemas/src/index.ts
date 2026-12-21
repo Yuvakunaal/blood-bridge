@@ -124,6 +124,7 @@ export const BankSiteSchema = z.strictObject({
     .min(0)
     .max(24 * 60),
   agentName: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  logo: z.enum(["gate", "waves", "peaks"]),
   accent: z.string().regex(/^#[0-9a-f]{6}$/i),
   database: z.strictObject({
     name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),

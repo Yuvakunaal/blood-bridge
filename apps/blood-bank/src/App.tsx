@@ -1,5 +1,4 @@
 import { TOAST_CLEARANCE, TopBar, cn } from "@bb/ui";
-import { Warehouse } from "lucide-react";
 import { useEffect } from "react";
 import { bank } from "./bank.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
@@ -34,7 +33,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar siteName={BANK.name} siteIcon={Warehouse} context={BANK.address} />
+      <TopBar siteName={BANK.name} context={BANK.address} />
       <main
         className={cn(
           "mx-auto grid w-full max-w-[1440px] flex-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_420px]",

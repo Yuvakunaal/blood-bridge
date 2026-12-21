@@ -95,6 +95,12 @@ def check(browser, site, width, bank):
     page = ctx.new_page()
     page.add_init_script("sessionStorage.setItem('nsweb-byok-key',crypto.randomUUID())")
     page.goto(url)
+    logo = page.locator('header img[src="/favicon.svg"]')
+    logo.wait_for()
+    logo.evaluate("(img) => img.decode()")
+    for icon in ("favicon.svg", "favicon.png", "apple-touch-icon.png"):
+        assert page.locator(f'link[href="/{icon}"]').count() == 1
+
     assert site["name"] in page.title()
     assert site["address"] in page.locator("body").inner_text()
     switch = page.get_by_role("switch", name="Break it", exact=False)

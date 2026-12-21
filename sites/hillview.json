@@ -7,6 +7,7 @@
   "address": "27 Ridge Road, Hillview, Sundarpur",
   "travelMinutes": 50,
   "agentName": "bank_desk",
+  "logo": "peaks",
   "accent": "#6D28D9",
   "database": {
     "name": "hillview-blood-centre",
