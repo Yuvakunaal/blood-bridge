@@ -11,6 +11,7 @@ import json
 import re
 import runpy
 from contextlib import ExitStack
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 from isolated_bank import isolated_bank
 
@@ -98,6 +99,39 @@ def run(browser, width, name, hinglish, units=4):
         assert count == 1 and ref in status, (count, status)
         assert ("approve kar diya" if hinglish else f"{name} approved hold {ref}") in status, status
 
+        # The original search survives the action ranking becoming empty.
+        comparison = page.locator("#desk-offers")
+        coverage = page.get_by_role("region", name="Request coverage")
+        assert coverage.count() == 1 and f"Covered · {units} of {units} units approved" in coverage.inner_text()
+        cards = comparison.locator("section[aria-label]").filter(has=page.locator("dl"))
+        assert cards.count() == 3
+        first = cards.first
+        assert name in first.locator("h3").inner_text()
+        assert "Best match" in first.inner_text() and f"Hold approved · {units}" in first.inner_text()
+        for label in ("Travel", "Available", "Expiry", "Stock checked"):
+            positions = cards.get_by_text(label, exact=True).evaluate_all(
+                "els => els.map(el => el.getBoundingClientRect().top)"
+            )
+            assert len(positions) == 3, (label, positions)
+            if width >= 1024:
+                assert max(positions) - min(positions) < 1, (label, positions)
+            else:
+                assert positions[0] < positions[1] < positions[2]
+        disabled = first.get_by_role("button", name=f"Reserve at {name}")
+        assert disabled.is_disabled()
+        page.bring_to_front()
+        first.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        first.get_by_role("link").focus()
+        page.keyboard.press("Tab")
+        assert disabled.evaluate("el => el === document.activeElement")
+        tip = page.get_by_role("tooltip")
+        tip.wait_for()
+        assert "cannot take another hold" in tip.inner_text()
+        disabled.press("Escape")
+        tip.wait_for(state="hidden")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
         if units == 2:
             count, recap = chat.say("What's the status?")
             assert count == 0 and ref in recap, (count, recap)
@@ -105,6 +139,20 @@ def run(browser, width, name, hinglish, units=4):
                 assert f"{bank_name}: {amount} O−" in recap, recap
             assert ("Request poori ho gayi" if hinglish else "No further action needed") in recap, recap
             assert "Ask banks" not in recap and "none yet" not in recap, recap
+
+        if units == 4:
+            axe = Path("node_modules/axe-core/axe.min.js").read_text()
+            page.evaluate("() => {" + axe + "\n}")
+            for theme in ("light", "dark"):
+                page.get_by_role("button", name=theme.title() + " theme").click()
+                page.wait_for_timeout(200)
+                issues = page.evaluate("""async () => {
+                    const area = document.querySelector("#desk-offers").parentElement;
+                    const result = await axe.run(area);
+                    return result.violations.filter(v => ["critical","serious"].includes(v.impact))
+                        .map(v => [v.id, v.nodes[0].target]);
+                }""")
+                assert not issues, (width, theme, issues)
 
         # Every write came from this bank's own window or staff page, in this browser.
         writes = [dict(r, **json.loads(r["detail"])) for r in bank.audit() if r["event"] == "write_request"]

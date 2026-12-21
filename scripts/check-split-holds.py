@@ -40,15 +40,17 @@ def check(browser, width, lost=False):
         print(width, calls, reply)
         assert calls == 3 and "Riverside 8" in reply and "Northgate 1" in reply
 
-        def coverage(label, approved):
-            area = page.get_by_role("region", name=label + " coverage")
-            text = area.inner_text()
-            assert f"{approved} of 9" in text and f"{9-approved} still uncovered" in text, text
+        def coverage(approved, pending):
+            area = page.get_by_role("region", name="Request coverage")
+            assert area.count() == 1
+            text = area.get_by_role("status").inner_text()
+            assert f"{approved} approved" in text and f"{pending} pending" in text, text
+            assert f"{9-approved-pending} uncovered" in text and "Covered" not in text
             assert area.evaluate("el => el.scrollWidth <= el.clientWidth")
             return area
 
-        proposed = coverage("Comparison", 0)
-        assert proposed.get_by_role("row", name="Riverside 0 0 8").count() == 1
+        assert not coverage(0, 0).get_by_role("list").count()
+        assert page.get_by_text("Best match", exact=True).count() == 1
 
         def reserve(name, amount, confirm=True):
             before = chat.model.calls
@@ -94,21 +96,20 @@ def check(browser, width, lost=False):
         assert not banks[0].created
         reserve("Northgate", 1)
         assert len(banks[0].created) == 1
-        for label in ("Comparison", "Hold"):
-            assert coverage(label, 0).get_by_role("row", name="Riverside 0 8").count() == 1
+        legend = coverage(0, 9).get_by_role("list", name="Coverage by bank")
+        assert legend.get_by_text("Riverside").is_visible() and "8 pending" in legend.inner_text()
         banks[1].approve(next(iter(banks[1].created)))
         count, reply = chat.say("Check hold status")
         print(count, reply)
         assert (
             count == 2 and "Riverside approved" in reply and "Northgate staff" in reply
         )
-        for label in ("Comparison", "Hold"):
-            bar = coverage(label, 8)
-            assert bar.get_by_role("row", name="Riverside 8 0").count() == 1
-            assert bar.get_by_role("row", name="Northgate 0 1").count() == 1
+        bar = coverage(8, 1)
+        assert "8 approved" in bar.get_by_role("listitem").filter(has_text="Riverside").inner_text()
+        assert "1 pending" in bar.get_by_role("listitem").filter(has_text="Northgate").inner_text()
         page.reload()
         page.wait_for_selector("#ns-send")
-        coverage("Hold", 8)
+        coverage(8, 1)
         assert chat.say("Reserve at Riverside")[0] == 0
         assert not chat.errors, chat.errors
         assert "Approved by Riverside" in page.locator("body").inner_text()

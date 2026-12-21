@@ -32,7 +32,7 @@ it("takes judges to all live sites and includes the captured walkthrough", () =>
   expect(readme).toContain(
     "git clone --recurse-submodules https://github.com/Yuvakunaal/blood-bridge.git",
   );
-  for (const capture of ["activity", "comparison", "staff"]) {
+  for (const capture of ["activity", "comparison", "approved", "staff"]) {
     const path = "docs/screenshots/" + capture + ".png";
     expect(readme).toContain("](" + path + ")");
     expect(

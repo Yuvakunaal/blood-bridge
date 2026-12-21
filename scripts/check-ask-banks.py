@@ -203,7 +203,7 @@ def check(browser, width, banks, mode):
         assert calls == 3 and sorted(chat.providers) == sorted(names)
         wording = "Riverside 20 min door hai" if width == 390 else "Riverside is 20"
         assert (
-            content.count("available hain" if width == 390 else "Available at") == 3
+            content.count("Available") == 3 and "Available at" not in content and "available hain" not in content
             and wording in reply
         ), content
         cards = page.locator(".ns-consent")
@@ -213,7 +213,7 @@ def check(browser, width, banks, mode):
         why_calls, why = chat.chip("Why this bank?")
         assert why_calls == 0 and wording in why, why
     elif mode == "late":
-        assert "5 min late" in content and "Recommended" in content, content
+        assert "5 min late" in content and "Best match" in content, content
         assert panel.locator("section.bg-subtle").count() == 1
     elif mode == "down":
         detail = "manifest fetch 503 for http://localhost:8083/agent-manifest.json"

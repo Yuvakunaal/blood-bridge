@@ -1,8 +1,9 @@
 import type { BankAllocation } from "@bb/blood-rules";
 import { Icon } from "@bb/ui";
-import { ChartNoAxesColumn } from "lucide-react";
+import { comparison } from "../desk/comparison.js";
+import { CircleCheck, ChartNoAxesColumn } from "lucide-react";
 import { useStore } from "zustand";
-import { desk, type DeskHold } from "../desk/store.js";
+import { desk, remainingUnits, type DeskHold } from "../desk/store.js";
 import { BANKS } from "../sites.js";
 
 type Leg = Pick<BankAllocation, "bankId" | "units">;
@@ -28,90 +29,90 @@ export function allocationRows(holds: DeskHold[], plan: Leg[]) {
   });
 }
 
-// Each column uses the full request as its scale. In particular a pending
-// unit never extends the approved bar. The table provides the exact counts.
-function Count({ units, total, color }: { units: number; total: number; color: string }) {
+// Pending units have a separate, striped segment. Only approvals can complete a request.
+const stripe =
+  "bg-low [background-image:repeating-linear-gradient(120deg,transparent_0_4px,var(--color-low-bg)_4px_6px)]";
+export function AllocationBar() {
+  const state = useStore(desk.store);
+  const search = useStore(comparison.board, (s) => s.value);
+  const requested = state.request?.units;
+  if (
+    !requested ||
+    (!state.holds.length &&
+      !state.uncertain &&
+      (!search || search.reference !== state.reference || search.limited))
+  )
+    return null;
+  const rows = allocationRows(state.holds, []).filter((r) => r.approved || r.pending);
+  const approved = rows.reduce((sum, r) => sum + r.approved, 0);
+  const pending = rows.reduce((sum, r) => sum + r.pending, 0);
+  const uncovered = remainingUnits(state);
+  const complete = approved >= requested && pending === 0;
   return (
-    <td className="num py-1 pl-2">
-      <div className="flex items-center justify-end gap-1">
-        <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-sm bg-line">
-          <div className={"h-full " + color} style={{ width: (units / total) * 100 + "%" }} />
-        </div>
-        <span className="min-w-[2ch]">{units}</span>
+    <section
+      aria-label="Request coverage"
+      className="rounded-md border border-line bg-surface px-4 py-3 text-sm"
+    >
+      <div
+        role="status"
+        aria-atomic="true"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium tabular-nums"
+      >
+        <Icon
+          icon={complete ? CircleCheck : ChartNoAxesColumn}
+          className={complete ? "text-available" : "text-muted"}
+        />
+        {complete ? (
+          <span className="text-available">
+            Covered · {approved} of {requested} {requested === 1 ? "unit" : "units"} approved
+          </span>
+        ) : (
+          <>
+            <span>{approved} approved</span>
+            <span className={pending ? "text-low" : "text-muted"}>· {pending} pending</span>
+            <span>· {uncovered} uncovered</span>
+            <span className="ml-auto text-xs text-muted">
+              {requested} {requested === 1 ? "unit" : "units"} requested
+            </span>
+            <span className="sr-only">
+              Only approved units count toward coverage. {Math.max(0, requested - approved)} still
+              need approval.
+            </span>
+          </>
+        )}
       </div>
-    </td>
-  );
-}
-
-export function AllocationBar({ plan = [], label }: { plan?: Leg[]; label: string }) {
-  const holds = useStore(desk.store, (s) => s.holds);
-  const requested = useStore(desk.store, (s) => s.request?.units);
-  const uncertain = useStore(desk.store, (s) => s.uncertain);
-  if (!requested) return null;
-  const showPlan = plan.length > 0 && !uncertain;
-  const rows = allocationRows(holds, uncertain ? [] : plan);
-  const approved = rows.reduce((sum, row) => sum + row.approved, 0);
-  const uncovered = Math.max(0, requested - approved);
-  return (
-    <section aria-label={label} className="space-y-2 bg-surface px-4 py-3 text-sm">
-      <div className="flex flex-wrap justify-between gap-1 font-medium">
-        <span className="flex items-center gap-1.5">
-          <Icon icon={ChartNoAxesColumn} />
-          <span className="num">
-            {approved} of {requested}
-          </span>{" "}
-          approved
-        </span>
-        <span>
-          <span className="num">{uncovered}</span> still uncovered
-        </span>
-      </div>
-      <div className="flex gap-1" aria-hidden="true">
-        {Array.from({ length: requested }, (_, i) => (
-          <span
-            key={i}
-            className={
-              "h-2 flex-1 rounded-sm " + (i < approved ? "bg-available" : "bg-line-strong")
-            }
-          />
+      <div aria-hidden="true" className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-sm">
+        {rows.map(({ bank, approved, pending }) => (
+          <div key={bank.id} className="contents">
+            {approved > 0 && <span style={{ flexGrow: approved }} className="bg-available" />}
+            {pending > 0 && <span style={{ flexGrow: pending }} className={stripe} />}
+          </div>
         ))}
+        {uncovered > 0 && <span style={{ flexGrow: uncovered }} className="bg-line-strong" />}
       </div>
-      {!!rows.length && (
-        <table className="w-full text-right">
-          <caption className="sr-only">
-            Units by bank. Only approved units reduce the uncovered total.
-          </caption>
-          <thead className="text-muted">
-            <tr>
-              <th scope="col" className="text-left font-medium">
-                Bank
-              </th>
-              <th scope="col" className="font-medium">
-                Approved
-              </th>
-              <th scope="col" className="font-medium">
-                Pending
-              </th>
-              {showPlan && (
-                <th scope="col" className="font-medium">
-                  Proposed
-                </th>
+      {rows.length > 0 && (
+        <ul
+          aria-label="Coverage by bank"
+          className={rows.length > 1 ? "mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs" : "sr-only"}
+        >
+          {rows.map(({ bank, approved, pending }) => (
+            <li key={bank.id} className="flex items-center gap-1.5 tabular-nums">
+              <span className="font-medium">{bank.shortName}</span>
+              {approved > 0 && (
+                <>
+                  <span aria-hidden="true" className="size-2 rounded-sm bg-available" />
+                  {approved} approved
+                </>
               )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ bank, approved, pending, proposed }) => (
-              <tr className="border-t border-line" key={bank.id}>
-                <th scope="row" className="py-1 text-left font-medium">
-                  {bank.shortName}
-                </th>
-                <Count units={approved} total={requested} color="bg-available" />
-                <Count units={pending} total={requested} color="bg-low" />
-                {showPlan && <Count units={proposed} total={requested} color="bg-muted" />}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              {pending > 0 && (
+                <>
+                  <span aria-hidden="true" className={"size-2 rounded-sm " + stripe} />
+                  {pending} pending
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

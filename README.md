@@ -43,9 +43,13 @@ The desk shows real consent and timing events. This example has three verified r
 
 ![Activity showing the coordinator request, sign-off, bank timings and the Riverside stock message](docs/screenshots/activity.png)
 
-A proposal for two units still shows zero approved. The timeline separates the recommendation from a confirmed hold.
+The cards show stock at search time. A proposal for two units still shows zero approved.
 
-![Comparison of three O-negative stock replies with a proposed allocation and no approved units](docs/screenshots/comparison.png)
+![Three ranked O-negative stock replies with Riverside marked Best match and two units uncovered](docs/screenshots/comparison.png)
+
+In this four-unit example, Riverside had six units when the desk searched. The coverage strip and receipt show the four units staff later approved. Pending holds appear separately and never count as approved.
+
+![One coverage strip showing four of four units approved, ranked bank cards and the Riverside receipt](docs/screenshots/approved.png)
 
 ### What staff see
 

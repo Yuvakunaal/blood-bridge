@@ -104,9 +104,10 @@ def check(browser, width):
     assert reply.startswith("Scripted demo: Riverside is 20 min away and has all 2 O− units."), reply
     button("View comparison").click()
     offers = page.locator("#desk-offers").inner_text()
-    for line in ("Northgate has 6 O− available.", "Riverside has 8 O− available.",
-                 "Hillview has 2 O− available.", "Recommended"):
-        assert line in offers, (line, offers)
+    for name, amount in (("Northgate", 6), ("Riverside", 8), ("Hillview", 2)):
+        card = page.get_by_role("region", name=re.compile("^" + name + " Blood"))
+        assert f"{amount} units · O−" in card.inner_text(), offers
+    assert offers.count("Best match") == 1 and " available." not in offers
     # The demo stops at the recommendation: no holds.
     assert not page.get_by_role("button", name=re.compile("^Reserve")).count()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

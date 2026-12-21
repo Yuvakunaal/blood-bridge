@@ -12,7 +12,6 @@ import { Hand, MessageSquare } from "lucide-react";
 import { useStore } from "zustand";
 import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
 import { BANKS } from "../sites.js";
-import { AllocationBar } from "./AllocationBar.js";
 import { desk, type DeskHold } from "../desk/store.js";
 
 const BADGE: Record<DeskHold["status"], (bank: string) => { status: Status; label: string }> = {
@@ -46,9 +45,6 @@ export function HoldPanel() {
           </Button>
         </Panel>
       ) : null}
-      <div className="overflow-hidden rounded-md border border-line">
-        <AllocationBar label="Hold coverage" />
-      </div>
       {state.holds.map((h) => (
         <HoldCard key={h.bankId} hold={h} active={active} />
       ))}
@@ -78,7 +74,7 @@ function HoldCard({ hold, active }: { hold: DeskHold; active: boolean }) {
         />
       }
     >
-      <dl className="grid grid-cols-[max-content_1fr] items-baseline gap-x-6 gap-y-1.5 text-sm">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 text-sm md:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-x-6 [&>dd]:text-right [&>dd]:tabular-nums [&>dd]:wrap-anywhere">
         <dt className="text-muted">Hold reference</dt>
         <dd className="num font-semibold">{hold.reference}</dd>
         <dt className="text-muted">Units</dt>

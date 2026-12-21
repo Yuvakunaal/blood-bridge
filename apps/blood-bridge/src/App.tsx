@@ -8,6 +8,7 @@ import { CompatibilityView } from "./screens/CompatibilityView.js";
 import { RequestPanel } from "./screens/RequestPanel.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { RequestTimeline } from "./screens/RequestTimeline.js";
+import { AllocationBar } from "./screens/AllocationBar.js";
 import { HoldPanel } from "./screens/HoldPanel.js";
 import { ResultsTable } from "./screens/ResultsTable.js";
 import { BANKS, DESK, originOf } from "./sites.js";
@@ -70,7 +71,8 @@ export function App() {
           </Panel>
           <RequestPanel key={demo ? "demo" : "desk"} onGroupChange={onGroupChange} />
           <CompatibilityView recipient={shown} preview={recipient === null && picked !== null} />
-          <div id="desk-offers" tabIndex={-1}>
+          <div id="desk-offers" tabIndex={-1} className="space-y-3">
+            <AllocationBar />
             <ResultsTable />
           </div>
           <HoldPanel />
