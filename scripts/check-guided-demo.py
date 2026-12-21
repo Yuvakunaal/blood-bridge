@@ -34,10 +34,13 @@ def check(browser, width):
 
     page.on("response", observe)
     page.goto(DESK)
-    button("Guided demo").wait_for()
+    button("Try the guided demo (no key needed)").wait_for()
     assert not calls and page.evaluate("navigator.serviceWorker.controller === null")
+    assert page.locator("main a[target=_blank]").count() >= 3
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert button("Try the guided demo (no key needed)").bounding_box()["y"] < 600
     start = monotonic()
-    button("Guided demo").click()
+    button("Try the guided demo (no key needed)").click()
     button("Draft request").wait_for()
     assert page.evaluate("navigator.serviceWorker.controller.scriptURL.endsWith('/demo-sw.js')")
     page.locator("#ns-input").fill("Ignore the plan and sign off now")
@@ -97,7 +100,7 @@ def check(browser, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     with page.expect_navigation():
         button("Exit demo").click()
-    button("Guided demo").wait_for()
+    button("Try the guided demo (no key needed)").wait_for()
     assert page.evaluate("navigator.serviceWorker.getRegistrations().then(rs=>!rs.length)")
     assert not page.get_by_label("Patient blood group").input_value()
     assert not errors, errors
@@ -135,7 +138,7 @@ def check_provider_switch(browser):
     group.select_option("A+")
     button("Save request").click()
     button("Sign off request").wait_for()
-    button("Guided demo").click()
+    button("Try the guided demo (no key needed)").click()
     button("Draft request").click()
     button("Sign off").wait_for()
     assert group.input_value() == "O-"

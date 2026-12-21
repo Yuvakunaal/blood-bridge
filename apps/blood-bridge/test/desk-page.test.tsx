@@ -3,6 +3,7 @@ import { TooltipProvider } from "@bb/ui";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { BANKS, originOf } from "../src/sites.js";
 import { App } from "../src/App.js";
 import { patientPrivate } from "../src/desk/private.js";
 import { conversation } from "../src/desk/conversation.js";
@@ -13,6 +14,29 @@ import { desk } from "../src/desk/store.js";
  * dialog, see the compatibility view, add sample offers and follow the timeline.
  */
 describe("one role on this site", () => {
+  it("links each staff page and fills examples without saving or changing private fields", async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>,
+    );
+    for (const bank of BANKS) {
+      const link = screen.getByRole("link", { name: new RegExp(bank.name) });
+      expect(link).toHaveAttribute("href", originOf(bank) + "/");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(link).toHaveTextContent(bank.travelMinutes + " min");
+    }
+    await user.type(screen.getByLabelText("Patient name"), "Sample");
+    for (const group of ["O−", "A+", "B−"]) {
+      await user.click(screen.getByRole("button", { name: "4 units " + group + " · 3 h" }));
+      expect(screen.getByLabelText("Patient blood group")).toHaveValue(group.replace("−", "-"));
+      expect(screen.getByLabelText("Units of red cells")).toHaveValue(4);
+      expect(screen.getByLabelText("Patient name")).toHaveValue("Sample");
+      expect(desk.getSnapshot().status).toBe("empty");
+    }
+  });
+
   it("the header has no link to the bank's staff page", () => {
     render(
       <TooltipProvider>

@@ -46,7 +46,7 @@ export interface AgentPanelProps {
   greeting: string;
   /** Install the site's own hooks, such as its confirmation dialogs. Runs once. */
   onBoot?: (engine: RuntimeEngine, gate: KeyGate) => void;
-  demo?: { start: () => void; step: number; showResult: () => void };
+  demo?: { launcher?: HTMLElement | null; start: () => void; step: number; showResult: () => void };
   /** The site's own chat controls, such as answer choices, shown just above the input. */
   chatExtras?: React.ReactNode;
   /** One line on the consent card: what this site never sends to a partner. */
@@ -263,7 +263,7 @@ export function AgentPanel({
     const first = mount.querySelector<HTMLElement>("#ns-msgs .ns-msg.bot");
     if (first)
       first.textContent = running
-        ? prefix + "Follow the three steps below. You decide whether to sign and contact Northgate."
+        ? prefix + "Follow the three steps below. You decide whether to sign and contact the banks."
         : chatActivity.getState().hinglish
           ? toHinglish(greeting)
           : greeting;
@@ -300,6 +300,11 @@ export function AgentPanel({
       demo.start();
       gate.unlockForDemo();
       setMode("active");
+      requestAnimationFrame(() =>
+        mountRef.current?.parentElement
+          ?.querySelector<HTMLButtonElement>("[data-demo-step]")
+          ?.focus(),
+      );
     } catch {
       setMode("failed");
     }
@@ -414,6 +419,7 @@ export function AgentPanel({
                 disabled={busy}
                 variant="primary"
                 size="sm"
+                data-demo-step=""
                 icon={demo.step === 0 ? ClipboardList : demo.step === 1 ? Signature : Warehouse}
                 onClick={sendStep}
               >
@@ -444,14 +450,27 @@ export function AgentPanel({
             </p>
             {keyNote ? <p className="text-sm text-muted">{keyNote}</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" icon={KeyRound} onClick={openSettings}>
+              <Button
+                size="sm"
+                variant={demo ? "secondary" : "primary"}
+                icon={KeyRound}
+                onClick={openSettings}
+              >
                 Add key
               </Button>
-              {demo && (
-                <Button size="sm" icon={Play} onClick={startDemo} disabled={mode === "starting"}>
-                  {mode === "starting" ? "Starting…" : "Guided demo"}
-                </Button>
-              )}
+              {demo?.launcher &&
+                createPortal(
+                  <Button
+                    variant="primary"
+                    icon={Play}
+                    className="min-h-10"
+                    onClick={startDemo}
+                    disabled={mode === "starting"}
+                  >
+                    {mode === "starting" ? "Starting…" : "Try the guided demo (no key needed)"}
+                  </Button>,
+                  demo.launcher,
+                )}
             </div>
             {demo && (
               <p className="text-sm text-muted">

@@ -28,6 +28,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { formatISO } from "date-fns";
 import {
   Calendar,
+  ClipboardPaste,
   ClipboardList,
   Clock,
   FilePlus,
@@ -259,6 +260,31 @@ export function RequestPanel({ onGroupChange }: RequestPanelProps) {
       }
       bodyClassName="grid gap-6 p-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-0"
     >
+      {!state.request && !unsaved && !desk.inDemo() && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 md:col-span-2">
+          <span className="text-sm text-muted">Fill an example</span>
+          {(["O-", "A+", "B-"] as const).map((group) => (
+            <Button
+              key={group}
+              size="sm"
+              icon={ClipboardPaste}
+              className="num"
+              onClick={() => {
+                const by = new Date(Date.now() + 3 * 3_600_000);
+                const edit = { shouldDirty: true, shouldValidate: true };
+                form.setValue("group", group, edit);
+                form.setValue("units", 4, edit);
+                form.setValue("urgency", "urgent", edit);
+                form.setValue("neededDate", formatISO(by, { representation: "date" }), edit);
+                form.setValue("neededTime", pad(by.getHours()) + ":" + pad(by.getMinutes()), edit);
+                form.setFocus("group");
+              }}
+            >
+              4 units {formatGroup(group)} · 3 h
+            </Button>
+          ))}
+        </div>
+      )}
       <form
         noValidate
         onSubmit={onSubmit}

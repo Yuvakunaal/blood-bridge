@@ -16,7 +16,7 @@ const GREETING =
   "For example: 2 units of O negative red cells, needed within 2 hours, urgent.";
 
 /** The desk's assistant, and the dialog its sign-off opens. */
-export function AssistantPanel() {
+export function AssistantPanel({ launcher = null }: { launcher?: HTMLDivElement | null }) {
   // Step 3 (Ask banks) is done once every bank has settled and at least one answered:
   // if all were declined or failed, Ask banks stays available to try again.
   const compared = useStore(comparison.board, (s) => {
@@ -52,6 +52,7 @@ export function AssistantPanel() {
         onReceipts={(receipts) => observeBankReceipts(receipts)}
         onNewChat={() => conversation.clear({ chat: true })}
         demo={{
+          launcher,
           start: () => {
             desk.beginDemo();
             conversation.reset();

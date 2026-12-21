@@ -1,6 +1,6 @@
 import type { BloodGroup } from "@bb/blood-rules";
-import { TOAST_CLEARANCE, TopBar, cn } from "@bb/ui";
-import { Droplet } from "lucide-react";
+import { TOAST_CLEARANCE, TopBar, Panel, Icon, cn } from "@bb/ui";
+import { Droplet, Network, ExternalLink } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useStore } from "zustand";
 import { desk } from "./desk/store.js";
@@ -10,13 +10,14 @@ import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { RequestTimeline } from "./screens/RequestTimeline.js";
 import { HoldPanel } from "./screens/HoldPanel.js";
 import { ResultsTable } from "./screens/ResultsTable.js";
-import { DESK } from "./sites.js";
+import { BANKS, DESK, originOf } from "./sites.js";
 
 /**
  * The hospital desk: the request, the rules at work, the offers and the timeline. This
  * site is always the hospital coordinator's; Northgate's staff work on Northgate's site.
  */
 export function App() {
+  const [launcher, setLauncher] = useState<HTMLDivElement | null>(null);
   const demo = useStore(desk.store, desk.inDemo);
   const recipient = useStore(desk.store, (s) => s.request?.recipient ?? null);
   const [picked, setPicked] = useState<BloodGroup | null>(null);
@@ -34,6 +35,39 @@ export function App() {
       >
         <h1 className="sr-only">Blood Bridge hospital desk</h1>
         <div className="flex min-w-0 flex-col gap-4">
+          <Panel title="The network" icon={Network} bodyClassName="space-y-3 p-4">
+            {!demo && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="max-w-md text-base">
+                  Find compatible red cells across three banks and request a hold for staff
+                  approval.
+                </p>
+                <div ref={setLauncher} className="empty:hidden" />
+              </div>
+            )}
+            <p className="text-sm text-muted">
+              Open a bank as staff to review holds or update sample stock.
+            </p>
+            <ul className="grid gap-2 md:grid-cols-3">
+              {BANKS.map((bank) => (
+                <li key={bank.id}>
+                  <a
+                    href={originOf(bank) + "/"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm hover:bg-subtle"
+                  >
+                    <span className="font-medium">{bank.name}</span>
+                    <span className="num ml-auto whitespace-nowrap text-muted">
+                      {bank.travelMinutes} min
+                    </span>
+                    <Icon icon={ExternalLink} className="text-muted" />
+                    <span className="sr-only">Open staff page in a new tab</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Panel>
           <RequestPanel key={demo ? "demo" : "desk"} onGroupChange={onGroupChange} />
           <CompatibilityView recipient={shown} preview={recipient === null && picked !== null} />
           <div id="desk-offers" tabIndex={-1}>
@@ -42,7 +76,7 @@ export function App() {
           <HoldPanel />
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and request progress">
-          <AssistantPanel />
+          <AssistantPanel launcher={launcher} />
           <RequestTimeline />
         </aside>
       </main>
