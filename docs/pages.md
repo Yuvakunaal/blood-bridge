@@ -1,5 +1,7 @@
 # Blood Bridge M1 deployment
 
+> Historical milestone document. See the [current deployment record](runbook-m3.md#current-deployment) for live origins, completed migrations and the nightly schedule. Do not repeat the initial setup on live data.
+
 > Sample data. Not for clinical use.
 
 Use one GitHub repository and two Cloudflare Pages projects. Both build from

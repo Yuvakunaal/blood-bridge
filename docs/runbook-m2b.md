@@ -1,5 +1,7 @@
 # Milestone 2b deployment runbook
 
+> Historical milestone document. See the [current deployment record](runbook-m3.md#current-deployment) for live origins, completed migrations and the nightly schedule. Do not repeat the initial setup on live data.
+
 For the owner. Every command that touches Cloudflare is yours to run. Nothing in this
 runbook was run against a live database or project by the coding agent.
 

@@ -1,5 +1,7 @@
 # Blood Bridge · Milestone 3
 
+> Historical milestone document. See the [current deployment record](runbook-m3.md#current-deployment) for live origins, completed migrations and the nightly schedule. Do not repeat the initial setup on live data.
+
 Sample data. Not for clinical use.
 
 Planning baseline is f321115. The owner reports four live Pages sites passing Stage 1 and a successful Riverside reservation. The live URLs supplied for this milestone supersede the provisional hostnames in the M2b handoff. This plan makes no live changes.
@@ -52,5 +54,3 @@ For steps 1–4, first reproduce each failure through migratedDb in the bank ser
 19. **Write SECURITY.md.** Describe implemented browser-only provider keys, private tab fields, per-bank consent, bank-window confirmation, injection handling, atomic writes, limits, refill and scheduled reset. Distinguish tested guarantees from shared sample data, unauthenticated staff access and heuristic free-text redaction. Cover production authentication, authorization, monitoring and data governance.
 20. **Rewrite README.** The live table lists only two sites. Provide four URLs, three-sentence overview, Mermaid flow, sample-only screenshots, security summary, template and SECURITY links, recursive clone of Yuvakunaal/blood-bridge and “Try it in 2 minutes” with guided demo first and optional own-key path. Verify links and inspect screenshots for sensitive content.
 21. **Draft docs/submission.md.** Follow section 16.4 from problem through implementation, security, impact, reusable template and honest limits. End with “Test it in 3 minutes” covering guided demo, “4 units of O negative, needed within 3 hours” with the judge’s own key, bank-tab approval, Hillview’s switch and all four live URLs. Time the walkthrough and flag any owner-only live verification.
-
-The next approval covers step 1 only.

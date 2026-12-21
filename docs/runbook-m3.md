@@ -2,6 +2,19 @@
 
 Sample data. Not for clinical use.
 
+## Current deployment
+
+The owner confirmed that main at `a7df919` deployed to all four Pages projects. Migrations 0005 and 0006 were applied and verified on all three D1 databases. The deployed `blood-bridge-nightly` Worker has all three production bindings and schedule `30 21 * * *` UTC (03:00 IST). The application limits are active. Dashboard rate-limit rules were skipped because these pages.dev hosts have no owner-controlled zone.
+
+| Live site | D1 binding | Database |
+| --- | --- | --- |
+| [Blood Bridge](https://blood-bridge-aqu.pages.dev/) | None | None |
+| [Northgate](https://northgate-blood-centre.pages.dev/) | NORTHGATE_DB | northgate-blood-centre |
+| [Riverside](https://riverside-blood-bank.pages.dev/) | RIVERSIDE_DB | riverside-blood-bank |
+| [Hillview](https://hillview-blood-centre.pages.dev/) | HILLVIEW_DB | hillview-blood-centre |
+
+**No migration replay or Worker reconfiguration is needed for the repository and documentation changes.** The procedures below record the original rollout for recovery or a new environment. Preserve any existing private Worker config. Check Worker logs and each bank's nightly audit entry to verify individual runs.
+
 ## Step 3 · Protect active split holds
 
 Owner only. Before pushing the Pages changes, verify each bank has migrations 0001 through 0004 as described in [the M2b runbook](runbook-m2b.md). The staged folders now also include 0005. Record a D1 recovery bookmark per bank. Do not run the reset scripts.
@@ -56,7 +69,7 @@ SELECT name,sql FROM sqlite_master WHERE name IN
 In Workers & Pages and D1 verify the same account owns the three production databases. From the repository root run the following once.
 
 ```sh
-cp apps/blood-bank/wrangler.nightly.example.json apps/blood-bank/wrangler.nightly.json
+cp -n apps/blood-bank/wrangler.nightly.example.json apps/blood-bank/wrangler.nightly.json
 pnpm --dir apps/blood-bank exec wrangler d1 list
 ```
 
