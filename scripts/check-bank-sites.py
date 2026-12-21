@@ -189,6 +189,20 @@ def check(browser, site, width, bank):
     assert (
         writes == ["holds/check", "holds", "holds/" + ref + "/approve"] and not errors
     ), (writes, errors)
+    refill = page.get_by_role("button", name="Refill sample stock")
+    refill.click()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    assert "refill" not in writes
+    refill.click()
+    confirm = page.get_by_role("button", name="Confirm refill")
+    scripted(confirm)
+    assert "refill" not in writes
+    confirm.click()
+    page.get_by_text("Sample stock refilled.", exact=True).wait_for()
+    refill.click()
+    confirm.click()
+    page.get_by_text("Please try again at", exact=False).wait_for()
+    assert writes.count("refill") == 2 and not errors, (writes, errors)
     ctx.close()
     print(site["id"], width, "passed, two calls per staff question, no console errors")
 

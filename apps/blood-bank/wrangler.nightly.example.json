@@ -1,0 +1,26 @@
+{
+  "name": "blood-bridge-nightly",
+  "main": "server/nightly.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["30 21 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "NORTHGATE_DB",
+      "database_name": "northgate-blood-centre",
+      "database_id": "NORTHGATE_ID"
+    },
+    {
+      "binding": "RIVERSIDE_DB",
+      "database_name": "riverside-blood-bank",
+      "database_id": "RIVERSIDE_ID"
+    },
+    {
+      "binding": "HILLVIEW_DB",
+      "database_name": "hillview-blood-centre",
+      "database_id": "HILLVIEW_ID"
+    }
+  ]
+}

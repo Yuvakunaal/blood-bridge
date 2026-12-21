@@ -2,6 +2,8 @@ import type { BankSite } from "@bb/schemas";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { createBankDb, type Refused } from "./bank-db.js";
+import { budget } from "./limits.js";
+import { restore } from "./maintenance.js";
 import type { Env } from "./d1.js";
 
 // Workers refuse code generation, so Zod runs its interpreted validators here.
@@ -103,6 +105,11 @@ export function createApp(options: AppOptions) {
     }
   }
 
+  async function limit(c: Context<{ Bindings: Env }>, action: string) {
+    const db = c.env?.[database.binding];
+    if (!db) throw new MissingDatabase();
+    return budget(db, c.req.header("cf-connecting-ip") ?? "local", action, now().getTime());
+  }
   const bankDb = (c: Context<{ Bindings: Env }>) => {
     const db = c.env?.[database.binding];
     if (!db) throw new MissingDatabase();
@@ -130,12 +137,21 @@ export function createApp(options: AppOptions) {
   };
 
   app.get("/stock", async (c) => c.json(await bankDb(c).readStock()));
-  app.put("/stock/:group", async (c) =>
-    send(c, await bankDb(c).editStock(c.req.param("group"), await body(c))),
-  );
+  app.post("/refill", async (c) => {
+    const db = c.env?.[database.binding];
+    if (!db) throw new MissingDatabase();
+    return send(c, await restore(db, options.site, now()));
+  });
+  app.put("/stock/:group", async (c) => {
+    const cap = await limit(c, "edit");
+    if (!cap.client) return send(c, { ok: false, status: 429, reason: cap.reason });
+    return send(c, await bankDb(c).editStock(c.req.param("group"), await body(c)));
+  });
   app.post("/holds/check", async (c) => send(c, await bankDb(c).checkHold(await body(c))));
   app.post("/holds", async (c) => {
-    const result = await bankDb(c).createHold(await body(c));
+    const cap = await limit(c, "create");
+    if (!cap.client) return send(c, { ok: false, status: 429, reason: cap.reason });
+    const result = await bankDb(c).createHold(await body(c), cap.client);
     if (!result.ok) return send(c, result);
     return c.json(result, result.duplicate ? 200 : 201);
   });
@@ -146,12 +162,16 @@ export function createApp(options: AppOptions) {
   app.get("/holds/:reference", async (c) =>
     send(c, await bankDb(c).lookup(c.req.param("reference"))),
   );
-  app.post("/holds/:reference/approve", async (c) =>
-    send(c, await bankDb(c).approveHold(c.req.param("reference"))),
-  );
-  app.post("/holds/:reference/reject", async (c) =>
-    send(c, await bankDb(c).rejectHold(c.req.param("reference"), await body(c))),
-  );
+  app.post("/holds/:reference/approve", async (c) => {
+    const cap = await limit(c, "approve");
+    if (!cap.client) return send(c, { ok: false, status: 429, reason: cap.reason });
+    return send(c, await bankDb(c).approveHold(c.req.param("reference")));
+  });
+  app.post("/holds/:reference/reject", async (c) => {
+    const cap = await limit(c, "reject");
+    if (!cap.client) return send(c, { ok: false, status: 429, reason: cap.reason });
+    return send(c, await bankDb(c).rejectHold(c.req.param("reference"), await body(c)));
+  });
 
   app.notFound((c) => c.json({ ok: false, reason: `No such ${shortName} API route.` }, 404));
   app.onError((error, c) => {

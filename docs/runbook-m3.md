@@ -25,3 +25,62 @@ GROUP BY request_ref HAVING COUNT(DISTINCT COALESCE(parent_reference, reference)
 ```
 
 If a definition differs or the second query returns rows, pause rollout and review the affected history. The migration prevents new overlaps and leaves prior decisions intact. If a bank failed to migrate, correct the error and repeat for that bank. A Pages rollback can keep the guard. If the guard itself must be removed, pause writes first, drop only trigger holds_active_child_guard and index holds_active_children, and reapply the corrected migration before resuming writes.
+
+## Step 13 · Shared sample data
+
+### Before pushing main
+
+1. Complete the 0005 checks above on all three live databases. Record fresh recovery bookmarks in D1. Leave scheduled maintenance off during rollout.
+2. Apply additive, repeatable 0006 from the repository root while the previous code is running. It adds accounting tables, serial tracking and guards. It preserves current rows. Existing holds have no recorded client and stay unassigned.
+
+```sh
+pnpm --dir apps/blood-bank exec wrangler d1 execute northgate-blood-centre --remote --file migrations/0006_demo.sql
+pnpm --dir apps/blood-bank exec wrangler d1 execute riverside-blood-bank --remote --file migrations/0006_demo.sql
+pnpm --dir apps/blood-bank exec wrangler d1 execute hillview-blood-centre --remote --file migrations/0006_demo.sql
+```
+
+3. In each D1 console check for eight rows, zero invalid ranges, one salt and three triggers. Compare the definitions with 0006, including the client and write tables. Stop on a mismatch.
+
+```sql
+SELECT count(*) AS groups_present, sum(next_free < serial + units) AS invalid FROM stock_live;
+SELECT count(*) FROM client_salt WHERE id=1;
+SELECT name,sql FROM sqlite_master WHERE name IN
+ ('five_pending','serial_start','serial_advance','write_budget','hold_clients');
+```
+
+4. Confirm each Pages production project still binds its own D1 database and receives the default Cloudflare visitor IP header. Keep “Remove visitor IP headers” off and avoid rewriting the client IP. No new Pages binding is needed. The app uses [CF-Connecting-IP](https://developers.cloudflare.com/fundamentals/reference/http-request-headers/#cf-connecting-ip) and ignores forwarded lists. Missing addresses share a fallback bucket. A salted digest expires from accounting on subsequent writes or nightly cleanup. The four separate rolling limits are 30 attempts per hour per IP per bank for creates, approvals, rejections and edits. Five pending confirmations per IP per bank are allowed. A split at one bank counts once. Refill has a separate one-minute cooldown shared by that bank.
+5. Push with `git push origin main`. Wait for four successful Pages builds. Open each staff page and /api/stock, check eight groups, then check the desk demo and a read-only bank comparison. On a low bank confirm a refill, check the version advances once and verify pending holds are unchanged. A second attempt within a minute should give a retry time.
+
+### After Pages smoke checks · nightly Worker
+
+In Workers & Pages and D1 verify the same account owns the three production databases. From the repository root run the following once.
+
+```sh
+cp apps/blood-bank/wrangler.nightly.example.json apps/blood-bank/wrangler.nightly.json
+pnpm --dir apps/blood-bank exec wrangler d1 list
+```
+
+Replace the three placeholder IDs in the ignored copy with the UUIDs for the exact matching database names. Verify all three mappings before deploying. Keep the checked-in template unchanged.
+
+```sh
+pnpm --dir apps/blood-bank exec wrangler deploy --dry-run -c wrangler.nightly.json
+pnpm --dir apps/blood-bank exec wrangler deploy -c wrangler.nightly.json
+```
+
+Verify the [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) on blood-bridge-nightly is `30 21 * * *` UTC, daily at 03:00 IST. No public route is required. After the first run check Worker logs for each bank and run the query below on each D1. Compare stock to that bank’s sites JSON, the same source used by local reset. A new approval after the job may already have reduced it.
+
+```sql
+SELECT key,value FROM meta WHERE key IN ('nightly','stock_version');
+SELECT at,event FROM audit WHERE event='nightly' ORDER BY id DESC LIMIT 2;
+SELECT blood_group,units,serial FROM stock_live ORDER BY position;
+```
+
+Each bank commits independently, once per schedule day. A retry skips successful banks. All groups receive fresh ranges, even above-seed groups return to seed, and only confirmation families entirely older than 24 hours are removed. If a bank fails, fix its binding or migration and redeploy. Use refill for immediate shortages and verify the next scheduled run. To stop maintenance set crons to [] in the ignored config, redeploy and verify removal. Before rolling Pages back, disable the schedule. Keep additive database objects. After a serial rolls past 9999 the old code cannot interpret higher digits, so fix forward in that case. Never run the destructive reset on live data.
+
+### Optional dashboard protection
+
+The current shared pages.dev hostnames have no owner-controlled zone for these rules. The application limits work there. For an additional layer use [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) on proxied zones you control. Check the zone plan permits the number of rules and hostname filters needed. A custom-domain rule leaves the original pages.dev address reachable. Plan any origin, manifest and consent changes together before moving traffic.
+
+1. For each bank select its zone in Cloudflare, open Security rules and choose Create rule → Rate limiting rules. Follow the [dashboard instructions](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/).
+2. Name it for the bank. Match Hostname equals its bank hostname AND URI Path starts with /api/. On a dedicated bank zone use just the path if hostname matching is unavailable.
+3. Count by IP. Start at 100 requests per 10 seconds, block for 10 seconds and deploy. Repeat for the two other hosts. Check Security events and normal dashboard polling from a shared IP before tightening. These broad burst limits supplement the individual write limits.

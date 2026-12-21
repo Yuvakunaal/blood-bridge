@@ -56,7 +56,7 @@ export const StockRowSchema = z.strictObject({
   /** Null when there are no units. */
   earliestExpiry: IsoDateSchema.nullable(),
   updatedAt: IsoDateTimeSchema,
-  unitIds: z.array(z.string().regex(/^[A-Z]{2,4}-[A-Z]{2,3}-\d{4}$/)).max(999),
+  unitIds: z.array(z.string().regex(/^[A-Z]{2,4}-[A-Z]{2,3}-\d{4,}$/)).max(999),
   /** When staff last edited this row, or null when no edit is recorded. */
   editedAt: IsoDateTimeSchema.nullable().optional(),
 });

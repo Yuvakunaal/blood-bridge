@@ -132,6 +132,7 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     refresh,
     refreshStock,
     refreshHolds,
+    refill: api.refill,
     stockEdits: api.stockEdits,
     holdHistory: api.holdHistory,
 

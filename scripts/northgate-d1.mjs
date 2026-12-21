@@ -83,6 +83,9 @@ export function migrateLocal(site) {
 export function resetLocal(site) {
   migrateLocal(site);
   const sql = [
+    "DELETE FROM hold_clients;",
+    "DELETE FROM write_budget;",
+    "DELETE FROM meta WHERE key IN ('nightly','refill');",
     "DELETE FROM holds;",
     "DELETE FROM audit;",
     "DELETE FROM stock;",

@@ -108,6 +108,7 @@ export function createBankApi({
   }
 
   return {
+    refill: () => call<{ ok: true; groups: number }>("POST", "refill"),
     stock: () => call<ApiStock>("GET", "stock"),
     editStock: (
       group: string,

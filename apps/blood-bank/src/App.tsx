@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { bank } from "./bank.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { BankDetails } from "./screens/BankDetails.js";
+import { Refill } from "./screens/Refill.js";
 import { BreakDemo } from "./screens/BreakDemo.js";
 import { HoldsInbox } from "./screens/HoldsInbox.js";
 import { StockTable } from "./screens/StockTable.js";
@@ -45,6 +46,7 @@ export function App() {
           {BANK.id === "hillview" && <BreakDemo />}
           <HoldsInbox />
           <StockTable />
+          <Refill />
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Assistant and bank details">
           <AssistantPanel />

@@ -1,3 +1,4 @@
+import { waitMessage } from "./limits.js";
 import { isCompatible, MAX_UNITS, formatGroup, type BloodGroup } from "@bb/blood-rules";
 import { BloodGroupSchema, IsoDateSchema, IsoDateTimeSchema, describeIssues } from "@bb/schemas";
 import type { BankSite } from "@bb/schemas";
@@ -30,7 +31,7 @@ export const HOLD_TTL_MINUTES = 60;
 export interface Refused {
   ok: false;
   reason: string;
-  status: 400 | 404 | 409;
+  status: 400 | 404 | 409 | 429;
   field?: string;
 }
 
@@ -47,7 +48,7 @@ interface StockDbRow {
   units: number;
   earliest_expiry: string | null;
   updated_at: string;
-  first_serial: number;
+  serial: number;
   pinned: number;
   seed_minutes_ago: number;
   seed_expires_in_days: number;
@@ -196,7 +197,7 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
       .bind(at, event, reference, JSON.stringify(detail));
 
   const stockRow = (group: BloodGroup) =>
-    db.prepare("SELECT * FROM stock WHERE blood_group = ?").bind(group).first<StockDbRow>();
+    db.prepare("SELECT * FROM stock_live WHERE blood_group = ?").bind(group).first<StockDbRow>();
 
   const heldUnits = async (group: BloodGroup) => {
     const row = await db
@@ -266,7 +267,7 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
     const at = now();
     await expireHolds(at);
     const [rows, held, version, edits] = await Promise.all([
-      db.prepare("SELECT * FROM stock ORDER BY position").all<StockDbRow>(),
+      db.prepare("SELECT * FROM stock_live ORDER BY position").all<StockDbRow>(),
       db
         .prepare(
           "SELECT blood_group, SUM(units) AS held FROM holds WHERE status = 'pending' GROUP BY blood_group",
@@ -292,7 +293,7 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
         group: row.blood_group,
         units: row.units,
         ...effective(row, at),
-        unitIds: unitIds(site.unitPrefix, row.blood_group, row.first_serial, row.units),
+        unitIds: unitIds(site.unitPrefix, row.blood_group, row.serial, row.units),
         held: heldBy.get(row.blood_group) ?? 0,
         editedAt: editedBy.get(row.blood_group) ?? null,
       })),
@@ -434,6 +435,7 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
   /** Save a pending hold. The same request sent again returns the first hold. */
   async function createHold(
     body: unknown,
+    client: string,
   ): Promise<{ ok: true; hold: ApiHold; duplicate: boolean } | Refused> {
     const parsed = NewHoldSchema.safeParse(body);
     if (!parsed.success) return refuse(400, `Hold not saved: ${describeIssues(parsed.error)}.`);
@@ -472,8 +474,8 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
     const at = iso(now());
     const reference = `${holdPrefix}-${randomCode(random)}`;
     try {
-      await db.batch(
-        [check, ...(check.additional ?? [])].flatMap((line, i) => {
+      await db.batch([
+        ...[check, ...(check.additional ?? [])].flatMap((line, i) => {
           const ref = i === 0 ? reference : `${holdPrefix}-${randomCode(random)}`;
           return [
             db
@@ -497,8 +499,25 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
             }),
           ];
         }),
-      );
+        db
+          .prepare("INSERT INTO hold_clients VALUES (?,?,?)")
+          .bind(reference, client, Date.parse(at) + HOLD_TTL_MINUTES * 60000),
+      ]);
     } catch (error) {
+      if (/pending client limit/i.test(String(error))) {
+        const first = await db
+          .prepare(
+            `SELECT min(until_ms) AS until FROM hold_clients c WHERE client=? AND EXISTS
+        (SELECT 1 FROM holds h WHERE h.status='pending' AND COALESCE(h.parent_reference,h.reference)=c.root)`,
+          )
+          .bind(client)
+          .first<{ until: number }>();
+        return refuse(
+          429,
+          "Five requests are pending from this connection. Check their status or wait for a decision. " +
+            waitMessage(first?.until ?? now().getTime()),
+        );
+      }
       // A concurrent confirmation may have claimed the request or the last units.
       const stockChanged = /stock changed during confirmation/i.test(String(error));
       if (!stockChanged && !/unique|constraint|duplicate request/i.test(String(error))) throw error;
@@ -606,7 +625,7 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
     const decision = randomCode(random, 12);
     // Claim this exact range in the batch. Another approval can advance the serial
     // while leaving enough units for both holds.
-    const ids = unitIds(site.unitPrefix, hold.group, row.first_serial, hold.units);
+    const ids = unitIds(site.unitPrefix, hold.group, row.serial, hold.units);
     const mine = "EXISTS (SELECT 1 FROM holds WHERE reference = ? AND decision_id = ?)";
     await db.batch([
       db
@@ -617,9 +636,9 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
              AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-${HOLD_TTL_MINUTES} minutes')
              AND blood_group = ? AND units = ?
              AND EXISTS (
-               SELECT 1 FROM stock
+               SELECT 1 FROM stock_live AS stock
                WHERE stock.blood_group = holds.blood_group AND stock.units >= holds.units
-                 AND first_serial = ?
+                 AND serial = ?
                  AND CASE WHEN pinned = 1 THEN earliest_expiry
                           ELSE date(?, '+' || seed_expires_in_days || ' days')
                      END >= date(holds.needed_by)
@@ -634,12 +653,12 @@ export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
           t,
           hold.group,
           hold.units,
-          row.first_serial,
+          row.serial,
           t,
         ),
       db
         .prepare(
-          `UPDATE stock SET units = units - ?, first_serial = first_serial + ?,
+          `UPDATE stock SET units = units - ?, first_serial = (first_serial + ?) % 10000,
            updated_at = (SELECT decided_at FROM holds WHERE reference = ?),
            earliest_expiry = CASE WHEN units - ? <= 0 THEN NULL WHEN pinned = 1 THEN earliest_expiry
              ELSE date((SELECT decided_at FROM holds WHERE reference = ?), '+' || seed_expires_in_days || ' days') END, pinned = 1 WHERE blood_group = ? AND units >= ? AND ${mine}`,

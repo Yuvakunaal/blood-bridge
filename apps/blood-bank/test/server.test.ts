@@ -798,7 +798,7 @@ describe("split request ownership", () => {
   );
 
   it("checks active children again when a competing root has already been rejected", async () => {
-    beforeBatch(4, async () => {
+    beforeBatch(5, async () => {
       await start();
     });
     expect((await place(split)).status).toBe(409);
@@ -810,7 +810,7 @@ describe("split request ownership", () => {
 
   it("returns the same split for concurrent identical confirmations and later retries", async () => {
     let saved: ApiHold | undefined;
-    beforeBatch(4, async () => {
+    beforeBatch(5, async () => {
       const result = await place(split);
       expect(result.status).toBe(201);
       saved = (result.body as { hold: ApiHold }).hold;
@@ -824,5 +824,51 @@ describe("split request ownership", () => {
     });
     expect((await place({ ...split, additional: [{ group: "O-", units: 2 }] })).status).toBe(409);
     expect(db.sqlite.prepare("SELECT reference FROM holds").all()).toHaveLength(2);
+  });
+});
+
+describe("shared demo controls", () => {
+  const refill = () => call("POST", "/refill");
+  it("refills below seed once, preserves higher groups and holds, and audits only changed rows", async () => {
+    await place();
+    await call("PUT", "/stock/O-", { units: 3, earliestExpiry: "2026-12-22" });
+    await call("PUT", "/stock/A+", { units: 21, earliestExpiry: "2026-12-22" });
+    const prev = await stock();
+    const holds = db.sqlite.prepare("SELECT * FROM holds").all();
+    const pair = await Promise.all([refill(), refill()]);
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 429]);
+    expect(pair.find((r) => r.status === 200)?.body).toEqual({ ok: true, groups: 1 });
+    expect(db.sqlite.prepare("SELECT * FROM holds").all()).toEqual(holds);
+    expect(await row("O-")).toMatchObject({
+      units: 6,
+      earliestExpiry: "2026-12-27",
+      unitIds: expect.arrayContaining(["NGB-ON-4006"]),
+    });
+    expect((await row("A+")).units).toBe(21);
+    expect((await stock()).stockVersion).toBe(prev.stockVersion + 1);
+    expect(db.sqlite.prepare("SELECT * FROM audit WHERE event='refill'").all()).toHaveLength(1);
+    minutes(1);
+    expect((await refill()).body).toEqual({ ok: true, groups: 0 });
+    expect((await stock()).stockVersion).toBe(prev.stockVersion + 1);
+  });
+  it("rejects an edit and an approval that raced a refill, then approves fresh IDs", async () => {
+    await place();
+    await call("PUT", "/stock/O-", { units: 3, earliestExpiry: "2026-12-22" });
+    beforeBatch(3, async () => {
+      await refill();
+    });
+    expect(
+      (await call("PUT", "/stock/O-", { units: 2, earliestExpiry: "2026-12-22" })).status,
+    ).toBe(409);
+    minutes(1);
+    await call("PUT", "/stock/O-", { units: 3, earliestExpiry: "2026-12-22" });
+    beforeBatch(4, async () => {
+      await refill();
+    });
+    const approve = () => call("POST", "/holds/NGH-AAAAAB/approve");
+    expect((await approve()).status).toBe(409);
+    expect((await approve()).body).toMatchObject({
+      hold: { unitIds: ["NGB-ON-4012", "NGB-ON-4013"] },
+    });
   });
 });
