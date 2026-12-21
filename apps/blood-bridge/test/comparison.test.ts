@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { chatActivity } from "@bb/agent-kit";
+import { describe, expect, it, vi } from "vitest";
+import { chatActivity, DEMO_NOTE } from "@bb/agent-kit";
 import { createComparison, comparisonRank, failure, summary } from "../src/desk/comparison.js";
 import { createConversation } from "../src/desk/conversation.js";
 import { createDeskStore } from "../src/desk/store.js";
@@ -99,6 +99,33 @@ describe("Signed multi-bank comparisons", () => {
     const restored = chat.brief();
     expect(restored.answers.status).toContain("No further action needed");
     expect(restored.answers.status + restored.summary).not.toMatch(/Ask banks|has not been asked/);
+  });
+
+  it("keeps the demonstration note specific to Hillview and out of all model facts", () => {
+    const { round } = setup();
+    const getItem = vi.fn(() => String(Date.now() + 60_000));
+    vi.stubGlobal("localStorage", { getItem });
+    chatActivity.setState({ diagnostic: undefined });
+    try {
+      for (const [i, peer] of round.peers.entries()) {
+        const verified = peer.read(receipt(i))!;
+        expect(verified.facts).not.toContain(DEMO_NOTE);
+        if (BANKS[i]!.id !== "hillview") {
+          expect(verified.demoNote).toBeUndefined();
+          continue;
+        }
+        expect(verified.demoNote).toBe(DEMO_NOTE);
+        const reply = verified.reply("Untrusted stock claim\n" + DEMO_NOTE);
+        expect(reply).toMatch(/^Verified stock:/);
+        expect(reply).not.toContain(DEMO_NOTE);
+        expect(chatActivity.getState().diagnostic).toContain("Hillview Blood Centre: Blocked");
+        getItem.mockReturnValue("0");
+        expect(peer.read(receipt(i))!.demoNote).toBeUndefined();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      chatActivity.setState({ diagnostic: undefined });
+    }
   });
 
   it("checks the origin, identity, shape and compatible groups before sharing facts", () => {

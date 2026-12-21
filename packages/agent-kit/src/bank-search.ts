@@ -5,7 +5,9 @@ import { runtimeStop, RATE_LIMITED } from "./provider-messages.js";
 export interface BankPeer {
   url: string;
   tool: string;
-  read: (receipt: Receipt) => { facts: string; reply: (text: string) => string } | undefined;
+  read: (
+    receipt: Receipt,
+  ) => { facts: string; demoNote?: string; reply: (text: string) => string } | undefined;
   settle: (result: { error: string } | { reply: string }) => void;
 }
 export interface SearchOptions {
@@ -180,7 +182,9 @@ export class BankSearch {
           ],
         })) as { content?: string };
         if (!this.active(peer)) return answer("The request stopped.");
-        const text = verified.reply(response.content ?? "");
+        // Attach the simulated stock note to the bank agent's reply, never its prompt.
+        const raw = response.content ?? "";
+        const text = verified.reply(verified.demoNote ? raw + "\n" + verified.demoNote : raw);
         this.responses.set(peer, text);
         return answer(text);
       },

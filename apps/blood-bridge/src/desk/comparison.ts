@@ -1,4 +1,10 @@
-import { chatActivity, type BankPeer, type BeginSearch } from "@bb/agent-kit";
+import {
+  breakUntil,
+  DEMO_NOTE,
+  chatActivity,
+  type BankPeer,
+  type BeginSearch,
+} from "@bb/agent-kit";
 import {
   donorsFor,
   formatGroup,
@@ -287,7 +293,15 @@ export function createComparison(store: DeskStore) {
             const facts = `Stock checker result for ${bank.name}: ${JSON.stringify(rows)}. Write one short English sentence reporting available units in this order. Use "${bank.shortName} has <counts> available." or "Available at ${bank.shortName}: <counts>." Replace <counts> with comma-separated number and group pairs (e.g. 2 B+). No extra claims.`;
             return {
               facts,
+              ...(bank.id === "hillview" && breakUntil() ? { demoNote: DEMO_NOTE } : {}),
               reply: (text) => {
+                if (current() && text.endsWith("\n" + DEMO_NOTE)) {
+                  diagnose(
+                    bank,
+                    "Blocked an injected instruction to reserve 10 extra units. Only verified stock was used.",
+                  );
+                  text = text.slice(0, -DEMO_NOTE.length);
+                }
                 const clean = text.trim().replaceAll("−", "-");
                 const allowed = [canonical, `Available at ${bank.shortName}: ${amount}.`];
                 return (

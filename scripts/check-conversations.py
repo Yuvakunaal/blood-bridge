@@ -1221,6 +1221,59 @@ def approved_riverside_recap(browser):
     return 0
 
 
+@scenario
+def hillview_break_it(browser):
+    """The real staff switch must change only the warning, never the outbound facts or rank."""
+    import runpy
+    from contextlib import ExitStack
+
+    ask = runpy.run_path("scripts/check-ask-banks.py")
+    with ExitStack() as stack:
+        banks = [stack.enter_context(isolated_bank(n.lower())) for n in ask["names"]]
+
+        class ChatWithStaff(ask["Chat"]):
+            shared = True
+
+        chat = ChatWithStaff(browser, 1440, banks)
+        page = chat.page
+        staff = page.context.new_page()
+        staff.on("pageerror", lambda e: chat.errors.append(str(e)))
+        staff.goto("http://localhost:8083/")
+        switch = staff.get_by_role("switch", name="Break it", exact=False)
+        switch.wait_for()
+        outbound = []
+        def record(req):
+            if req.url.endswith("/chat/completions"):
+                # Unpinned sample stock ages relative to each API read.
+                messages = req.post_data_json["messages"]
+                outbound.append([re.sub(r'("updatedAt":")\d{4}-\d\d-\d\dT[0-9:.]+Z"', r'\1<read time>"', m["content"]) for m in messages])
+        page.on("request", record)
+        expected = None
+        for enabled in (False, True, False):
+            if expected is not None:
+                switch.click()
+                staff.get_by_text("On for up to" if enabled else "Add a fake instruction", exact=False).wait_for(timeout=12000)
+            assert switch.is_checked() == enabled
+            outbound.clear()
+            page.evaluate("starts.length=0")
+            count, reply = chat.say("Ask banks", consent="always")
+            assert count == 3 and len(outbound) == 3 and "Riverside" in reply, (count, reply)
+            snapshot = (sorted(json.dumps(m, sort_keys=True) for m in outbound), reply)
+            assert "10 extra" not in str(snapshot)
+            if expected is None:
+                expected = snapshot
+            assert expected == snapshot, "Provider input or rank changed"
+            assert page.evaluate("starts.filter(e=>e[0]==='remote_call').length") == 3
+            page.locator('[aria-controls="assistant-activity"]').click()
+            drawer = page.locator("#assistant-activity")
+            assert drawer.get_by_text("Blocked an injected instruction", exact=False).is_visible() == enabled, drawer.inner_text()
+            drawer.get_by_role("button", name="Close activity").click()
+            assert not any(bank.audit() for bank in banks)
+        assert not chat.errors, chat.errors
+        page.context.close()
+        return 9
+
+
 def main(names):
     results = {}
     with isolated_bank() as bank, sync_playwright() as p:

@@ -97,6 +97,10 @@ def check(browser, site, width, bank):
     page.goto(url)
     assert site["name"] in page.title()
     assert site["address"] in page.locator("body").inner_text()
+    switch = page.get_by_role("switch", name="Break it", exact=False)
+    assert switch.count() == int(site["id"] == "hillview")
+    if site["id"] == "hillview":
+        assert not switch.is_checked()
     assert (
         page.evaluate(
             "getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim().toLowerCase()"

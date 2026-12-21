@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { bank } from "./bank.js";
 import { AssistantPanel } from "./screens/AssistantPanel.js";
 import { BankDetails } from "./screens/BankDetails.js";
+import { BreakDemo } from "./screens/BreakDemo.js";
 import { HoldsInbox } from "./screens/HoldsInbox.js";
 import { StockTable } from "./screens/StockTable.js";
 import { BANK } from "./sites.js";
@@ -42,6 +43,7 @@ export function App() {
       >
         <h1 className="sr-only">{BANK.name}: staff desk</h1>
         <div className="flex min-w-0 flex-col gap-4">
+          {BANK.id === "hillview" && <BreakDemo />}
           <HoldsInbox />
           <StockTable />
         </div>
