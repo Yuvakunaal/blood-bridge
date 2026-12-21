@@ -17,10 +17,10 @@
   --color-subtle: #fafaf9; /* table header, row hover */
   --color-hover: #efefed; /* a control under the pointer */
   --color-line: #e4e4e2; /* borders, dividers */
-  --color-line-strong: #c9c9c6; /* inputs, emphasised borders */
+  --color-line-strong: #aaa9a4; /* inputs, emphasised borders */
   --color-fg: #1c1c1a; /* body text */
   --color-muted: #57574f; /* secondary text, 7:1 on white */
-  --color-faint: #73736b; /* hints, 4.7:1 on white */
+  --color-faint: #686861; /* hints on light surfaces */
 
   /* Actions: one dark primary, white text at 14:1 */
   --color-primary: #24292f;
@@ -93,10 +93,10 @@
   --color-subtle: #222220;
   --color-hover: #2b2b28;
   --color-line: #2f2f2c;
-  --color-line-strong: #4f4f4a;
+  --color-line-strong: #696963;
   --color-fg: #ededea; /* 14.9:1 on surface */
   --color-muted: #aeaea6; /* 7.8:1 */
-  --color-faint: #8f8f87; /* 5.4:1 */
+  --color-faint: #a09f97; /* hints on dark surfaces */
 
   --color-primary: #ededea;
   --color-primary-hover: #d6d6d2;

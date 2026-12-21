@@ -41,12 +41,9 @@ export async function writeIcons(site, dir) {
   const { logo, accent } = site.kind === "desk" ? { logo: "bridge", accent: "#B42318" } : site;
   if (!Object.hasOwn(marks, logo) || !/^#[0-9a-f]{6}$/i.test(accent))
     throw new Error("Invalid site icon");
-  const lightInk = accent.replace(/[0-9a-f]{2}/gi, (pair) =>
-    Math.round(parseInt(pair, 16) * 0.55 + 255 * 0.45).toString(16),
-  );
   const deck = logo === "bridge" ? '<path d="M7 12Q16 7 25 12V16Q16 11 7 16ZM8 19H24V22H8Z"/>' : "";
   const svg = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="${accent}"><style>@media(prefers-color-scheme:dark){svg{fill:${lightInk}}}</style><path fill-rule="evenodd" d="${marks[logo]}"/>${deck}</svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="${accent}"><path fill-rule="evenodd" d="${marks[logo]}"/>${deck}</svg>`,
   );
   const png = await sharp(svg).png().toBuffer();
   const apple = await sharp(svg, { density: 324 })

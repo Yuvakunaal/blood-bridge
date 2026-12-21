@@ -18,7 +18,8 @@ it("renders distinct site marks and correctly sized fallback and touch icons", a
       await writeIcons(site, dir);
       const svg = readFileSync(path.join(dir, "favicon.svg"), "utf8");
       const color = "accent" in site ? site.accent : "#B42318";
-      expect(svg).toContain(color);
+      expect(svg).toContain(`fill="${color}"`);
+      expect(svg).not.toContain("prefers-color-scheme");
       const pixels = await sharp(Buffer.from(svg))
         .resize(16, 16)
         .extractChannel("alpha")

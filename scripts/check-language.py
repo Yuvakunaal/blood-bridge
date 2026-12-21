@@ -1,4 +1,4 @@
-"""Exercise every site's origin-local chat switch in one fresh Chrome profile."""
+"""Exercise every site's page-local chat switch in one fresh Chrome profile."""
 
 from playwright.sync_api import sync_playwright
 
@@ -27,9 +27,13 @@ def check(page, url, width):
         return h.scrollWidth<=h.clientWidth+1 && box.right<=innerWidth &&
          [g,h.querySelector('[aria-label=Activity]')].every(e=>Math.abs(mid(e)-mid(h.querySelector('h2')))<3)
     }"""), (url, width)
+    # Existing visitors may still have the previous preference in storage.
+    page.evaluate("localStorage.setItem('bb.assistant.language', 'Hinglish')")
     page.reload()
-    assert mix.get_attribute("aria-pressed") == "true"
     page.locator(".ns-msg.bot").first.wait_for(state="attached")
+    assert en.get_attribute("aria-pressed") == "true"
+    assert mix.get_attribute("aria-pressed") == "false"
+    assert page.locator("#ns-msgs").inner_text() == before, (url, width)
 
 
 with sync_playwright() as pw:

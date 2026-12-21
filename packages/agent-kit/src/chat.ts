@@ -8,33 +8,20 @@ import type { RuntimeEngine } from "./runtime-types.js";
  * history the model reads next turn. The runtime is not edited.
  */
 
+export function selectHinglish(hinglish: boolean) {
+  chatActivity.setState({ hinglish });
+}
+
 /**
  * active: a turn runs, so choices and chips hide and nothing is sent twice.
  * demo: the guided demo runs on its script, which makes no AI calls.
  */
-const languageKey = "bb.assistant.language";
-export function savedHinglish() {
-  try {
-    return localStorage.getItem(languageKey) === "Hinglish";
-  } catch {
-    return false;
-  }
-}
-export function selectHinglish(hinglish: boolean) {
-  chatActivity.setState({ hinglish });
-  try {
-    localStorage.setItem(languageKey, hinglish ? "Hinglish" : "English");
-  } catch {
-    /* Private browsing can still use the in-memory choice. */
-  }
-}
-
 export const chatActivity = createStore<{
   redacted?: boolean;
   diagnostic?: string | undefined;
   /** A calm note about the last turn, such as an answer written from a bank's records. */
   notice?: string | undefined;
-  /** Reply preference for this origin, independent of the input and transcript. */
+  /** Reply preference for this page load, independent of the input and transcript. */
   hinglish: boolean;
   active: boolean;
   demo: boolean;
@@ -44,7 +31,7 @@ export const chatActivity = createStore<{
    */
   followUp: string | null;
 }>()(() => ({
-  hinglish: savedHinglish(),
+  hinglish: false,
   active: false,
   demo: false,
   followUp: null,
