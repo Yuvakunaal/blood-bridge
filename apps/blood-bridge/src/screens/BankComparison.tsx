@@ -5,6 +5,7 @@ import { ListOrdered } from "lucide-react";
 import { useStore } from "zustand";
 import { comparisonRank, recommendation, failure, type Comparison } from "../desk/comparison.js";
 import { desk } from "../desk/store.js";
+import { AllocationBar } from "./AllocationBar.js";
 import { BANKS, originOf } from "../sites.js";
 
 export function BankComparison({ state }: { state: Comparison }) {
@@ -29,6 +30,11 @@ export function BankComparison({ state }: { state: Comparison }) {
               (pick ? recommendation(rank, mixed, state) : "")
             : recommendation(rank, mixed, state)}
       </div>
+      {!pending && !state.limited && (
+        <div className="border-b border-line">
+          <AllocationBar label="Comparison coverage" plan={pick?.legs ?? []} />
+        </div>
+      )}
       {!state.limited && (
         <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
           {BANKS.map((bank) => {

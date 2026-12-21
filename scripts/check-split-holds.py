@@ -40,6 +40,16 @@ def check(browser, width, lost=False):
         print(width, calls, reply)
         assert calls == 3 and "Riverside 8" in reply and "Northgate 1" in reply
 
+        def coverage(label, approved):
+            area = page.get_by_role("region", name=label + " coverage")
+            text = area.inner_text()
+            assert f"{approved} of 9" in text and f"{9-approved} still uncovered" in text, text
+            assert area.evaluate("el => el.scrollWidth <= el.clientWidth")
+            return area
+
+        proposed = coverage("Comparison", 0)
+        assert proposed.get_by_role("row", name="Riverside 0 0 8").count() == 1
+
         def reserve(name, amount, confirm=True):
             before = chat.model.calls
             page.get_by_role(
@@ -84,14 +94,21 @@ def check(browser, width, lost=False):
         assert not banks[0].created
         reserve("Northgate", 1)
         assert len(banks[0].created) == 1
+        for label in ("Comparison", "Hold"):
+            assert coverage(label, 0).get_by_role("row", name="Riverside 0 8").count() == 1
         banks[1].approve(next(iter(banks[1].created)))
         count, reply = chat.say("Check hold status")
         print(count, reply)
         assert (
             count == 2 and "Riverside approved" in reply and "Northgate staff" in reply
         )
+        for label in ("Comparison", "Hold"):
+            bar = coverage(label, 8)
+            assert bar.get_by_role("row", name="Riverside 8 0").count() == 1
+            assert bar.get_by_role("row", name="Northgate 0 1").count() == 1
         page.reload()
         page.wait_for_selector("#ns-send")
+        coverage("Hold", 8)
         assert chat.say("Reserve at Riverside")[0] == 0
         assert not chat.errors, chat.errors
         assert "Approved by Riverside" in page.locator("body").inner_text()

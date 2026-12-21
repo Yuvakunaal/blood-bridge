@@ -238,7 +238,9 @@ it("shows the reserved quantity and badge only after bank approval", () => {
     ).toBe(true);
   });
   expect(screen.queryByText("Reserved")).toBeNull();
-  expect(screen.getByRole("table")).not.toHaveTextContent("2 reserved");
+  const offersTable = () =>
+    screen.getByRole("columnheader", { name: "Units at time of offer" }).closest("table");
+  expect(offersTable()).not.toHaveTextContent("2 reserved");
   act(() => {
     desk.updateHold("northgate", {
       ok: true,
@@ -249,10 +251,10 @@ it("shows the reserved quantity and badge only after bank approval", () => {
     });
   });
   expect(screen.getByText("Reserved")).toBeInTheDocument();
-  expect(screen.getByRole("table")).toHaveTextContent("4 offered");
+  expect(offersTable()).toHaveTextContent("4 offered");
   // The figure is the bank's at the time of its offer, not live stock (9).
   expect(screen.getByRole("columnheader", { name: "Units at time of offer" })).toBeInTheDocument();
-  expect(screen.getByRole("table")).toHaveTextContent("2 reserved");
+  expect(offersTable()).toHaveTextContent("2 reserved");
   act(() => {
     desk.newRequest();
   });

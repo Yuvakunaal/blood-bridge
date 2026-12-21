@@ -12,7 +12,8 @@ import { Hand, MessageSquare } from "lucide-react";
 import { useStore } from "zustand";
 import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
 import { BANKS } from "../sites.js";
-import { desk, remainingUnits, type DeskHold } from "../desk/store.js";
+import { AllocationBar } from "./AllocationBar.js";
+import { desk, type DeskHold } from "../desk/store.js";
 
 const BADGE: Record<DeskHold["status"], (bank: string) => { status: Status; label: string }> = {
   pending: (bank) => ({ status: "pending", label: `Waiting for ${bank} staff` }),
@@ -32,7 +33,6 @@ export function HoldPanel() {
   const state = useStore(desk.store);
   const active = useStore(chatActivity, (s) => s.active);
   if (!state.holds.length && !state.uncertain) return null;
-  const remaining = remainingUnits(state);
   return (
     <>
       {state.uncertain ? (
@@ -45,12 +45,10 @@ export function HoldPanel() {
             Check hold status
           </Button>
         </Panel>
-      ) : (
-        <p className="text-sm font-medium">
-          {remaining} {remaining === 1 ? "unit" : "units"} still needed after pending and approved
-          holds.
-        </p>
-      )}
+      ) : null}
+      <div className="overflow-hidden rounded-md border border-line">
+        <AllocationBar label="Hold coverage" />
+      </div>
       {state.holds.map((h) => (
         <HoldCard key={h.bankId} hold={h} active={active} />
       ))}
