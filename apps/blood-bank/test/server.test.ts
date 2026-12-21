@@ -380,6 +380,59 @@ describe("staff decisions", () => {
     });
   });
 
+  it.each(["before", "during"])(
+    "refuses stock expiring too early when edited %s approval",
+    async (timing) => {
+      await place({ neededBy: inHours(48) });
+      const edit = async () => {
+        expect(
+          (await call("PUT", "/stock/O-", { units: 6, earliestExpiry: "2026-12-19" })).status,
+        ).toBe(200);
+      };
+      if (timing === "before") await edit();
+      else beforeBatch(4, edit);
+      expect(await approve("NGH-AAAAAB")).toMatchObject({
+        status: 409,
+        body: { reason: expect.stringMatching(/expires on 19 Dec.*before/i) },
+      });
+      expect((await stock()).stockVersion).toBe(2);
+      expect(await row("O-")).toMatchObject({ units: 6, held: 2 });
+      expect((await row("O-")).unitIds[0]).toBe("NGB-ON-4000");
+      expect(db.sqlite.prepare("SELECT status, decision_id, unit_ids FROM holds").get()).toEqual({
+        status: "pending",
+        decision_id: null,
+        unit_ids: "[]",
+      });
+      expect(db.sqlite.prepare("SELECT id FROM audit WHERE event = 'hold_approved'").all()).toEqual(
+        [],
+      );
+      await call("PUT", "/stock/O-", { units: 6, earliestExpiry: "2026-12-20" });
+      expect(await approve("NGH-AAAAAB")).toMatchObject({
+        status: 200,
+        body: { hold: { unitIds: ["NGB-ON-4000", "NGB-ON-4001"] } },
+      });
+    },
+  );
+
+  it.each(["deadline", "timeout"])("checks the exact %s inside the decision", async (boundary) => {
+    await place();
+    beforeBatch(4, async () => {
+      // Move the stored boundary to the fixed clock after the initial expiry sweep.
+      if (boundary === "deadline")
+        db.sqlite.prepare("UPDATE holds SET needed_by = ?").run(inHours(0));
+      else db.sqlite.prepare("UPDATE holds SET created_at = ?").run(inHours(-1));
+    });
+    expect(await approve("NGH-AAAAAB")).toMatchObject({
+      status: 409,
+      body: {
+        reason: expect.stringContaining(boundary === "deadline" ? "needed-by" : "60 minutes"),
+      },
+    });
+    expect((await stock()).stockVersion).toBe(1);
+    expect((await row("O-")).units).toBe(6);
+    expect((await row("O-")).unitIds[0]).toBe("NGB-ON-4000");
+  });
+
   it("never approves past the stock: units can't go below zero", async () => {
     await place({ units: 4 });
     await call("PUT", "/stock/O-", { units: 2, earliestExpiry: "2026-12-27" });
@@ -411,7 +464,7 @@ describe("staff decisions", () => {
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({
       reason:
-        "Hold NGH-AAAAAB could not be approved: the stock or the hold changed at the same time. Check the board and try again.",
+        "Only 3 units of O− are in stock, so hold NGH-AAAAAB for 4 can't be approved. Edit the stock or reject the hold.",
     });
     expect(await row("O-")).toMatchObject({ units: 3, held: 4 });
     expect((await stock()).stockVersion).toBe(1);

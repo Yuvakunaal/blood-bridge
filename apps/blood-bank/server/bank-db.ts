@@ -175,11 +175,12 @@ export function randomCode(random: (bytes: Uint8Array) => Uint8Array, length = 6
 export interface BankDbOptions {
   db: D1Database;
   site: BankSite;
-  now: () => Date;
+  now: (() => Date) | undefined;
   random: (bytes: Uint8Array) => Uint8Array;
 }
 
-export function createBankDb({ db, site, now, random }: BankDbOptions) {
+export function createBankDb({ db, site, now: clock, random }: BankDbOptions) {
+  const now = clock ?? (() => new Date());
   const bank: ApiBank = {
     id: site.id,
     name: site.name,
@@ -582,47 +583,73 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const found = await getHold(reference);
     if (!found.ok) return found;
     const hold = found.hold;
-    if (hold.status !== "pending")
-      return refuse(409, `Hold ${reference} is already ${hold.status}.`);
+    const decided = (line: ApiHold) =>
+      refuse(
+        409,
+        line.status === "expired" && line.reason
+          ? line.reason
+          : `Hold ${reference} is already ${line.status}.`,
+      );
+    if (hold.status !== "pending") return decided(hold);
     const row = await stockRow(hold.group);
     const shown = formatGroup(hold.group);
-    if (!row || row.units < hold.units)
-      return refuse(
+    const shortage = (units: number) =>
+      refuse(
         409,
-        `Only ${unitsText(row?.units ?? 0)} of ${shown} ${row?.units === 1 ? "is" : "are"} in stock, so hold ${reference} for ${hold.units} can't be approved. Edit the stock or reject the hold.`,
+        `Only ${unitsText(units)} of ${shown} ${units === 1 ? "is" : "are"} in stock, so hold ${reference} for ${hold.units} can't be approved. Edit the stock or reject the hold.`,
       );
-    const at = now();
-    const t = iso(at);
+    if (!row || row.units < hold.units) return shortage(row?.units ?? 0);
+    // SQLite evaluates 'now' at the write, even if the request waited for a lock.
+    // A supplied clock pins the same instant in tests.
+    const t = clock ? iso(clock()) : "now";
+    const timestamp = "strftime('%Y-%m-%dT%H:%M:%fZ', ?)";
     const decision = randomCode(random, 12);
     // Claim this exact range in the batch. Another approval can advance the serial
     // while leaving enough units for both holds.
     const ids = unitIds(site.unitPrefix, hold.group, row.first_serial, hold.units);
-    const expiry = effective(row, at).earliestExpiry;
     const mine = "EXISTS (SELECT 1 FROM holds WHERE reference = ? AND decision_id = ?)";
     await db.batch([
       db
         .prepare(
-          "UPDATE holds SET status = 'approved', decided_at = ?, decision_id = ?, unit_ids = ? WHERE reference = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM stock WHERE blood_group = ? AND units >= ? AND first_serial = ?)",
+          `UPDATE holds SET status = 'approved', decided_at = ${timestamp}, decision_id = ?, unit_ids = ?
+           WHERE reference = ? AND status = 'pending'
+             AND needed_by > ${timestamp}
+             AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-${HOLD_TTL_MINUTES} minutes')
+             AND blood_group = ? AND units = ?
+             AND EXISTS (
+               SELECT 1 FROM stock
+               WHERE stock.blood_group = holds.blood_group AND stock.units >= holds.units
+                 AND first_serial = ?
+                 AND CASE WHEN pinned = 1 THEN earliest_expiry
+                          ELSE date(?, '+' || seed_expires_in_days || ' days')
+                     END >= date(holds.needed_by)
+             )`,
         )
         .bind(
           t,
           decision,
           JSON.stringify(ids),
           reference,
+          t,
+          t,
           hold.group,
           hold.units,
           row.first_serial,
+          t,
         ),
       db
         .prepare(
-          `UPDATE stock SET units = units - ?, first_serial = first_serial + ?, updated_at = ?, earliest_expiry = CASE WHEN units - ? <= 0 THEN NULL WHEN pinned = 1 THEN earliest_expiry ELSE ? END, pinned = 1 WHERE blood_group = ? AND units >= ? AND ${mine}`,
+          `UPDATE stock SET units = units - ?, first_serial = first_serial + ?,
+           updated_at = (SELECT decided_at FROM holds WHERE reference = ?),
+           earliest_expiry = CASE WHEN units - ? <= 0 THEN NULL WHEN pinned = 1 THEN earliest_expiry
+             ELSE date((SELECT decided_at FROM holds WHERE reference = ?), '+' || seed_expires_in_days || ' days') END, pinned = 1 WHERE blood_group = ? AND units >= ? AND ${mine}`,
         )
         .bind(
           hold.units,
           hold.units,
-          t,
+          reference,
           hold.units,
-          expiry,
+          reference,
           hold.group,
           hold.units,
           reference,
@@ -633,22 +660,29 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         .bind(reference, decision),
       db
         .prepare(
-          `INSERT INTO audit (at, event, reference, detail) SELECT ?, 'hold_approved', ?, ? WHERE ${mine}`,
+          `INSERT INTO audit (at, event, reference, detail) SELECT decided_at, 'hold_approved', reference, ? FROM holds WHERE reference = ? AND decision_id = ?`,
         )
-        .bind(
-          t,
-          reference,
-          JSON.stringify({ group: hold.group, units: hold.units }),
-          reference,
-          decision,
-        ),
+        .bind(JSON.stringify({ group: hold.group, units: hold.units }), reference, decision),
     ]);
     const after = await holdRow(reference);
-    if (after?.decision_id !== decision)
+    if (after?.decision_id !== decision) {
+      const latest = await getHold(reference);
+      if (!latest.ok) return latest;
+      if (latest.hold.status !== "pending") return decided(latest.hold);
+      const current = await stockRow(hold.group);
+      if (!current || current.units < hold.units) return shortage(current?.units ?? 0);
+      const expiry = effective(current, now()).earliestExpiry;
+      if (!expiry) return refuse(409, `Check the expiry of the ${shown} units before approving.`);
+      if (expiry < day(new Date(latest.hold.neededBy)))
+        return refuse(
+          409,
+          `The earliest ${shown} unit expires on ${dayMonth(expiry)}, before it is needed. Check the stock before approving hold ${reference}.`,
+        );
       return refuse(
         409,
-        `Hold ${reference} could not be approved: the stock or the hold changed at the same time. Check the board and try again.`,
+        `Stock changed while approving hold ${reference}. Check the board and try again.`,
       );
+    }
     return { ok: true, hold: holdOf(after), stock: await readStock() };
   }
 

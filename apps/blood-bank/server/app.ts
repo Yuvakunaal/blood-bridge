@@ -106,7 +106,7 @@ export function createApp(options: AppOptions) {
   const bankDb = (c: Context<{ Bindings: Env }>) => {
     const db = c.env?.[database.binding];
     if (!db) throw new MissingDatabase();
-    return createBankDb({ db, site: options.site, now, random });
+    return createBankDb({ db, site: options.site, now: options.now, random });
   };
 
   // A refusal is an answer, not a failure: HTTP 200 with ok false and the reason, so the
