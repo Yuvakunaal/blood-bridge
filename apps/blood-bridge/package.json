@@ -15,7 +15,7 @@
     "@bb/schemas": "workspace:*",
     "@bb/ui": "workspace:*",
     "@hookform/resolvers": "^7.0.22",
-    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-table": "^9.3.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
