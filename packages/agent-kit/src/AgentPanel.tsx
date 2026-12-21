@@ -7,6 +7,7 @@ import {
   Play,
   LogOut,
   ListOrdered,
+  Check,
   ClipboardList,
   Signature,
   Warehouse,
@@ -410,12 +411,46 @@ export function AgentPanel({
       {extrasHost && chatExtras && !locked ? createPortal(chatExtras, extrasHost) : null}
       {running && demo && (
         <div className="flex flex-col gap-2 border-t border-line bg-subtle px-4 py-3">
-          <p role="status" className="text-sm text-muted">
-            {busy
-              ? "Follow the assistant’s prompts above."
-              : demo.step === 3
-                ? "Demo complete. Review the ranked recommendation in Bank replies."
-                : `Step ${demo.step + 1} of 3. ${steps[demo.step]}`}
+          <ol aria-label="Guided demo progress" className="grid grid-cols-3 gap-2 text-xs">
+            {["Draft", "Sign-off", "Bank replies"].map((label, i) => (
+              <li
+                key={label}
+                aria-current={i === demo.step ? "step" : undefined}
+                className={cn(
+                  "flex items-center gap-1 border-t-2 pt-1",
+                  i < demo.step
+                    ? "border-available text-available"
+                    : i === demo.step
+                      ? "border-primary font-semibold"
+                      : "border-line-strong text-muted",
+                )}
+              >
+                {i < demo.step ? (
+                  <>
+                    <Icon icon={Check} />
+                    <span className="sr-only">Completed </span>
+                  </>
+                ) : (
+                  <span className="num">{i + 1}</span>
+                )}
+                {label}
+              </li>
+            ))}
+          </ol>
+          <p role="status" className="min-h-10 text-sm text-muted">
+            {demo.step === 3
+              ? "Demo complete. Compare the ranked replies. No hold was placed."
+              : busy
+                ? [
+                    "Check the request in the assistant above.",
+                    "Review the sign-off prompt before deciding.",
+                    "Review each bank’s consent prompt above.",
+                  ][demo.step]
+                : [
+                    steps[0],
+                    "Review the draft before signing. You can still choose Keep editing.",
+                    "Choose which banks to contact. You’ll see a consent prompt for each bank.",
+                  ][demo.step]}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {demo.step < 3 && (
@@ -431,7 +466,7 @@ export function AgentPanel({
               </Button>
             )}
             {demo.step === 3 && !busy && (
-              <Button size="sm" icon={ListOrdered} onClick={demo.showResult}>
+              <Button variant="primary" size="sm" icon={ListOrdered} onClick={demo.showResult}>
                 View comparison
               </Button>
             )}
