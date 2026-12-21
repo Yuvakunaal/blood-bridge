@@ -295,6 +295,56 @@ describe("staff decisions", () => {
     expect(audit.map((a) => a.event)).toEqual(["hold_requested", "hold_approved"]);
   });
 
+  const approve = (ref: string) => call("POST", `/holds/${ref}/approve`);
+
+  // Let the competing decision commit after the first reader has chosen its IDs.
+  function approveBeforeCommit(reference: string) {
+    const batch = db.batch.bind(db);
+    db.batch = async (statements) => {
+      if (statements.length === 4) {
+        db.batch = batch;
+        expect(await approve(reference)).toMatchObject({
+          status: 200,
+          body: { hold: { unitIds: ["NGB-ON-4000", "NGB-ON-4001"] } },
+        });
+      }
+      return batch(statements);
+    };
+  }
+
+  it.each([
+    ["another hold with stock left", false, false],
+    ["the same hold", true, false],
+    ["another hold taking the last units", false, true],
+  ] as const)("refuses a stale approval racing %s", async (_, same, last) => {
+    await place();
+    if (!same) await place({ requestRef: "BB-4M8XQ3" });
+    if (last) await call("PUT", "/stock/O-", { units: 2, earliestExpiry: "2026-12-27" });
+    const loser = same ? "NGH-AAAAAB" : "NGH-AAAAAC";
+    approveBeforeCommit("NGH-AAAAAB");
+    expect((await approve(loser)).status).toBe(409);
+    expect(await row("O-")).toMatchObject({ units: last ? 0 : 4, held: same ? 0 : 2 });
+    expect((await stock()).stockVersion).toBe(last ? 3 : 2);
+    expect(
+      db.sqlite.prepare("SELECT first_serial FROM stock WHERE blood_group = 'O-'").get(),
+    ).toEqual({ first_serial: 4002 });
+    expect(
+      db.sqlite.prepare("SELECT reference FROM audit WHERE event = 'hold_approved'").all(),
+    ).toEqual([{ reference: "NGH-AAAAAB" }]);
+    if (same) return;
+    expect((await call("GET", `/holds/${loser}`)).body).toMatchObject({
+      hold: { status: "pending", unitIds: [], decidedAt: null },
+    });
+    if (last) {
+      expect((await approve(loser)).status).toBe(409);
+      await call("PUT", "/stock/O-", { units: 2, earliestExpiry: "2026-12-27" });
+    }
+    expect(await approve(loser)).toMatchObject({
+      status: 200,
+      body: { hold: { unitIds: ["NGB-ON-4002", "NGB-ON-4003"] } },
+    });
+  });
+
   it("never approves past the stock: units can't go below zero", async () => {
     await place({ units: 4 });
     await call("PUT", "/stock/O-", { units: 2, earliestExpiry: "2026-12-27" });

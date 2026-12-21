@@ -573,15 +573,25 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     const at = now();
     const t = iso(at);
     const decision = randomCode(random, 12);
+    // Claim this exact range in the batch. Another approval can advance the serial
+    // while leaving enough units for both holds.
     const ids = unitIds(site.unitPrefix, hold.group, row.first_serial, hold.units);
     const expiry = effective(row, at).earliestExpiry;
     const mine = "EXISTS (SELECT 1 FROM holds WHERE reference = ? AND decision_id = ?)";
     await db.batch([
       db
         .prepare(
-          "UPDATE holds SET status = 'approved', decided_at = ?, decision_id = ?, unit_ids = ? WHERE reference = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM stock WHERE blood_group = ? AND units >= ?)",
+          "UPDATE holds SET status = 'approved', decided_at = ?, decision_id = ?, unit_ids = ? WHERE reference = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM stock WHERE blood_group = ? AND units >= ? AND first_serial = ?)",
         )
-        .bind(t, decision, JSON.stringify(ids), reference, hold.group, hold.units),
+        .bind(
+          t,
+          decision,
+          JSON.stringify(ids),
+          reference,
+          hold.group,
+          hold.units,
+          row.first_serial,
+        ),
       db
         .prepare(
           `UPDATE stock SET units = units - ?, first_serial = first_serial + ?, updated_at = ?, earliest_expiry = CASE WHEN units - ? <= 0 THEN NULL WHEN pinned = 1 THEN earliest_expiry ELSE ? END, pinned = 1 WHERE blood_group = ? AND units >= ? AND ${mine}`,
