@@ -1,5 +1,7 @@
 # Blood Bridge
 
+[![CI](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml)
+
 A hospital desk for finding red cells fast, built as an agentic website for the
 Open Agentic Web Challenge.
 
