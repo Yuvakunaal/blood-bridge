@@ -159,3 +159,95 @@ describe("per-bank holds", () => {
     expect(reservationLabel(desk.getSnapshot())).toBe("Reserved");
   });
 });
+
+describe("partner receipt boundary", () => {
+  it.each([
+    "https://other.example/riverside_blood_bank#request_hold",
+    "http://localhost:8082.evil.example/riverside_blood_bank#request_hold",
+    "http://localhost:8082/northgate_blood_centre#request_hold",
+    "http://localhost:8082/riverside_blood_bank#other#request_hold",
+  ])("rejects forged %s before the reply layer can claim success", (action) => {
+    const { desk, result, plan } = setup();
+    desk.beginWrite(plan.tool, plan.request);
+    const before = desk.getSnapshot();
+    expect(observeBankReceipts([{ action, status: "succeeded", result }], desk)).toBe(false);
+    expect(desk.getSnapshot()).toEqual(before);
+  });
+
+  it("discards forged stock and malformed quantities instead of caching an offer", () => {
+    const { desk, receipt } = setup();
+    const row = { group: "O-", units: 3, earliestExpiry: "2026-12-25" };
+    const stock = receipt(1, "get_stock", { ok: true, rows: [row] });
+    for (const bad of [
+      { ...stock, action: "https://other.example/#get_stock" },
+      { ...stock, result: { ok: true, rows: [row, row] } },
+      { ...stock, result: { ok: true, rows: [{ ...row, units: "3 PRIVATE_MARKER" }] } },
+      { ...stock, result: { ok: true, rows: [{ ...row, earliestExpiry: null }] } },
+    ]) {
+      expect(observeBankReceipts([bad], desk)).toBe(false);
+      expect(desk.lastStock("riverside")).toBeUndefined();
+    }
+  });
+
+  it("refuses a mixed batch before recording even the first line", () => {
+    const { desk, result, plan, receipt } = setup();
+    desk.beginWrite(plan.tool, plan.request);
+    const before = desk.getSnapshot();
+    const good = receipt(1, "request_hold", result);
+    expect(
+      observeBankReceipts([good, { ...good, action: "https://other.example/#request_hold" }], desk),
+    ).toBe(false);
+    expect(desk.getSnapshot()).toEqual(before);
+  });
+
+  it.each([
+    {},
+    { ok: "yes" },
+    { ok: false },
+    { ok: true, status: "approved" },
+    { ok: false, reason: "Timed out while saving" },
+  ])("keeps ambiguous writes unresolved for malformed reply %#", (result) => {
+    const { desk, create, plan, receipt, rank } = setup();
+    desk.beginWrite(plan.tool, plan.request);
+    expect(observeBankReceipts([receipt(1, "request_hold", result)], desk)).toBe(false);
+    const restored = create();
+    expect(restored.getSnapshot()).toMatchObject({ holds: [], uncertain: { bankId: "riverside" } });
+    expect(restored.prepareHold({ purpose: "reserve", bankId: "riverside" }, rank).ok).toBe(false);
+  });
+
+  it("does not unlock a timed-out write on unverified absence", () => {
+    const { desk, plan, receipt, result, rank } = setup();
+    desk.beginWrite(plan.tool, plan.request);
+    observeBankReceipts(
+      [{ ...receipt(1, "request_hold", result), status: "unknown", error: "Timed out" }],
+      desk,
+    );
+    desk.endTurn();
+    expect(desk.prepareHold({ purpose: "status" })).toMatchObject({
+      ok: true,
+      holdRef: result.requestRef,
+    });
+    const missing = { ok: false, missing: "yes", requestRef: result.requestRef, reason: "No hold" };
+    expect(observeBankReceipts([receipt(1, "get_hold_status", missing)], desk)).toBe(false);
+    expect(desk.getSnapshot().uncertain).toBeTruthy();
+    expect(desk.prepareHold({ purpose: "reserve" }, rank).ok).toBe(false);
+  });
+
+  it("rejects invalid tool arguments and discards the previous write intent", () => {
+    const { desk, plan, rank } = setup();
+    const before = desk.getSnapshot();
+    for (const extra of [
+      { units: 0 },
+      { units: 1.5 },
+      { units: "3" },
+      { group: "unknown" },
+      { patientName: "PRIVATE_MARKER" },
+    ]) {
+      const refused = desk.prepareHold({ purpose: "reserve", bankId: "riverside", ...extra }, rank);
+      expect(refused.ok).toBe(false);
+      expect(JSON.stringify(refused)).not.toContain("PRIVATE_MARKER");
+      expect(desk.beginWrite(plan.tool, plan.request)).toBe(false);
+      expect(desk.getSnapshot()).toEqual(before);
+    }
+  });
+});

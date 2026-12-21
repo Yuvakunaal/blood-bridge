@@ -365,7 +365,10 @@ export function installTurnGuard(
             const verified =
               options.onReceipts?.(receipts ?? []) === false
                 ? receipts.map((r) => ({
-                    ...r,
+                    // Keep only the operation so a lost confirmation stays uncertain.
+                    action:
+                      /#(request_hold|get_hold_status|get_stock)$/.exec(r?.action ?? "")?.[0] ??
+                      "#unverified",
                     status: "unknown",
                     result: { ok: false, reason: "The receipt could not be verified." },
                   }))

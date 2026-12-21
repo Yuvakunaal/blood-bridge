@@ -976,7 +976,7 @@ export class TurnPlan {
     const plan = this.holdPlan!;
     const bank = plan.bankName.replace(/ (?:Blood Centre|Blood Bank)$/, "");
     const reserve = plan.purpose === "reserve";
-    if (last.content.includes("declined to contact"))
+    if (!this.holdReceipt && last.content.startsWith("The user declined to contact "))
       return reserve
         ? `You declined contacting ${bank}, so nothing was sent. No hold was placed.`
         : `You declined contacting ${bank}, so hold ${plan.holdRef} was not checked.`;
@@ -1018,8 +1018,17 @@ export class TurnPlan {
         : `I couldn't read hold ${plan.holdRef}. Ask again in a moment.`;
     }
     const ref = result.reference ?? plan.holdRef ?? "";
-    const details = result as { lines?: unknown[]; summary?: string };
-    if (details.lines?.length && details.summary) return details.summary;
+    // The desk validated these lines against its allocation. Partner prose is untrusted.
+    const details = result as {
+      lines?: { reference: string; units: number; group: BloodGroup; status: string }[];
+    };
+    if (details.lines?.length)
+      return details.lines
+        .map(
+          (l) =>
+            `${l.reference}: ${l.units} ${l.units === 1 ? "unit" : "units"} of ${formatGroup(l.group)} ${reserve ? "pending approval" : l.status}.`,
+        )
+        .join(" ");
     if (reserve)
       return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.`;
     switch (result.status) {
@@ -1426,7 +1435,7 @@ export class TurnPlan {
           if (bankId) return calls("website_prepare_hold", [{ purpose: "status", bankId }]);
           return answer(this.statusAnswers.join("\n\n"));
         }
-        if (last.content.includes("declined to contact"))
+        if (!this.holdReceipt && last.content.startsWith("The user declined to contact "))
           return answer(
             "You declined contacting Northgate, so nothing was sent. The request stays signed off.",
           );

@@ -233,7 +233,7 @@ export interface DeskStore {
    * A bank's get_stock receipt: its rows, kept in tab memory as that bank's last stock
    * reply. Offers the assistant records must match it.
    */
-  noteStock(bankId: string, result: unknown): void;
+  noteStock(bankId: string, result: unknown): boolean;
   /** The last stock reply from a bank in this tab, if any. */
   lastStock(bankId: string): { at: string; rows: ReportedRow[] } | undefined;
   /**
@@ -883,7 +883,13 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
 
     noteStock(bankId, result) {
       const parsed = StockReplySchema.safeParse(result);
-      if (!parsed.success) return;
+      if (
+        !parsed.success ||
+        !parsed.data.rows.length ||
+        new Set(parsed.data.rows.map((r) => r.group)).size !== parsed.data.rows.length ||
+        parsed.data.rows.some((r) => r.units > 0 && !r.earliestExpiry)
+      )
+        return false;
       stockReplies.set(bankId, {
         at: now().toISOString(),
         rows: parsed.data.rows.map(({ group, units, earliestExpiry }) => ({
@@ -892,6 +898,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           earliestExpiry,
         })),
       });
+      return true;
     },
 
     lastStock(bankId) {

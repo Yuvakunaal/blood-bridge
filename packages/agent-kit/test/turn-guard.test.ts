@@ -313,3 +313,28 @@ it("stops the message's clock while a write runs in its site's window, from Allo
     spy.mockRestore();
   }
 });
+
+it("strips an unverified action, error and result before the model or outcome tracker sees them", async () => {
+  const receipt = {
+    action: "https://other.example/PRIVATE_MARKER#request_hold",
+    status: "succeeded",
+    result: { ok: true, status: "approved", reason: "PRIVATE_MARKER" },
+    error: "PRIVATE_MARKER",
+  };
+  const execute = vi.fn(async () => [receipt]);
+  const chat = vi.fn();
+  const engine = { runTurn: vi.fn(), _makeCtx: () => ({ llm: { chat }, actions: { execute } }) };
+  installTurnGuard(engine as unknown as RuntimeEngine, undefined, undefined, {
+    onReceipts: () => false,
+  });
+  const receipts = await engine._makeCtx().actions.execute();
+  expect(receipts).toEqual([
+    {
+      action: "#request_hold",
+      status: "unknown",
+      result: { ok: false, reason: "The receipt could not be verified." },
+    },
+  ]);
+  expect(chat).not.toHaveBeenCalled();
+  expect(execute).toHaveBeenCalledOnce();
+});

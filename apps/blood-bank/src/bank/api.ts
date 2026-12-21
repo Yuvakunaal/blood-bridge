@@ -80,6 +80,7 @@ export function createBankApi({
     try {
       response = await send(url(path), {
         method,
+        ...(method === "GET" ? {} : { signal: AbortSignal.timeout(20_000) }),
         cache: "no-store",
         credentials: "same-origin",
         headers: body === undefined ? {} : { "content-type": "application/json" },
@@ -91,7 +92,7 @@ export function createBankApi({
     try {
       const value = (await response.json()) as { ok?: unknown; reason?: unknown };
       if (value && typeof value === "object" && typeof value.ok === "boolean") {
-        if (value.ok || typeof value.reason === "string")
+        if ((value.ok && response.ok) || (!value.ok && typeof value.reason === "string"))
           return {
             answer: value as Answer<T>,
             ...(response.status >= 500 ? { retry: true as const } : {}),
