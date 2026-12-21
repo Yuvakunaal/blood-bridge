@@ -1,7 +1,9 @@
 version: 2
 updates:
+  # Remove both zero limits after judging to resume weekly version PRs.
   - package-ecosystem: npm
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     groups:
@@ -9,5 +11,6 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
