@@ -19,6 +19,7 @@
     "agent:build": "node scripts/agent-build.mjs --env local",
     "agent:build:prod": "node scripts/agent-build.mjs --env prod",
     "agent:check": "node scripts/agent-check.mjs",
+    "sites:check": "node scripts/check-sites.mjs",
     "serve:local": "node scripts/serve-local.mjs",
     "local": "node scripts/local.mjs",
     "northgate:db:migrate": "node scripts/northgate-d1.mjs migrate",

@@ -7,6 +7,7 @@
 // app's static/ files. For each bank it also bundles bridge/bridge-actions.js, with that
 // bank's site file and the desk's origin built in. scripts/agent-build.mjs then runs the
 // skill's build_network.mjs, which writes the network JSON, discovery files and bridge page.
+import { checkSites } from "./lib/check-sites.mjs";
 import { writeIcons } from "./lib/site-icons.mjs";
 import {
   cpSync,
@@ -19,7 +20,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { ROOT, appDirOf, envFromArgs, loadSites, originOf, publicDirOf } from "./lib/sites.mjs";
+import { ROOT, appDirOf, envFromArgs, originOf, publicDirOf } from "./lib/sites.mjs";
 
 /** Replace @@NAME@@ tokens. A JSON value given for a quoted token replaces the quotes too. */
 function fill(text, tokens, file) {
@@ -114,24 +115,11 @@ async function bundleBridgeActions(bank, deskOrigin, bankOrigin) {
 }
 
 export async function renderAll(env) {
-  const { desk, banks } = loadSites();
   // Validate the same schema used by the browser and Functions before writing any output.
   // Vite's validation server otherwise defaults NODE_ENV to development, which
   // makes the subsequent bridge build request React's development JSX helpers.
   process.env.NODE_ENV = "production";
-  const { createServer } = await import("vite");
-  const server = await createServer({
-    configFile: false,
-    root: ROOT,
-    server: { middlewareMode: true, watch: null, hmr: false },
-    optimizeDeps: { noDiscovery: true },
-  });
-  try {
-    const { BankSiteSchema } = await server.ssrLoadModule("/packages/schemas/src/index.ts");
-    for (const bank of banks) BankSiteSchema.parse(bank);
-  } finally {
-    await server.close();
-  }
+  const { desk, banks } = await checkSites();
   const deskOrigin = originOf(desk, env);
   const written = [];
 
