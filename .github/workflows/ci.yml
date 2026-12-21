@@ -44,3 +44,20 @@ jobs:
       - run: pnpm test
       - run: pnpm agent:check
       - run: pnpm build:prod
+      - run: pnpm build:local
+      - name: Fake-provider Playwright checks
+        env:
+          TZ: Asia/Kolkata
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install playwright==1.63.0
+          # Use the runner's installed Chrome, as the local scripts do.
+          node scripts/local.mjs --no-build &
+          server=$!
+          trap 'kill -TERM "$server" 2>/dev/null || true' EXIT
+          for url in http://127.0.0.1:8090/ http://localhost:{8081,8082,8083}/api/stock; do
+            curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --max-time 5 "$url" >/dev/null
+          done
+          python scripts/check-page-signoff.py
+          python scripts/check-draft-turns.py

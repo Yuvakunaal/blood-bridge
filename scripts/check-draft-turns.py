@@ -37,6 +37,8 @@ def check(browser, prompt, omit=False):
         if not route.request.url.endswith("/chat/completions"):
             return route.fulfill(json={"data": [{"id": "gemini-3.5-flash-lite"}]})
         body = route.request.post_data_json
+        if not body.get("tools"):
+            return respond(route, None, {})
         assert any(prompt in m["content"] or "Urgent" in m["content"] for m in body["messages"] if m["role"] == "user")
         calls.append(len(calls))
         if not any(m["role"] == "tool" for m in body["messages"]):
@@ -90,6 +92,8 @@ def check_sequence(browser, width, decision, separate=False):
         if not url.endswith("/chat/completions"):
             return route.fulfill(json={"data": [{"id": "gemini-3.5-flash-lite"}]})
         body = route.request.post_data_json
+        if not body.get("tools"):
+            return respond(route, None, {})
         tools = [t["function"]["name"] for t in body["tools"]]
         results = [m for m in body["messages"] if m["role"] == "tool"]
         name, args = "website_get_desk_state", {}
@@ -141,10 +145,21 @@ def check_sequence(browser, width, decision, separate=False):
         assert "Northgate Blood Centre" in page.locator(".ns-consent").last.inner_text()
         page.get_by_role("button", name=decision, exact=True).click()
     finished()
+    card = page.locator("#desk-offers").get_by_role("region", name="Northgate Blood Centre")
     if decision == "Allow":
-        assert contacts and page.locator("#desk-offers table").count()
+        assert contacts and "Northgate Blood Centre" in page.locator("#desk-offers").inner_text()
+        # Single-bank answers are distinct from the comparison board.
+        send("Ask banks")
+        for bank in ("Northgate", "Riverside", "Hillview"):
+            consent = page.locator(".ns-consent").filter(has=page.locator(".ns-consent-actions"))
+            consent.first.wait_for()
+            assert bank in consent.first.inner_text(), consent.first.inner_text()
+            consent.first.get_by_role("button", name="Allow" if bank == "Northgate" else "Decline", exact=True).click()
+        finished()
+        assert card.is_visible()
+        assert card.get_by_text("Available", exact=True).is_visible()
     else:
-        assert not contacts and not page.locator("#desk-offers table").count()
+        assert not contacts and not card.count()
     assert not errors, errors
     print(width, "separate" if separate else "combined", decision, len(calls), "model calls")
     page.close()

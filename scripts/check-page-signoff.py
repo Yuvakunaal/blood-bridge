@@ -1,4 +1,4 @@
-"""Optional browser regression. Run with Python Playwright, Chrome and the desk dev server."""
+"""Browser regression. Run with Python Playwright, Chrome and the desk dev server."""
 import json
 from playwright.sync_api import sync_playwright
 
@@ -73,10 +73,16 @@ def check(browser, width):
             "Access-Control-Expose-Headers": "Retry-After"},
             json={"error": {"message": "synthetic organisation details"}})
     page.route("**/chat/completions", busy)
-    page.locator("#ns-input").fill(QUESTION)
+    # A direct desk turn reaches the provider without a partner consent prompt.
+    page.locator("#ns-input").fill("Summarise the request for the shift handover in one line.")
     page.locator("#ns-send").click()
-    page.locator("#ns-msgs").get_by_text("AI provider rate limit reached (HTTP 429)", exact=False).wait_for()
-    assert len(attempts) == 4, len(attempts)
+    page.locator(".bb-note-limit").wait_for()
+    page.locator('.ns-inputbar[data-turn-active="false"]').wait_for(state="attached")
+    assert page.locator(".bb-note-limit").all_inner_texts() == [
+        "Your AI provider's limit was reached, so this wasn't answered. Check usage in your provider's "
+        "dashboard (for example Google AI Studio or OpenRouter), or switch key in AI model settings."
+    ]
+    assert len(attempts) == 1, len(attempts)
     assert "synthetic organisation details" not in page.locator("#ns-msgs").inner_text()
     assert "synthetic organisation details" not in page.evaluate(
         "JSON.stringify(__nsweb.trace.events)")
