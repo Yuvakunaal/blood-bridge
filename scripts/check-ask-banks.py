@@ -160,6 +160,24 @@ def check(browser, width, banks, mode):
         width, mode, calls, chat.providers, reply if mode != "limit" else "", flush=True
     )
     starts = page.evaluate("starts")
+    if mode in ("healthy", "decline", "timeout", "down"):
+        page.locator('[aria-controls="assistant-activity"]').click()
+        drawer = page.locator("#assistant-activity")
+        flow = drawer.locator("#panel-Flow")
+        flow.get_by_role("button", name="Hillview", exact=False).click()
+        details = flow.get_by_role("region", name="Hillview call details")
+        if mode == "healthy":
+            assert "Ranked by code: Riverside" in flow.inner_text()
+            for expected in ("Allowed", "Red cells O−: units, earliest expiry, last update?",
+                             "bank_desk", "stock_checker", "Verified stock", " ms"):
+                assert expected in details.inner_text(), details.inner_text()
+        elif mode == "decline":
+            assert "Declined" in details.inner_text() and "Red cells" not in details.inner_text()
+            assert flow.locator('li[data-contact="true"]').count() == 0
+        else:
+            assert ("Timed out" if mode == "timeout" else "Failed") in flow.inner_text()
+        assert drawer.evaluate("d=>d.scrollWidth<=d.clientWidth")
+        drawer.get_by_role("button", name="Close activity").click()
     if mode == "healthy":
         assert len([e for e in starts if e[0] == "agent"]) == 7
         for port in [8081, 8082, 8083]:

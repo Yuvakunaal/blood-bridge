@@ -47,6 +47,7 @@ type Response =
   | { status: "error"; error: string }
   | { status: "answered"; rows: Row[]; reply: string };
 export interface Comparison {
+  startedAt: number;
   request: DeskRequest;
   reference: string;
   responses: Record<string, Response>;
@@ -260,12 +261,14 @@ export function createComparison(store: DeskStore) {
       if (before.offers.length) store.store.setState({ offers: [], version: before.version + 1 });
       const token = ++generation;
       const current = () => token === generation;
+      const startedAt = performance.now();
       const responses: Comparison["responses"] = {};
       const publish = (limited = false) => {
         if (current())
           board.setState({
             value: {
               ...coverage(store.getSnapshot()),
+              startedAt,
               reference,
               request,
               responses: { ...responses },

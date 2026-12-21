@@ -1,5 +1,5 @@
 import { Badge, Button, Icon, Panel, StatusBadge, cn } from "@bb/ui";
-import { ActivityDrawer, TraceContext, type ActivityTrace } from "./ActivityDrawer.js";
+import { ActivityDrawer, FlowContext, TraceContext, type ActivityTrace } from "./ActivityDrawer.js";
 import {
   Activity,
   KeyRound,
@@ -49,6 +49,7 @@ export interface AgentPanelProps {
   demo?: { launcher?: HTMLElement | null; start: () => void; step: number; showResult: () => void };
   /** The site's own chat controls, such as answer choices, shown just above the input. */
   chatExtras?: React.ReactNode;
+  activityFlow?: React.ReactNode;
   /** One line on the consent card: what this site never sends to a partner. */
   consentNotSent?: string;
   /** One more line under the key notice, such as why another site's key isn't used. */
@@ -101,6 +102,7 @@ export function AgentPanel({
   onBoot,
   demo,
   chatExtras,
+  activityFlow,
   consentNotSent,
   keyNote,
   staffBank,
@@ -400,7 +402,9 @@ export function AgentPanel({
         data-key-gate={locked ? "locked" : "open"}
       >
         <TraceContext.Provider value={trace}>
-          <RuntimeMount mountRef={mountRef} />
+          <FlowContext.Provider value={activityFlow}>
+            <RuntimeMount mountRef={mountRef} />
+          </FlowContext.Provider>
         </TraceContext.Provider>
       </div>
       {extrasHost && chatExtras && !locked ? createPortal(chatExtras, extrasHost) : null}

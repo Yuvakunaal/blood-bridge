@@ -3,6 +3,7 @@ import { chatActivity, DEMO_NOTE } from "@bb/agent-kit";
 import { createComparison, comparisonRank, failure, summary } from "../src/desk/comparison.js";
 import { createConversation } from "../src/desk/conversation.js";
 import { createDeskStore } from "../src/desk/store.js";
+import { bankFlow } from "../src/screens/NetworkFlow.js";
 import { BANKS, originOf, networkUrlOf } from "../src/sites.js";
 
 const now = new Date("2026-12-18T12:00:00Z");
@@ -126,6 +127,60 @@ describe("Signed multi-bank comparisons", () => {
       vi.unstubAllGlobals();
       chatActivity.setState({ diagnostic: undefined });
     }
+  });
+
+  it("separates waiting for consent, contact and verified facts without copying a private payload", () => {
+    const { board, round } = setup();
+    const bank = BANKS[0]!;
+    const startedAt = board.getState().value!.startedAt;
+    const tool = { kind: "tool", tool: bank.networkName, id: "tool", startedAt, status: "running" };
+    const call = {
+      kind: "remote_call",
+      id: "call",
+      parent: tool.id,
+      peerOrigin: new URL(originOf(bank)).host,
+      startedAt,
+      status: "ok",
+      durationMs: 79.2,
+      requestPayload: { user_message: { text: "PRIVATE_MARKER" } },
+    };
+    expect(bankFlow(bank, board.getState().value, [tool])).toMatchObject({
+      state: "Awaiting consent",
+      contacted: false,
+    });
+    const running = bankFlow(bank, board.getState().value, [tool, call]);
+    expect(running).toMatchObject({ state: "Running", contacted: true, call: "79 ms", sent: null });
+    expect(JSON.stringify(running)).not.toContain("PRIVATE_MARKER");
+    round.peers[0]!.read(receipt(0));
+    round.peers[0]!.settle({ reply: "PRIVATE_MARKER" });
+    const item = bankFlow(bank, board.getState().value, [tool, call]);
+    expect(item.state).toBe("Verified");
+    expect(JSON.stringify(item)).not.toContain("PRIVATE_MARKER");
+  });
+
+  it("does not attribute a previous call or a different bank to a declined retry", () => {
+    const { board, round } = setup();
+    const bank = BANKS[0]!;
+    const startedAt = board.getState().value!.startedAt;
+    const tool = { kind: "tool", id: "t", tool: bank.networkName, status: "ok", startedAt };
+    const previous = { ...tool, id: "old", startedAt: startedAt - 1000 };
+    const remote = {
+      kind: "remote_call",
+      id: "c",
+      peerOrigin: new URL(originOf(bank)).host,
+      parent: "old",
+      startedAt: startedAt - 100,
+      status: "ok",
+    };
+    round.peers[0]!.settle({ error: "The user declined to contact Northgate." });
+    expect(
+      bankFlow(bank, board.getState().value, [
+        previous,
+        remote,
+        tool,
+        { ...remote, parent: "t", peerOrigin: "other.example" },
+      ]),
+    ).toMatchObject({ state: "Declined", contacted: false, agents: [], rows: [], sent: null });
   });
 
   it("checks the origin, identity, shape and compatible groups before sharing facts", () => {

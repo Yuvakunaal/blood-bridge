@@ -61,6 +61,17 @@ with sync_playwright() as playwright:
         page.goto(url)
         page.locator(".ns-tbox").first.wait_for(state="attached")
         page.locator('[aria-controls="assistant-activity"]').click()
+        if "8090" in url:
+            flow = page.get_by_role("tab", name="Flow")
+            assert flow.get_attribute("aria-selected") == "true"
+            for width in (1440, 1024, 390):
+                page.set_viewport_size({"width": width, "height": 900})
+                drawer = page.locator("#assistant-activity")
+                assert abs(drawer.bounding_box()["width"] - (width if width == 390 else width / 2)) < 2
+                assert drawer.evaluate("d => d.scrollWidth <= d.clientWidth")
+                assert drawer.get_by_role("button", name="Hillview", exact=False).is_visible()
+            flow.press("ArrowRight")
+            assert page.get_by_role("tab", name="Log").get_attribute("aria-selected") == "true"
         page.locator(".ns-devtoggle").click()
         for width in (1440, 1024, 390):
             page.set_viewport_size({"width": width, "height": 900})

@@ -971,3 +971,137 @@ body > dialog button {
   font-size: var(--text-sm);
   line-height: var(--text-sm--line-height);
 }
+
+/* Desk Activity. The runtime keeps its original agent map and log slots. */
+#agent-app #assistant-activity[data-flow] {
+  width: 50vw;
+}
+#assistant-activity .bb-flow .flow-node {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 10px 6px;
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  text-align: center;
+  height: 100%;
+}
+#assistant-activity .bb-flow strong,
+#assistant-activity .flow-signal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+#assistant-activity .flow-signal {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+#assistant-activity .flow-node[aria-pressed="true"],
+#assistant-activity button.flow-node:hover {
+  outline: 2px solid var(--color-primary);
+}
+#assistant-activity .flow-pair,
+#assistant-activity .flow-banks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#assistant-activity .flow-banks {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#assistant-activity .flow-banks li {
+  display: grid;
+  grid-template-rows: 18px 1fr 18px;
+}
+#assistant-activity .flow-banks li::before,
+#assistant-activity .flow-banks li::after {
+  content: "";
+  margin: 0 auto;
+  border-left: 1px dashed var(--color-muted);
+}
+#assistant-activity .flow-banks li[data-contact="true"]::before,
+#assistant-activity .flow-banks li[data-contact="true"]::after {
+  border-left-style: solid;
+}
+#assistant-activity .flow-node:has([data-state="Running"]) {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+#assistant-activity .flow-node:has([data-state="Awaiting consent"]) {
+  color: var(--color-low);
+  background: var(--color-low-bg);
+}
+#assistant-activity .flow-node:has([data-state="Failed"], [data-state="Timed out"]) {
+  color: var(--color-urgent);
+  background: var(--color-urgent-bg);
+}
+#assistant-activity .flow-node:has([data-state="Verified"], [data-state="Signed off"]) {
+  color: light-dark(#0f766e, #5eead4);
+  background: light-dark(#f0fdfa, #103733);
+}
+#assistant-activity .flow-node:has([data-state="Not contacted"], [data-state="Declined"]) {
+  color: var(--color-muted);
+  background: var(--color-subtle);
+}
+#assistant-activity .flow-node .flow-signal {
+  color: inherit;
+}
+@media (min-width: 768px) {
+  #assistant-activity .flow-pair {
+    margin-bottom: 14px;
+    position: relative;
+  }
+  #assistant-activity .flow-pair::after {
+    content: "";
+    position: absolute;
+    bottom: -14px;
+    left: 25%;
+    height: 14px;
+    border-left: 1px solid var(--color-muted);
+  }
+  #assistant-activity .flow-banks {
+    position: relative;
+  }
+  #assistant-activity .flow-banks::before {
+    content: "";
+    position: absolute;
+    left: calc((100% - 16px) / 6);
+    right: calc((100% - 16px) / 6);
+    border-top: 1px solid var(--color-muted);
+  }
+}
+@media (max-width: 767px) {
+  #agent-app #assistant-activity[data-flow] {
+    width: 100vw;
+  }
+  #assistant-activity .flow-pair,
+  #assistant-activity .flow-banks {
+    grid-template-columns: 1fr;
+  }
+  #assistant-activity .flow-banks {
+    list-style: decimal;
+    padding-left: 1.5rem;
+    margin-block: 8px;
+  }
+  #assistant-activity .flow-banks li {
+    display: list-item;
+  }
+  #assistant-activity .flow-banks li::before,
+  #assistant-activity .flow-banks li::after {
+    content: none;
+  }
+  #assistant-activity .flow-banks .flow-node {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+}

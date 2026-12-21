@@ -2,10 +2,25 @@ import { useStore } from "zustand";
 import { chatActivity } from "./chat.js";
 import { REDACTED_NOTE } from "./turn-guard.js";
 import { Button, Icon } from "@bb/ui";
-import { Activity, CircleCheck, CircleAlert, Clock, GitFork, History, X } from "lucide-react";
-import { createContext, useContext, useSyncExternalStore } from "react";
+import {
+  Activity,
+  CircleCheck,
+  CircleAlert,
+  Clock,
+  Network,
+  GitFork,
+  History,
+  X,
+} from "lucide-react";
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
-interface Span {
+export interface ActivitySpan {
+  origin?: string;
+  parent?: string;
+  peerOrigin?: string;
+  network?: string;
+  durationMs?: number;
+  requestPayload?: { user_message?: { text?: string } };
   id: string;
   kind: string;
   tool?: string;
@@ -14,10 +29,12 @@ interface Span {
   startedAt: number;
 }
 export interface ActivityTrace extends EventTarget {
-  spans: Map<string, Span>;
+  spans: Map<string, ActivitySpan>;
   events: unknown[];
 }
 export const TraceContext = createContext<ActivityTrace | undefined>(undefined);
+
+export const FlowContext = createContext<ReactNode>(null);
 
 const labels: Record<string, string> = {
   bridge_desk: "Hospital desk",
@@ -37,7 +54,7 @@ const labels: Record<string, string> = {
 
 // Display only known operation names, time and execution status. Never copy
 // chat messages, arguments, responses or request headers into this summary.
-function RecentActivity() {
+export function useActivityTrace() {
   const trace = useContext(TraceContext);
   useSyncExternalStore(
     (notify) => {
@@ -46,6 +63,11 @@ function RecentActivity() {
     },
     () => trace?.events.length ?? 0,
   );
+  return trace;
+}
+
+function RecentActivity() {
+  const trace = useActivityTrace();
   const rows = Array.from(trace?.spans.values() ?? [])
     .filter((s) => s.kind === "agent" || s.kind === "tool")
     .slice(-12)
@@ -87,11 +109,14 @@ function RecentActivity() {
 }
 
 export function ActivityDrawer() {
+  const flow = useContext(FlowContext);
+  const [tab, setTab] = useState<"Flow" | "Log">("Flow");
   const diagnostic = useStore(chatActivity, (s) => s.diagnostic);
   const notice = useStore(chatActivity, (s) => s.notice);
   const redacted = useStore(chatActivity, (s) => s.redacted);
   return (
     <dialog
+      data-flow={flow ? "true" : undefined}
       aria-labelledby="activity-title"
       id="assistant-activity"
       onClick={(event) => {
@@ -115,27 +140,86 @@ export function ActivityDrawer() {
           onClick={(event) => event.currentTarget.closest("dialog")?.close()}
         />
       </header>
+      {flow && (
+        <div
+          role="tablist"
+          aria-label="Activity view"
+          className="flex gap-2 border-b border-line px-4 py-2"
+        >
+          {(["Flow", "Log"] as const).map((name) => (
+            <Button
+              key={name}
+              size="sm"
+              variant={tab === name ? "secondary" : "ghost"}
+              icon={name === "Flow" ? Network : History}
+              role="tab"
+              id={"activity-" + name}
+              aria-selected={tab === name}
+              tabIndex={tab === name ? 0 : -1}
+              aria-controls={"panel-" + name}
+              onClick={() => setTab(name)}
+              onKeyDown={(e) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+                e.preventDefault();
+                const next =
+                  e.key === "Home"
+                    ? "Flow"
+                    : e.key === "End"
+                      ? "Log"
+                      : tab === "Flow"
+                        ? "Log"
+                        : "Flow";
+                setTab(next);
+                document.getElementById("activity-" + next)?.focus();
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="min-h-0 overflow-y-auto overscroll-contain">
-        <section className="border-b border-line p-4">
-          <h3 className="mb-2 flex items-center gap-2 font-semibold">
-            <Icon icon={History} className="text-muted" />
-            Recent activity
-          </h3>
-          {redacted && <p className="text-sm text-muted">{REDACTED_NOTE}</p>}
-          {notice && <p className="text-sm text-muted">{notice}</p>}
-          {diagnostic && (
-            <p className="whitespace-pre-line wrap-anywhere text-sm text-urgent">{diagnostic}</p>
-          )}
-          <RecentActivity />
-        </section>
-        <section className="p-4">
-          <h3 className="mb-2 flex items-center gap-2 font-semibold">
-            <Icon icon={GitFork} className="text-muted" />
-            Agent map
-          </h3>
-          <div data-ns-slot="agents" />
-        </section>
-        <div data-ns-slot="header" />
+        {(redacted || notice || diagnostic) && (
+          <div className="border-b border-line p-4">
+            {redacted && <p className="text-sm text-muted">{REDACTED_NOTE}</p>}
+            {notice && <p className="text-sm text-muted">{notice}</p>}
+            {diagnostic && (
+              <p className="whitespace-pre-line wrap-anywhere text-sm text-urgent">{diagnostic}</p>
+            )}
+          </div>
+        )}
+        {flow && (
+          <div
+            id="panel-Flow"
+            role="tabpanel"
+            aria-labelledby="activity-Flow"
+            hidden={tab !== "Flow"}
+          >
+            {flow}
+          </div>
+        )}
+        <div
+          id="panel-Log"
+          role={flow ? "tabpanel" : undefined}
+          aria-labelledby={flow ? "activity-Log" : undefined}
+          hidden={!!flow && tab !== "Log"}
+        >
+          <section className="border-b border-line p-4">
+            <h3 className="mb-2 flex items-center gap-2 font-semibold">
+              <Icon icon={History} className="text-muted" />
+              Recent activity
+            </h3>
+            <RecentActivity />
+          </section>
+          <section className="p-4">
+            <h3 className="mb-2 flex items-center gap-2 font-semibold">
+              <Icon icon={GitFork} className="text-muted" />
+              Agent map
+            </h3>
+            <div data-ns-slot="agents" />
+          </section>
+          <div data-ns-slot="header" />
+        </div>
       </div>
     </dialog>
   );

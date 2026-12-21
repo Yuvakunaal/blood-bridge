@@ -8,6 +8,7 @@ import { redactPatient } from "../desk/private.js";
 import { desk } from "../desk/store.js";
 import { BANKS, originOf } from "../sites.js";
 import { comparison } from "../desk/comparison.js";
+import { NetworkFlow } from "./NetworkFlow.js";
 import { ChatChoices } from "./ChatChoices.js";
 import { SignOffDialog } from "./SignOffDialog.js";
 
@@ -40,6 +41,7 @@ export function AssistantPanel({ launcher = null }: { launcher?: HTMLDivElement 
         beginSearch={(reference, at) =>
           comparison.begin(chatActivity.getState().hinglish)(reference, at)
         }
+        activityFlow={<NetworkFlow />}
         chatExtras={<ChatChoices />}
         consentNotSent="Not sent: patient name and record number. They stay on this page."
         deskState={desk.store.getState}
