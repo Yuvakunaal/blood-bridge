@@ -48,7 +48,7 @@ class Chat(c["Chat"]):
                 self.say("Ask banks")[0] == 0
                 and not page.locator(".ns-consent").count()
             )
-        units = 9 if mode == "split" else 4
+        units = 9 if mode == "split" else getattr(self, "requested_units", 4)
         # A subclass may ask for another group, as check-multi-bank.py does per bank.
         group = getattr(self, "group", "O neg")
         assert (

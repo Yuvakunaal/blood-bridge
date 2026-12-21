@@ -28,7 +28,7 @@ SCRIPTED = """(name) => {
 }"""
 
 
-def run(browser, width, name, hinglish):
+def run(browser, width, name, hinglish, units=4):
     with ExitStack() as stack:
         banks = [stack.enter_context(isolated_bank(n.lower())) for n in names]
         bank = banks[names.index(name)]
@@ -36,6 +36,7 @@ def run(browser, width, name, hinglish):
 
         class Chat(ask["Chat"]):
             group = CASES[name]
+            requested_units = units
             shared = True
 
         chat = Chat(browser, width, banks, "multi")
@@ -48,7 +49,7 @@ def run(browser, width, name, hinglish):
 
         # Reserve at the recommended bank: one turn, one window on that bank's origin.
         before = chat.model.calls
-        page.get_by_role("button", name=f"Reserve 4 at {name}", exact=True).click()
+        page.get_by_role("button", name=f"Reserve {units} at {name}", exact=True).click()
         open_button = page.locator('.ns-action-window button[data-d="open"]')
         open_button.wait_for()
         with page.expect_popup() as pop:
@@ -97,6 +98,14 @@ def run(browser, width, name, hinglish):
         assert count == 1 and ref in status, (count, status)
         assert ("approve kar diya" if hinglish else f"{name} approved hold {ref}") in status, status
 
+        if units == 2:
+            count, recap = chat.say("What's the status?")
+            assert count == 0 and ref in recap, (count, recap)
+            for bank_name, amount in (("Northgate", 6), ("Riverside", 8), ("Hillview", 2)):
+                assert f"{bank_name}: {amount} O−" in recap, recap
+            assert ("Request poori ho gayi" if hinglish else "No further action needed") in recap, recap
+            assert "Ask banks" not in recap and "none yet" not in recap, recap
+
         # Every write came from this bank's own window or staff page, in this browser.
         writes = [dict(r, **json.loads(r["detail"])) for r in bank.audit() if r["event"] == "write_request"]
         paths = [w["path"] for w in writes]
@@ -118,10 +127,11 @@ def run(browser, width, name, hinglish):
         page.context.close()
 
 
-with sync_playwright() as p:
-    browser = p.chromium.launch(channel="chrome")
-    for name in CASES:
-        run(browser, 1440, name, False)
-        run(browser, 390, name, True)
-    run(browser, 1024, "Northgate", False)
-    browser.close()
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        for name in CASES:
+            run(browser, 1440, name, False)
+            run(browser, 390, name, True)
+        run(browser, 1024, "Northgate", False)
+        browser.close()

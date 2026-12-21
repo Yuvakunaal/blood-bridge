@@ -11,7 +11,14 @@ import { IsoDateTimeSchema, StockRowSchema, type BankSite, type DeskRequest } fr
 import { createStore } from "zustand/vanilla";
 import { z } from "zod";
 import { BANKS, networkUrlOf, originOf } from "../sites.js";
-import { desk, holdActive, remainingUnits, type DeskState, type DeskStore } from "./store.js";
+import {
+  desk,
+  holdActive,
+  remainingUnits,
+  reservationLabel,
+  type DeskState,
+  type DeskStore,
+} from "./store.js";
 
 const rowSchema = StockRowSchema.omit({ unitIds: true });
 const stockSchema = z.strictObject({
@@ -132,6 +139,61 @@ export function summary(state: Comparison, mixed: boolean, now = new Date()) {
       mixed ? "Dobara check karne ke liye Ask banks dabaiye." : "Select Ask banks to retry.",
     );
   return lines.join("\n\n");
+}
+
+/** Stock is a snapshot of the search. Only verified hold lines count as approvals. */
+export function comparisonStatus(
+  desk: DeskState,
+  board: Comparison | null,
+  mixed: boolean,
+  now: Date,
+) {
+  if (desk.status !== "signed_off" || !desk.request) return;
+  const current = board?.reference === desk.reference ? board : null;
+  // After a reload the receipts survive, but the search may no longer be in memory.
+  if (!current && !desk.uncertain && (!desk.holds.length || desk.offers.length)) return;
+  const offers = current
+    ? BANKS.map((bank) => {
+        const reply = current.responses[bank.id];
+        if (reply?.status === "error") return failure(bank, reply.error, mixed);
+        if (reply?.status !== "answered")
+          return (
+            bank.shortName +
+            (mixed ? ": abhi koi verified jawab nahi." : ": no verified reply yet.")
+          );
+        return (
+          bank.shortName +
+          ": " +
+          reply.rows.map((row) => row.units + " " + formatGroup(row.group)).join(", ")
+        );
+      })
+    : [];
+  let next: string;
+  if (desk.uncertain)
+    next = mixed
+      ? "Dobara reserve karne se pehle hold status check kijiye."
+      : "Check hold status before reserving again.";
+  else if (reservationLabel(desk) === "Reserved")
+    next = mixed
+      ? "Request poori ho gayi. Aur kuch karne ki zaroorat nahi."
+      : "Request fulfilled. No further action needed.";
+  else if (!remainingUnits(desk))
+    next = mixed
+      ? "Staff ke approval ka intezaar hai. Hold status check kijiye."
+      : "Waiting for staff approval. Check hold status.";
+  else if (current && !current.limited)
+    next = recommendation(comparisonRank(current, now), mixed, current);
+  else
+    next = mixed
+      ? "Bachi hui units ke liye Ask banks dabaiye."
+      : "Select Ask banks to check the remaining units.";
+  return {
+    offers: offers.length
+      ? (mixed ? "Jawab ke samay" : "At the time of the replies") + "\n" + offers.join("\n")
+      : "",
+    next,
+    why: current && !current.limited && current.remaining ? summary(current, mixed, now) : next,
+  };
 }
 
 export function verifiedRows(bank: BankSite, value: unknown, request: DeskRequest) {

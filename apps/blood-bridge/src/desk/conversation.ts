@@ -24,6 +24,8 @@ import {
 } from "@bb/blood-rules";
 import { URGENCIES } from "@bb/schemas";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { chatActivity } from "@bb/agent-kit";
+import { comparison, comparisonStatus, type Comparison } from "./comparison.js";
 import { NORTHGATE } from "../sites.js";
 import { desk as sharedDesk, type DeskHold, type DeskStore } from "./store.js";
 
@@ -139,6 +141,7 @@ export type DraftOutcome =
   | { ok: false; saved: false; reason: string; message: string; ask?: Ask; sofar?: string };
 
 export interface ConversationOptions {
+  board?: () => Comparison | null;
   desk?: DeskStore;
   now?: () => Date;
   timeZone?: string;
@@ -425,7 +428,11 @@ export function createConversation(options: ConversationOptions = {}) {
    * status, the next step, what the assistant can do, and why a bank ranks first. The
    * assistant relays them as they are, so nothing is left out or invented.
    */
-  const answersFor = (d: ReturnType<DeskStore["getSnapshot"]>, requestLine: string) => {
+  const answersFor = (
+    d: ReturnType<DeskStore["getSnapshot"]>,
+    requestLine: string,
+    network: ReturnType<typeof comparisonStatus>,
+  ) => {
     const r = d.request;
     const { question, pending } = store.getState();
     const ranked = d.status === "signed_off" && d.offers.length ? desk.rankOffers() : undefined;
@@ -440,6 +447,7 @@ export function createConversation(options: ConversationOptions = {}) {
       next = `Tell me the request: blood group, units, needed-by time and urgency. For example: 2 units O neg ${exampleTime()}, urgent.`;
     else if (d.status === "draft")
       next = `Get draft version ${d.revision} signed off by a doctor. Say "sign it off" or press Sign off.`;
+    else if (network) next = network.next;
     else if (!d.offers.length) next = `Ask banks. Needed by ${when(r.neededBy)}.`;
     else if (!top)
       next = "No offer met the request. Check the exclusions on the desk, or start a new request.";
@@ -462,6 +470,7 @@ export function createConversation(options: ConversationOptions = {}) {
     // "Will the patient get blood in time?": what the stock covers, never a promise.
     let time: string;
     if (!r) time = "There's no request yet, so there's nothing to time.";
+    else if (network) time = `${requestLine}. ${network.why}`;
     else if (d.status !== "signed_off" || !d.offers.length)
       time = `I can't tell yet: ${d.status === "signed_off" ? "Northgate hasn't been asked for stock" : "the request isn't signed off and Northgate hasn't been asked"}. It's needed ${formatFromNow(new Date(r.neededBy), now())} (${when(r.neededBy).replace(/ \(.*\)$/, "")}).`;
     else if (!top) time = "No offer met the request, so nothing covers it yet.";
@@ -498,7 +507,10 @@ export function createConversation(options: ConversationOptions = {}) {
       status = `**Draft version ${d.revision}**, not signed off yet: ${requestLine}.`;
     else {
       status = `**Signed off**${d.signedOffAt ? ` at ${clock(d.signedOffAt)}` : ""}: ${requestLine}.`;
-      if (!d.offers.length) status += "\n\n**Offers:** none yet. Northgate has not been asked.";
+      if (network) {
+        if (network.offers) status += "\n\n" + network.offers;
+      } else if (!d.offers.length)
+        status += "\n\n**Offers:** none yet. Northgate has not been asked.";
       else {
         const banks = [...new Set(d.offers.map((o) => o.bankName))];
         status += `\n\n**Offers:** ${d.offers.length} ${d.offers.length === 1 ? "group" : "groups"} offered by ${banks.join(", ")}.`;
@@ -553,7 +565,7 @@ export function createConversation(options: ConversationOptions = {}) {
       : pending?.neededBy
         ? `Needed ${formatFromNow(new Date(pending.neededBy), now())} (${when(pending.neededBy).replace(/ \(.*\)$/, "")}), but nothing is saved yet.`
         : "There's no request yet, so there's no deadline.";
-    return { status, next: `**Next:** ${next}`, help, why, time, left };
+    return { status, next: `**Next:** ${next}`, help, why: network?.why ?? why, time, left };
   };
 
   return {
@@ -1104,9 +1116,16 @@ export function createConversation(options: ConversationOptions = {}) {
       else if (d.status === "draft")
         summary = `Draft version ${d.revision}: ${line(r)}. Not signed off yet.`;
       else summary = `Signed off: ${line(r)}.`;
+      const network = comparisonStatus(
+        d,
+        options.board?.() ?? null,
+        chatActivity.getState().hinglish,
+        now(),
+      );
       let ranking: unknown;
       if (d.status === "signed_off" && r) {
-        if (!d.offers.length) summary += " Northgate has not been asked yet.";
+        if (network) summary += " " + network.next;
+        else if (!d.offers.length) summary += " Northgate has not been asked yet.";
         else {
           const ranked = desk.rankOffers();
           if (ranked.ok) {
@@ -1133,7 +1152,7 @@ export function createConversation(options: ConversationOptions = {}) {
           }
         }
       }
-      const answers = answersFor(d, r ? line(r) : "");
+      const answers = answersFor(d, r ? line(r) : "", network);
       return {
         summary,
         ...(r ? { neededIn: formatFromNow(new Date(r.neededBy), now()) } : {}),
@@ -1193,4 +1212,4 @@ export function createConversation(options: ConversationOptions = {}) {
 export type Conversation = ReturnType<typeof createConversation>;
 
 /** The page's one conversation, beside the page's one desk. */
-export const conversation = createConversation();
+export const conversation = createConversation({ board: () => comparison.board.getState().value });

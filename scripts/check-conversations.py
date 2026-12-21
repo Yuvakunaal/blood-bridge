@@ -1210,6 +1210,17 @@ def replay_chat_height(browser):
     return 0
 
 
+@scenario
+def approved_riverside_recap(browser):
+    """Three verified offers and two approved O-negative units. The recap is local."""
+    import runpy
+
+    run = runpy.run_path("scripts/check-multi-bank.py")["run"]
+    for mixed in (False, True):
+        run(browser, 1440 if not mixed else 390, "Riverside", mixed, units=2)
+    return 0
+
+
 def main(names):
     results = {}
     with isolated_bank() as bank, sync_playwright() as p:

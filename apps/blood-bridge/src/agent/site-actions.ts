@@ -3,8 +3,7 @@ import { URGENCIES } from "@bb/schemas";
 import { formatISO } from "date-fns";
 import { conversation } from "../desk/conversation.js";
 import { desk } from "../desk/store.js";
-import { comparison, comparisonRank, summary } from "../desk/comparison.js";
-import { chatActivity } from "@bb/agent-kit";
+import { comparison, comparisonRank } from "../desk/comparison.js";
 import { BANKS, originOf } from "../sites.js";
 
 /*
@@ -81,7 +80,6 @@ export const ACTIONS: readonly ActionDefinition[] = [
         heldBanks: [...holds.map((h) => h.bankId), ...(uncertain ? [uncertain.bankId] : [])],
         ...conversation.view(),
         ...conversation.brief(),
-        ...comparisonAnswers(),
         now: clock(),
         banks: banks(),
       };
@@ -313,28 +311,4 @@ export const AGENT_TOOLS = ACTIONS.map((a) => a.name);
 /** The runtime calls this export with its action registry. */
 export function registerActions(actions: ActionRegistryLike): void {
   for (const definition of ACTIONS) actions.register(definition);
-}
-
-function comparisonAnswers() {
-  const state = comparison.board.getState().value;
-  const { holds, uncertain } = desk.getSnapshot();
-  if (uncertain)
-    return {
-      answers: {
-        ...conversation.brief().answers,
-        next: "Check hold status before reserving again.",
-      },
-    };
-  if (!state || state.limited) return {};
-  const message = summary(state, chatActivity.getState().hinglish);
-  const brief = conversation.brief();
-  return {
-    summary: message,
-    answers: {
-      ...brief.answers,
-      why: message,
-      status: holds.length ? brief.answers.status + "\n\n" + message : message,
-      next: message,
-    },
-  };
 }
