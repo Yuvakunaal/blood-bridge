@@ -88,8 +88,22 @@ def check(browser, site, width, bank):
     if not desk:
         edit = page.get_by_role("button", name=re.compile("^Edit .* stock$")).first
         edit.wait_for()
+    def check_header():
+        group = page.get_by_role("group", name="Assistant reply language")
+        assert group.evaluate("""el => {
+            const title = el.closest("header").querySelector("h2").getBoundingClientRect();
+            const selected = getComputedStyle(el.querySelector('[aria-pressed="true"]'));
+            const panel = getComputedStyle(el.closest("section"));
+            return el.getBoundingClientRect().left - title.right >= 15
+                && selected.backgroundColor === getComputedStyle(el).color
+                && selected.color === panel.backgroundColor;
+        }"""), state
+        return page.locator("header .site-mark").evaluate("el => getComputedStyle(el).backgroundColor")
+
+    logo = check_header()
     scan(page, state)
     button("Dark theme").press("Enter")
+    assert check_header() == logo, state
     scan(page, state + " dark")
     button("Light theme").press("Enter")
     exercise(page, button("Activity"), state + " activity", desk)

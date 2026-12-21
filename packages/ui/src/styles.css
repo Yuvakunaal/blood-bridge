@@ -70,6 +70,3 @@ label:has(> input:disabled) {
   mask-repeat: no-repeat;
   background-color: var(--bank-accent, #b42318);
 }
-:root[data-theme="dark"] .site-mark {
-  background-color: color-mix(in srgb, var(--bank-accent, #b42318) 55%, white);
-}
