@@ -46,6 +46,7 @@ if (bank) {
     "migrations/0002_seed.sql",
     "migrations/0003_split_holds.sql",
     "migrations/0004_request_guard.sql",
+    "migrations/0005_active_children.sql",
   ])
     if (!readFileSync(join(app, file), "utf8").trim()) throw new Error("Empty " + file);
 }

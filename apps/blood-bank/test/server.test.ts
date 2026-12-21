@@ -704,3 +704,70 @@ it("fails closed for a group with no stock row", () => {
  VALUES ('NGH-NOROW1','BB-NOROW1','AB-',1,'2026-12-18T12:00:00Z','http://127.0.0.1:8090','pending','2026-12-18T06:31:00Z')`),
   ).toThrow(/stock changed during confirmation/);
 });
+
+describe("split request ownership", () => {
+  const split = { group: "A+", units: 1, additional: [{ group: "O-", units: 1 }] };
+  const reject = (ref: string) =>
+    call("POST", "/holds/" + ref + "/reject", { reason: "Unavailable" });
+  const start = async () => {
+    const result = await place(split);
+    expect(result.status).toBe(201);
+    const { hold } = result.body as { hold: ApiHold };
+    expect((await reject(hold.reference)).status).toBe(200);
+    return hold.additional![0]!.reference;
+  };
+
+  it.each(["pending", "approved"])(
+    "blocks rebooking with a rejected root and %s child",
+    async (status) => {
+      const ref = await start();
+      if (status === "approved")
+        expect((await call("POST", "/holds/" + ref + "/approve")).status).toBe(200);
+      expect(await place()).toMatchObject({
+        status: 409,
+        body: { reason: expect.stringContaining(ref) },
+      });
+      expect((await place(split)).status).toBe(409);
+    },
+  );
+
+  it.each(["expired", "rejected"])(
+    "allows a new root after the last child is %s",
+    async (status) => {
+      const ref = await start();
+      if (status === "expired") minutes(60);
+      else expect((await reject(ref)).status).toBe(200);
+      expect((await place(split)).status).toBe(201);
+      expect((await call("GET", "/holds/" + ref)).body).toMatchObject({ hold: { status } });
+    },
+  );
+
+  it("checks active children again when a competing root has already been rejected", async () => {
+    beforeBatch(4, async () => {
+      await start();
+    });
+    expect((await place(split)).status).toBe(409);
+    expect(db.sqlite.prepare("SELECT reference FROM holds").all()).toHaveLength(2);
+    expect(
+      db.sqlite.prepare("SELECT id FROM audit WHERE event = 'hold_requested'").all(),
+    ).toHaveLength(2);
+  });
+
+  it("returns the same split for concurrent identical confirmations and later retries", async () => {
+    let saved: ApiHold | undefined;
+    beforeBatch(4, async () => {
+      const result = await place(split);
+      expect(result.status).toBe(201);
+      saved = (result.body as { hold: ApiHold }).hold;
+    });
+    const retry = await place(split);
+    expect(saved).toBeDefined();
+    expect(retry).toMatchObject({ status: 200, body: { duplicate: true, hold: saved } });
+    expect(await place(split)).toMatchObject({
+      status: 200,
+      body: { duplicate: true, hold: saved },
+    });
+    expect((await place({ ...split, additional: [{ group: "O-", units: 2 }] })).status).toBe(409);
+    expect(db.sqlite.prepare("SELECT reference FROM holds").all()).toHaveLength(2);
+  });
+});

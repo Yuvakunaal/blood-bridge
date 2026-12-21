@@ -54,6 +54,7 @@ interface StockDbRow {
 }
 
 interface HoldDbRow {
+  parent_reference: string | null;
   reference: string;
   request_ref: string;
   blood_group: BloodGroup;
@@ -210,10 +211,10 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     db.prepare("SELECT * FROM holds WHERE reference = ?").bind(reference).first<HoldDbRow>();
 
   /** The request's pending or approved confirmation, if any: only these block a new one. */
-  const activeRootFor = (requestRef: string) =>
+  const activeLineFor = (requestRef: string) =>
     db
       .prepare(
-        "SELECT * FROM holds WHERE request_ref = ? AND parent_reference IS NULL AND status IN ('pending', 'approved') LIMIT 1",
+        "SELECT * FROM holds WHERE request_ref = ? AND status IN ('pending', 'approved') ORDER BY parent_reference IS NULL DESC, rowid LIMIT 1",
       )
       .bind(requestRef)
       .first<HoldDbRow>();
@@ -377,7 +378,7 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         "neededBy",
       );
     const shown = formatGroup(request.group);
-    const active = await activeRootFor(request.requestRef);
+    const active = await activeLineFor(request.requestRef);
     if (active)
       return refuse(
         409,
@@ -437,29 +438,36 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
     if (!parsed.success) return refuse(400, `Hold not saved: ${describeIssues(parsed.error)}.`);
     const { callerOrigin, ...request } = parsed.data;
     await expireHolds(now());
-    const same = await activeRootFor(request.requestRef);
-    if (
-      same &&
-      same.status === "pending" &&
-      same.blood_group === request.group &&
-      same.units === request.units &&
-      Date.parse(same.needed_by) === Date.parse(request.neededBy)
-    ) {
-      const hold = await withLines(same);
-      const extra = hold.additional ?? [];
+    const retry = async () => {
+      const same = await activeLineFor(request.requestRef);
       if (
-        extra.length === (request.additional?.length ?? 0) &&
-        extra.every(
-          (l, i) =>
-            l.status === "pending" &&
-            l.group === request.additional?.[i]?.group &&
-            l.units === request.additional[i]?.units,
+        same &&
+        same.parent_reference === null &&
+        same.caller_origin === callerOrigin &&
+        same.status === "pending" &&
+        same.blood_group === request.group &&
+        same.units === request.units &&
+        Date.parse(same.needed_by) === Date.parse(request.neededBy)
+      ) {
+        const hold = await withLines(same);
+        const extra = hold.additional ?? [];
+        if (
+          extra.length === (request.additional?.length ?? 0) &&
+          extra.every(
+            (l, i) =>
+              l.status === "pending" &&
+              l.group === request.additional?.[i]?.group &&
+              l.units === request.additional[i]?.units,
+          )
         )
-      )
-        return { ok: true, hold, duplicate: true };
-    }
+          return { ok: true as const, hold, duplicate: true };
+      }
+      return null;
+    };
+    const existing = await retry();
+    if (existing) return existing;
     const check = await checkHold(request);
-    if (!check.ok) return check;
+    if (!check.ok) return check.status === 409 ? ((await retry()) ?? check) : check;
     const at = iso(now());
     const reference = `${holdPrefix}-${randomCode(random)}`;
     try {
@@ -490,11 +498,14 @@ export function createBankDb({ db, site, now, random }: BankDbOptions) {
         }),
       );
     } catch (error) {
-      if (/stock changed during confirmation/i.test(String(error)))
-        return refuse(409, "Stock changed. Ask banks again before confirming.");
-      if (/unique|constraint|duplicate request/i.test(String((error as Error)?.message)))
-        return refuse(409, `Request ${check.requestRef} already has a hold. Check its status.`);
-      throw error;
+      // A concurrent confirmation may have claimed the request or the last units.
+      const stockChanged = /stock changed during confirmation/i.test(String(error));
+      if (!stockChanged && !/unique|constraint|duplicate request/i.test(String(error))) throw error;
+      const winner = await retry();
+      if (winner) return winner;
+      return stockChanged
+        ? refuse(409, "Stock changed. Ask banks again before confirming.")
+        : refuse(409, `Request ${check.requestRef} already has a hold. Check its status.`);
     }
     const saved = await holdRow(reference);
     return { ok: true, hold: await withLines(saved!), duplicate: false };
