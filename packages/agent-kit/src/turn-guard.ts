@@ -355,7 +355,14 @@ export function installTurnGuard(
             )
               throw Error("The request changed or a hold is already in progress.");
             const receipts = await visitorTime(ctx.composition, args, () =>
-              actions.execute(...args),
+              bank && peer && search
+                ? search.stockRead(
+                    peer,
+                    args,
+                    (...input) => actions.execute(...input),
+                    turnCancel.signal,
+                  )
+                : actions.execute(...args),
             );
             if (bank) {
               bank.observe(receipts);
@@ -393,7 +400,8 @@ export function installTurnGuard(
       };
       // A partner error would otherwise become tool text sent back to the model.
       ctx.resolveRemote = async (...params) => {
-        if (turn.search) return turn.search.remote(String(params[0]), () => remote(...params));
+        if (turn.search)
+          return turn.search.remote(String(params[0]), () => remote(...params), turnCancel.signal);
         try {
           const session = await bounded(() => remote(...params));
           return {

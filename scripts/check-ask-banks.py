@@ -32,6 +32,14 @@ class Chat(c["Chat"]):
    if(e.type==='event'&&d?.phase==='start')starts.push([d.kind,d.origin,d.peerOrigin,d.network,d.agent,d.tool]);
    return dispatch.call(this,e)
   };""")
+        if mode == "recover":
+            page.add_init_script("""const original=window.fetch;
+              window.attempts=0;
+              window.fetch=(url,...args)=>{
+                if(String(url)==='http://localhost:8083/agent-manifest.json' && ++window.attempts===1)
+                  return Promise.resolve(new Response('',{status:503}));
+                return original(url,...args);
+              };""")
         if mode == "down":
             page.add_init_script("""const original=window.fetch;
    window.fetch=(url,...args)=>String(url)==='http://localhost:8083/agent-manifest.json'?Promise.resolve(new Response('',{status:503})):original(url,...args);""")
@@ -215,6 +223,11 @@ def check(browser, width, banks, mode):
     elif mode == "late":
         assert "5 min late" in content and "Best match" in content, content
         assert panel.locator("section.bg-subtle").count() == 1
+    elif mode == "recover":
+        assert calls == 3 and page.evaluate("window.attempts") == 2
+        assert page.locator(".ns-consent").count() == 3
+        assert "Hillview Blood Centre: Fetch failed. Retrying once." in str(c["activity"](page))
+        assert content.count("Available") == 3
     elif mode == "down":
         detail = "manifest fetch 503 for http://localhost:8083/agent-manifest.json"
         assert calls == 2 and detail in str(c["activity"](page))
@@ -250,7 +263,7 @@ def check(browser, width, banks, mode):
     elif mode == "limit":
         assert page.locator("#ns-msgs").inner_text().count(c["LIMIT_NOTE"]) == 1
         assert (
-            len(set(chat.providers)) == calls <= 3 and "Stock check stopped" in content
+            len(set(chat.providers)) == calls <= 3 and "Stock check stopped" in content and "Available" in content
         ), content
         chat.errors = [m for m in chat.errors if "429" not in m]
     assert not chat.errors, chat.errors
@@ -261,7 +274,7 @@ if __name__ == "__main__":
     with ExitStack() as stack, sync_playwright() as p:
         banks = [stack.enter_context(isolated_bank(name.lower())) for name in names]
         browser = p.chromium.launch(channel="chrome")
-        for mode in ["mixed", "late", "limit"]:
+        for mode in ["recover", "mixed", "late", "limit"]:
             check(browser, 1440, banks, mode)
         for width in [1440, 1024, 390]:
             for mode in ["healthy", "down"]:

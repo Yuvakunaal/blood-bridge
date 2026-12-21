@@ -41,10 +41,10 @@ export function bankFlow(bank: BankSite, board: Comparison | null, spans: Activi
     ? "Declined"
     : /timed out/i.test(error)
       ? "Timed out"
-      : error || board?.limited || tool?.status === "error"
-        ? "Failed"
-        : report?.status === "answered"
-          ? "Verified"
+      : report?.status === "answered"
+        ? "Verified"
+        : error || board?.limited || tool?.status === "error"
+          ? "Failed"
           : contacted
             ? "Running"
             : tool?.status === "running"

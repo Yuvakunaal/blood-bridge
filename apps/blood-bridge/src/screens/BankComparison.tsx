@@ -54,7 +54,8 @@ export function BankComparison({ state }: { state: Comparison }) {
   const mixed = useStore(chatActivity, (s) => s.hinglish);
   const now = useNow();
   const rank = comparisonRank(state, now);
-  const pending = Object.values(state.responses).some((r) => r.status === "waiting");
+  const pending =
+    state.limited || Object.values(state.responses).some((r) => r.status === "waiting");
   const pick = rank.recommendation;
   const active = useStore(chatActivity, (s) => s.active);
   const demo = useStore(chatActivity, (s) => s.demo);
@@ -94,10 +95,11 @@ export function BankComparison({ state }: { state: Comparison }) {
       <div role="status" className="text-sm font-medium empty:hidden mb-3">
         {message}
       </div>
-      {!state.limited && (
+      {(!state.limited || banks.some((b) => state.responses[b.id]?.status === "answered")) && (
         <div className="grid gap-3 md:grid-cols-3 md:gap-y-0">
           {banks.map((bank) => {
             const response = state.responses[bank.id]!;
+            if (state.limited && response.status !== "answered") return null;
             const rows = response.status === "answered" ? response.rows : [];
             const position = order.indexOf(bank.id) + 1;
             const late = display.late.find((l) => l.bankId === bank.id);

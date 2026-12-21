@@ -282,6 +282,9 @@ export function createComparison(store: DeskStore) {
         return {
           url: networkUrlOf(bank),
           tool: bank.networkName,
+          diagnose: (stage) => {
+            if (current()) diagnose(bank, stage);
+          },
           read(receipt) {
             if (
               !current() ||

@@ -5,6 +5,7 @@ import { runtimeStop, RATE_LIMITED } from "./provider-messages.js";
 export interface BankPeer {
   url: string;
   tool: string;
+  diagnose: (stage: string) => void;
   read: (
     receipt: Receipt,
   ) => { facts: string; demoNote?: string; reply: (text: string) => string } | undefined;
@@ -30,10 +31,25 @@ const call = (name: string, args: object) => ({
   ],
 });
 
+const FETCH_MS = 8000;
+const CALL_MS = 20000;
+const READ_MS = 8000;
+
+function transportFailure(message: string) {
+  return /^(?:Failed to fetch|Load failed|NetworkError|Action bridge (?:closed|unavailable)|(?:manifest|network|links) fetch (?:408|5\d\d) for )/i.test(
+    message,
+  );
+}
+
+function timedOut(message: string) {
+  return /timed out|timeout/i.test(message);
+}
+
 // Every peer has its own stock receipt, deadline and reply. Only the runtime
 // dispatches the network and action calls, including consent and budget checks.
 export class BankSearch {
   private pending = new Set<BankPeer>();
+  private retried = new Set<BankPeer>();
   private responses = new Map<BankPeer, string>();
   private controllers = new Map<BankPeer, AbortController>();
   rateLimited = false;
@@ -49,7 +65,13 @@ export class BankSearch {
   fail(peer: BankPeer, reason: string) {
     if (!this.pending.delete(peer)) return;
     this.controllers.get(peer)?.abort();
-    if (this.options.current() && !this.rateLimited) peer.settle({ error: reason });
+    if (!this.options.current()) return;
+    // The verified receipt is sufficient even when narration or the return trip fails.
+    const reply = this.responses.get(peer);
+    if (reply) {
+      peer.settle({ reply });
+      peer.diagnose(reason + " Verified stock retained.");
+    } else if (!this.rateLimited) peer.settle({ error: reason });
   }
   stop() {
     for (const peer of this.pending) this.fail(peer, "The request stopped.");
@@ -65,7 +87,9 @@ export class BankSearch {
       this.fail(
         peer,
         runtimeStop(raw) ??
-          (raw.startsWith("The user declined to contact ") ? raw : "No verified stock reply."),
+          (raw.startsWith("The user declined to contact ")
+            ? raw
+            : "Bridge call failed. No verified stock reply."),
       );
     }
     return answer(
@@ -76,56 +100,117 @@ export class BankSearch {
           : "The signed request changed. Ask banks again.",
     );
   }
+  private retry(peer: BankPeer, stage: string, message: string) {
+    if (
+      !this.active(peer) ||
+      this.retried.has(peer) ||
+      runtimeStop(message) ||
+      !(transportFailure(message) || timedOut(message))
+    )
+      return false;
+    this.retried.add(peer);
+    peer.diagnose(stage + (timedOut(message) ? " timed out." : " failed.") + " Retrying once.");
+    return true;
+  }
+
+  // Only a single, registered, read-only get_stock can receive a fresh invocation ID.
+  // Never replay a session: that could repeat a provider turn or a different action.
+  async stockRead(
+    peer: BankPeer,
+    args: unknown[],
+    execute: (...args: unknown[]) => Promise<Receipt[]>,
+    cancel: AbortSignal,
+  ) {
+    const plan = args[0];
+    if (!Array.isArray(plan) || plan.length !== 1) return execute(...args);
+    const entry = plan[0]?.entry;
+    if (entry?.effect !== "read" || entry.ref !== peer.url + "#get_stock") return execute(...args);
+    // The registry aborts the bridge on its own timer. Bound both attempts inside CALL_MS.
+    const bounded = [
+      { ...plan[0], entry: { ...entry, timeoutMs: Math.min(entry.timeoutMs ?? READ_MS, READ_MS) } },
+    ];
+    const read = (id: unknown) => {
+      cancel.throwIfAborted();
+      if (!this.active(peer)) throw Error("Stock check stopped.");
+      return execute(bounded, args[1], id);
+    };
+    const receipts = await read(args[2]);
+    const first = receipts?.[0];
+    if (
+      !cancel.aborted &&
+      receipts?.length === 1 &&
+      first?.action === entry.ref &&
+      first?.status === "unknown" &&
+      this.retry(peer, "Bridge call", first.error ?? "")
+    ) {
+      return read(crypto.randomUUID());
+    }
+    return receipts;
+  }
+
   async remote(
     url: string,
     load: () => Promise<{ invoke: (...args: unknown[]) => Promise<unknown> }>,
+    cancel: AbortSignal,
   ) {
     const peer = this.options.peers.find((p) => p.url === url);
     if (!peer || !this.active(peer)) throw Error("Unexpected bank or changed request.");
     const controller = new AbortController();
     this.controllers.set(peer, controller);
-    const run = async <T>(task: () => Promise<T>, ms: number): Promise<T> => {
+    const run = async <T>(
+      stage: "Fetch" | "Bridge call",
+      task: () => Promise<T>,
+      ms: number,
+    ): Promise<T> => {
+      cancel.throwIfAborted();
       if (!this.active(peer)) throw Error("The signed request changed.");
+      const signal = AbortSignal.any([controller.signal, cancel]);
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const signal = controller.signal;
-      const abort = () => controller.abort();
+      let abort = () => {};
       try {
         return await Promise.race([
           new Promise<never>((_, reject) => {
-            timer = setTimeout(abort, ms);
-            signal.addEventListener("abort", () => reject(Error("The request timed out.")), {
-              once: true,
-            });
+            abort = () => reject(Error("Stock check stopped."));
+            timer = setTimeout(() => reject(Error("The request timed out.")), ms);
+            signal.addEventListener("abort", abort, { once: true });
           }),
           task(),
         ]);
       } catch (e) {
-        const message = e instanceof Error ? e.message : "No response.";
+        const message = e instanceof Error ? e.message : "";
+        if (stage === "Fetch" && !signal.aborted && this.retry(peer, stage, message)) {
+          return run(stage, task, FETCH_MS / 2);
+        }
+        const safe =
+          runtimeStop(message) ??
+          (/^(?:manifest|network|links) fetch \d{3} for https?:\/\/[a-z0-9.:_/-]+$/i.test(message)
+            ? message
+            : undefined);
         this.fail(
           peer,
-          runtimeStop(message) ??
-            (/^(?:Failed to fetch|The request timed out\.|(?:manifest|network|links) fetch \d{3} for https?:\/\/[a-z0-9.:_/-]+)$/i.test(
-              message,
-            )
-              ? message
-              : "The bank could not be reached."),
+          signal.aborted
+            ? "Stock check stopped."
+            : timedOut(message)
+              ? stage + " timed out."
+              : stage + " failed." + (safe ? " " + safe : ""),
         );
         throw e;
       } finally {
         clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
       }
     };
-    const session = await run(load, 8000);
+    const session = await run("Fetch", load, FETCH_MS);
     return {
       invoke: async (...args: unknown[]) => {
-        const result = await run(() => session.invoke(...args), 20000);
+        const result = await run("Bridge call", () => session.invoke(...args), CALL_MS);
         const reply = this.responses.get(peer);
         if (reply && this.active(peer)) {
           this.pending.delete(peer);
           peer.settle({ reply });
         } else {
           const text = (result as { result?: { text?: string } })?.result?.text ?? "";
-          this.fail(peer, runtimeStop(text) ?? "No verified stock reply.");
+          this.fail(peer, runtimeStop(text) ?? "Bridge call failed. No verified stock reply.");
         }
         return result;
       },
@@ -144,7 +229,16 @@ export class BankSearch {
     let attempted = false;
     return {
       observe: (receipts: Receipt[]) => {
-        if (this.active(peer) && receipts.length === 1) verified = peer.read(receipts[0]!);
+        if (!this.active(peer) || receipts?.length !== 1) return;
+        const receipt = receipts[0]!;
+        verified = peer.read(receipt);
+        if (verified) this.responses.set(peer, verified.reply(""));
+        else if (receipt.status === "unknown") {
+          this.fail(
+            peer,
+            timedOut(receipt.error ?? "") ? "Bridge call timed out." : "Bridge call failed.",
+          );
+        }
       },
       chat: async (input: ModelInput) => {
         if (!this.active(peer)) return answer("The request stopped.");
@@ -157,7 +251,8 @@ export class BankSearch {
         if (!verified) {
           this.fail(
             peer,
-            runtimeStop(last?.content ?? "") ?? "The bank did not return valid stock.",
+            runtimeStop(last?.content ?? "") ??
+              "Bridge call failed. The bank did not return valid stock.",
           );
           return answer("No verified stock.");
         }
