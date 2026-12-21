@@ -94,7 +94,11 @@ def check(browser, site, width, bank):
             const title = el.closest("header").querySelector("h2").getBoundingClientRect();
             const selected = getComputedStyle(el.querySelector('[aria-pressed="true"]'));
             const panel = getComputedStyle(el.closest("section"));
-            return el.getBoundingClientRect().left - title.right >= 15
+            const send = getComputedStyle(el.closest("section").querySelector("#ns-send"));
+            return send.backgroundColor === selected.backgroundColor
+                && send.borderTopColor === selected.backgroundColor
+                && send.color === selected.color
+                && el.getBoundingClientRect().left - title.right >= 15
                 && selected.backgroundColor === getComputedStyle(el).color
                 && selected.color === panel.backgroundColor;
         }"""), state
@@ -103,8 +107,8 @@ def check(browser, site, width, bank):
     logo = check_header()
     scan(page, state)
     button("Dark theme").press("Enter")
-    assert check_header() == logo, state
     scan(page, state + " dark")
+    assert check_header() == logo, state
     button("Light theme").press("Enter")
     exercise(page, button("Activity"), state + " activity", desk)
     if desk:

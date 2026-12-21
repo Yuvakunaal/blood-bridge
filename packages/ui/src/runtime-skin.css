@@ -10,6 +10,13 @@
  * runtime's text glyphs.
  */
 
+/* Keep assistant actions neutral even when a bank brands its page actions. */
+.bb-assistant {
+  --color-primary: var(--color-fg);
+  --color-on-primary: var(--color-surface);
+  --color-primary-hover: color-mix(in srgb, var(--color-fg) 87%, var(--color-surface));
+}
+
 #agent-app {
   --ns-font: var(--font-sans);
   --ns-bg: var(--color-surface);
@@ -278,7 +285,7 @@ body:has(#assistant-activity[open]) {
   color: var(--color-on-primary) !important;
 }
 #agent-app #ns-apply:hover,
-#agent-app .ns-inputbar #ns-send:hover {
+#agent-app .ns-inputbar #ns-send:enabled:hover {
   background: var(--color-primary-hover) !important;
 }
 
