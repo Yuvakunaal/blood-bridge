@@ -36,7 +36,7 @@ export function Panel({
     >
       <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-2">
         <Icon icon={icon} className="text-muted" />
-        <h2 id={id} className="text-base font-semibold">
+        <h2 tabIndex={-1} id={id} className="text-base font-semibold">
           {title}
         </h2>
         {badges}

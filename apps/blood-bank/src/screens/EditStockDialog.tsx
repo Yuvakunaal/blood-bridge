@@ -113,7 +113,6 @@ function EditStockForm({ row, onClose }: { row: ApiStockRow; onClose: () => void
               onChange={(e) => setUnits(e.target.value)}
               aria-invalid={unitsError ? true : undefined}
               aria-describedby={unitsError ? `${id}-units-error` : `${id}-units-hint`}
-              autoFocus
             />
             {unitsError ? (
               <FieldError id={`${id}-units-error`}>{unitsError}</FieldError>

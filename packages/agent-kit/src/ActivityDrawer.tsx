@@ -119,6 +119,26 @@ export function ActivityDrawer() {
       data-flow={flow ? "true" : undefined}
       aria-labelledby="activity-title"
       id="assistant-activity"
+      onKeyDown={(event) => {
+        if (event.key !== "Tab" || event.defaultPrevented) return;
+        const stops = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            "button, a[href], input, select, textarea, summary, [tabindex]",
+          ),
+        ).filter(
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.matches(":disabled") &&
+            !el.closest("[inert]") &&
+            el.getClientRects().length,
+        );
+        const first = stops[0],
+          last = stops.at(-1);
+        if (first && last && document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }}
       onClick={(event) => {
         if (
           event.target === event.currentTarget &&

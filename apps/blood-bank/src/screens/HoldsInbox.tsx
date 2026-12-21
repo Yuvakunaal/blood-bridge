@@ -333,7 +333,6 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : `${id}-hint`}
             className="w-full min-w-0 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-base text-fg placeholder:text-faint aria-invalid:border-urgent"
-            autoFocus
           />
           {error ? (
             <FieldError id={`${id}-error`}>{error}</FieldError>

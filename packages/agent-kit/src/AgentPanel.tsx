@@ -288,6 +288,7 @@ export function AgentPanel({
     chatActivity.setState({ demo: running });
   }, [running]);
 
+  const demoControls = useRef<HTMLDivElement>(null);
   const startDemo = async () => {
     if (!gate?.locked || !demo || mode === "starting") return;
     if (!demoRouter.current) {
@@ -304,18 +305,32 @@ export function AgentPanel({
       gate.unlockForDemo();
       setMode("active");
       requestAnimationFrame(() =>
-        mountRef.current?.parentElement
-          ?.querySelector<HTMLButtonElement>("[data-demo-step]")
-          ?.focus(),
+        demoControls.current?.querySelector<HTMLButtonElement>("[data-demo-step]")?.focus(),
       );
     } catch {
       setMode("failed");
     }
   };
+  // During a scripted turn the launch button is disabled and the runtime
+  // can move focus to the chat input. Return to the next available action.
+  const stepFocus = useRef(false);
+  useEffect(() => {
+    if (busy || !running || !stepFocus.current) return;
+    const frame = requestAnimationFrame(() => {
+      stepFocus.current = false;
+      const active = document.activeElement;
+      if (active === document.body || active === mountRef.current?.querySelector("#ns-input"))
+        demoControls.current
+          ?.querySelector<HTMLButtonElement>("[data-demo-step], [data-demo-result]")
+          ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [busy, running, demo?.step]);
   const sendStep = () => {
     const input = mountRef.current?.querySelector<HTMLInputElement>("#ns-input");
     const prompt = demo && steps[demo.step];
     if (!input || !prompt || busy) return;
+    stepFocus.current = true;
     input.value = prompt;
     mountRef.current?.querySelector<HTMLButtonElement>("#ns-send")?.click();
   };
@@ -410,7 +425,10 @@ export function AgentPanel({
       </div>
       {extrasHost && chatExtras && !locked ? createPortal(chatExtras, extrasHost) : null}
       {running && demo && (
-        <div className="flex flex-col gap-2 border-t border-line bg-subtle px-4 py-3">
+        <div
+          ref={demoControls}
+          className="flex flex-col gap-2 border-t border-line bg-subtle px-4 py-3"
+        >
           <ol aria-label="Guided demo progress" className="grid grid-cols-3 gap-2 text-xs">
             {["Draft", "Sign-off", "Bank replies"].map((label, i) => (
               <li
@@ -466,7 +484,13 @@ export function AgentPanel({
               </Button>
             )}
             {demo.step === 3 && !busy && (
-              <Button variant="primary" size="sm" icon={ListOrdered} onClick={demo.showResult}>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={ListOrdered}
+                data-demo-result=""
+                onClick={demo.showResult}
+              >
                 View comparison
               </Button>
             )}

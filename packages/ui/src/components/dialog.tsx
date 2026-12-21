@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { useRef } from "react";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { cn } from "../lib/cn.js";
 import { Icon } from "../lib/icon.js";
@@ -23,12 +24,37 @@ export function DialogContent({
   className,
   children,
   showClose = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
+  // Controlled forms can open from any row, without a Radix DialogTrigger.
+  const heading = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-overlay data-[state=closed]:animate-overlay-out data-[state=open]:animate-overlay-in" />
       <DialogPrimitive.Content
+        onOpenAutoFocus={(event) => {
+          const active = document.activeElement;
+          opener.current =
+            active instanceof HTMLElement && active !== document.body ? active : null;
+          // A successful decision can remove the entire row and both buttons.
+          heading.current =
+            opener.current?.closest("section[aria-labelledby]")?.querySelector("h2") ?? null;
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          const target =
+            opener.current?.isConnected && !opener.current.matches(":disabled")
+              ? opener.current
+              : heading.current;
+          if (!event.defaultPrevented && target?.isConnected) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-y-auto rounded-md border border-line bg-surface p-5 shadow-dialog",
           "data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog-in",
