@@ -24,3 +24,21 @@ it("maps the live sites and scheduled sample maintenance to the published bank c
     );
   }
 });
+
+it("takes judges to all live sites and includes the captured walkthrough", () => {
+  const readme = read("README.md");
+  for (const site of [desk, northgate, riverside, hillview])
+    expect(readme).toContain("](" + site.origins.prod + "/)");
+  expect(readme).toContain(
+    "git clone --recurse-submodules https://github.com/Yuvakunaal/blood-bridge.git",
+  );
+  for (const capture of ["activity", "comparison", "staff"]) {
+    const path = "docs/screenshots/" + capture + ".png";
+    expect(readme).toContain("](" + path + ")");
+    expect(
+      readFileSync(new URL("../" + path, import.meta.url))
+        .subarray(1, 4)
+        .toString(),
+    ).toBe("PNG");
+  }
+});
