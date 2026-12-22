@@ -196,7 +196,8 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
 
     /**
      * Keep the board current while the page is open: every 15 s when the tab is visible,
-     * when it becomes visible again, and at once when the hold window says a hold changed.
+     * when it becomes visible or gets focus again (two windows side by side are both
+     * visible), and at once when the hold window says a hold changed.
      */
     watch(): () => void {
       void refresh();
@@ -208,12 +209,14 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
         if (document.visibilityState === "visible") void refresh();
       };
       document.addEventListener("visibilitychange", onVisible);
+      window.addEventListener("focus", onVisible);
       const channel =
         typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(BANK_CHANNEL);
       if (channel) channel.onmessage = () => void refresh();
       return () => {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onVisible);
+        window.removeEventListener("focus", onVisible);
         channel?.close();
       };
     },

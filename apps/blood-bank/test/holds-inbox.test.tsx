@@ -137,3 +137,47 @@ it("shows the server's reason when stock no longer covers a hold", async () => {
   ).toBeInTheDocument();
   expect(bank.store.getState().rows[0]!.units).toBe(1);
 });
+
+it.each(["Approve", "Reject"])(
+  "closes an open %s dialog when another tab decides the hold",
+  async (label) => {
+    const user = userEvent.setup();
+    mount();
+    const stop = bank.watch();
+    await user.click(screen.getByRole("button", { name: `${label} NGH-AAAAAB` }));
+    await screen.findByRole("dialog", { name: `${label} hold NGH-AAAAAB?` });
+    // The other tab approves through its own page: this tab hears nothing until focus.
+    const other = createBankApi({
+      shortName: "Northgate",
+      base: "http://localhost:8081/api/",
+      fetch: api.fetch,
+    });
+    expect((await other.approveHold("NGH-AAAAAB")).ok).toBe(true);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    const decisions = () => api.calls.filter((c) => /\/(approve|reject)$/.test(c.path)).length;
+    expect(decisions()).toBe(1);
+
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(
+      (await screen.findAllByText("Hold NGH-AAAAAB is already approved")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("No holds waiting")).toBeInTheDocument();
+    expect(decisions()).toBe(1);
+    stop();
+  },
+);
+
+it("keeps the dialog open while its hold is still pending", async () => {
+  const user = userEvent.setup();
+  mount();
+  const stop = bank.watch();
+  await user.click(screen.getByRole("button", { name: "Approve NGH-AAAAAB" }));
+  await screen.findByRole("dialog");
+  const reads = api.calls.length;
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(api.calls.length).toBeGreaterThan(reads));
+  await bank.refresh();
+  expect(screen.getByRole("dialog", { name: "Approve hold NGH-AAAAAB?" })).toBeInTheDocument();
+  stop();
+});

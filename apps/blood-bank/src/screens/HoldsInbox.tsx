@@ -29,7 +29,7 @@ import {
   type Status,
 } from "@bb/ui";
 import { CircleCheck, CircleX, History, Inbox, TriangleAlert } from "lucide-react";
-import { useId, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { useStore } from "zustand";
 import type { ApiHold } from "../bank/api.js";
 import { bank } from "../bank.js";
@@ -65,6 +65,8 @@ export function HoldsInbox() {
   const now = useNow();
   const [approving, setApproving] = useState<ApiHold | null>(null);
   const [rejecting, setRejecting] = useState<ApiHold | null>(null);
+  const closeApprove = useCallback(() => setApproving(null), []);
+  const closeReject = useCallback(() => setRejecting(null), []);
   const inStock = (hold: ApiHold) => rows.find((r) => r.group === hold.group);
 
   return (
@@ -195,10 +197,32 @@ export function HoldsInbox() {
           </ul>
         </div>
       ) : null}
-      <ApproveDialog hold={approving} onClose={() => setApproving(null)} />
-      <RejectDialog hold={rejecting} onClose={() => setRejecting(null)} />
+      <ApproveDialog hold={approving} onClose={closeApprove} />
+      <RejectDialog hold={rejecting} onClose={closeReject} />
     </Panel>
   );
+}
+
+/**
+ * Another tab, or the clock, can decide a hold while its dialog is open here. Close the
+ * dialog and say what happened, unless this dialog is the one deciding.
+ */
+function useStillPending(hold: ApiHold, deciding: boolean, onClose: () => void) {
+  const decided = useStore(
+    bank.store,
+    (s) => !s.pending.some((h) => h.reference === hold.reference),
+  );
+  useEffect(() => {
+    if (!decided || deciding) return;
+    const now = bank.store.getState().recent.find((h) => h.reference === hold.reference);
+    toast.info(
+      now && now.status !== "pending"
+        ? `Hold ${hold.reference} is already ${now.status}`
+        : `Hold ${hold.reference} is no longer waiting`,
+      { description: "The dialog closed because this hold is no longer waiting for a decision." },
+    );
+    onClose();
+  }, [decided, deciding, hold.reference, onClose]);
 }
 
 function ApproveDialog({ hold, onClose }: { hold: ApiHold | null; onClose: () => void }) {
@@ -213,6 +237,7 @@ function ApproveForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) 
   const [saving, setSaving] = useState(false);
   const group = formatGroup(hold.group);
   const ids = row?.unitIds.slice(0, hold.units) ?? [];
+  useStillPending(hold, saving, onClose);
 
   const approve = async () => {
     setSaving(true);
@@ -283,6 +308,7 @@ function RejectForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const group = formatGroup(hold.group);
+  useStillPending(hold, saving, onClose);
 
   // Only a press of the Reject hold button rejects. A form submit can't decide: the
   // browser fires requestSubmit()'s submit event itself, so it looks trusted, and the

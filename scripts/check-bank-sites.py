@@ -180,12 +180,24 @@ def check(browser, site, width, bank):
     assert writes == ["holds/check", "holds"], writes
     for screen in (page, popup):
         assert screen.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # The same hold open for a decision in a second tab, which hears nothing by itself.
+    second = ctx.new_page()
+    second.goto(url)
+    second.get_by_role("button", name="Reject " + ref).click()
+    stale = second.get_by_role("dialog")
+    stale.wait_for()
     with page.expect_response(lambda res: res.url.endswith("/approve")) as result:
         final.click()
     assert result.value.json()["hold"]["status"] == "approved"
     assert (
         writes == ["holds/check", "holds", "holds/" + ref + "/approve"] and not errors
     ), (writes, errors)
+    second.evaluate("window.dispatchEvent(new Event('focus'))")
+    stale.wait_for(state="hidden")
+    second.get_by_text(f"Hold {ref} is already approved").wait_for()
+    assert not second.get_by_role("button", name="Approve " + ref).count()
+    assert writes[-1].endswith("/approve") and len(writes) == 3, writes
+    second.close()
     refill = page.get_by_role("button", name="Refill sample stock")
     refill.click()
     page.get_by_role("button", name="Cancel", exact=True).click()
