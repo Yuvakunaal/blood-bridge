@@ -855,6 +855,33 @@ def strict_intake(browser):
 
 
 @scenario
+def placeholder_fits(browser):
+    """The chat input's placeholder fits whole, idle and while a reply runs."""
+    fits = """() => {
+        const a = document.querySelector('#ns-input'), s = getComputedStyle(a);
+        const c = document.createElement('canvas').getContext('2d');
+        c.font = s.font;
+        return [a.placeholder, c.measureText(a.placeholder).width,
+                a.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)];
+    }"""
+    for width in (390, 1024, 1440):
+        chat = Chat(browser, width)
+        shown = [chat.page.evaluate(fits)]
+        chat.page.evaluate("() => { document.querySelector('#ns-input').value = 'hang'; }")
+        chat.page.locator("#ns-send").click(force=True)
+        cancel = chat.page.get_by_role("button", name="Cancel the running reply")
+        cancel.wait_for()
+        shown.append(chat.page.evaluate(fits))
+        assert [s[0] for s in shown] == ["Type a request…", "Replying…"], shown
+        for placeholder, text_width, room in shown:
+            assert text_width <= room, (width, placeholder, text_width, room)
+        assert chat.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        cancel.click()
+        chat.page.close()
+    return 0
+
+
+@scenario
 def jaldi_keeps_urgency(browser):
     """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
     chat = Chat(browser)

@@ -13,7 +13,8 @@ import { cancelTurn } from "./turn-guard.js";
  */
 
 const IDLE_PLACEHOLDER = "Type a request…";
-const BUSY_PLACEHOLDER = "Wait for the reply, or press Cancel.";
+/** Short enough for the space Cancel, Send and New chat leave on a phone. */
+const BUSY_PLACEHOLDER = "Replying…";
 
 /**
  * Put a textarea where the runtime's input was. The runtime keeps its own reference to
@@ -53,7 +54,7 @@ export function upgradeInput(mount: HTMLElement): HTMLTextAreaElement | null {
     },
     disabled: { get: () => area.disabled, set: (v: boolean) => (area.disabled = v) },
     // While a turn runs the runtime offers "guidance" for it; this page sends nothing
-    // mid-turn, so the field says how to stop instead.
+    // mid-turn, so the field says a reply is on its way. Cancel sits beside it.
     placeholder: {
       get: () => area.placeholder,
       set: (v: string) => (area.placeholder = /guidance/i.test(v) ? BUSY_PLACEHOLDER : v),

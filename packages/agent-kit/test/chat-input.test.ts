@@ -25,7 +25,7 @@ describe("the chat input", () => {
     old.value = "";
     expect(area.value).toBe(""); // the runtime clears it after sending
     old.placeholder = "Add guidance while the agents work…";
-    expect(area.placeholder).toBe("Wait for the reply, or press Cancel.");
+    expect(area.placeholder).toBe("Replying…");
   });
 
   it("Enter sends; Shift+Enter does not", () => {

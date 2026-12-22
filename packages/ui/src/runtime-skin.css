@@ -441,6 +441,12 @@ body:has(#assistant-activity[open]) {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* On a phone the three buttons give up some padding, so the placeholder fits whole. */
+@media (max-width: 479px) {
+  #agent-app .ns-inputbar button {
+    padding: 0 8px;
+  }
+}
 /* Shown when a message arrives while the coordinator reads further up. */
 #agent-app .bb-new-message {
   position: sticky;
