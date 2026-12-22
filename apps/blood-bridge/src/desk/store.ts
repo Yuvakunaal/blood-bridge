@@ -250,6 +250,11 @@ export interface DeskStore {
   recordHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
   /** A bank's get_hold_status receipt for this request's hold. */
   updateHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
+  /**
+   * The same receipt read in the background (hold-watch.ts), with the same checks. An
+   * unchanged status updates only "Last checked": no timeline entry, no new version.
+   */
+  refreshHold(bankId: string, result: unknown): { ok: true; hold: DeskHold } | Refusal;
 }
 
 const INITIAL: DeskState = {
@@ -524,6 +529,157 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
     refuse(
       "The request is signed off and locked. Start a new request to change the group or units.",
     );
+
+  /** A bank's get_hold_status receipt, from a turn or from a background check. */
+  function applyStatus(
+    bankId: string,
+    result: unknown,
+    background: boolean,
+  ): { ok: true; hold: DeskHold } | Refusal {
+    const parsed = StatusSchema.safeParse(result);
+    if (!parsed.success)
+      return refuse("The bank's status reply was not in the expected form, so nothing changed.");
+    const s = parsed.data;
+    const state = store.getState();
+    const u = state.uncertain;
+    if (
+      !background &&
+      u?.bankId === bankId &&
+      intent?.purpose === "status" &&
+      intent.bankId === bankId &&
+      u.requestRef === s.requestRef &&
+      state.reference === s.requestRef &&
+      state.request &&
+      minuteOf(state.request.neededBy) === minuteOf(u.neededBy)
+    ) {
+      const lines = s.lines ?? [{ group: s.group, units: s.units }];
+      if (
+        !s.neededBy ||
+        minuteOf(s.neededBy) !== minuteOf(u.neededBy) ||
+        !validPrefix(bankId, s.reference, s.lines) ||
+        lines.length !== u.lines.length ||
+        lines.some((l, i) => l.group !== u.lines[i]?.group || l.units !== u.lines[i]?.units) ||
+        (s.lines &&
+          (s.lines[0]?.reference !== s.reference ||
+            new Set(s.lines.map((l) => l.reference)).size !== lines.length ||
+            aggregate(s.lines) !== s.status))
+      )
+        return refuse("The recovered hold does not match this allocation.");
+      const at = now().toISOString();
+      const hold: DeskHold = {
+        bankId,
+        bankName: intent.bankName,
+        reference: s.reference,
+        group: u.lines[0]!.group,
+        units: u.lines.reduce((n, l) => n + l.units, 0),
+        neededBy: u.neededBy,
+        status: s.status,
+        reason: s.reason ?? null,
+        placedAt: s.createdAt ?? at,
+        checkedAt: at,
+        decidedAt: s.decidedAt ?? null,
+        ...(s.lines ? { lines: s.lines } : {}),
+      };
+      intent = null;
+      store.setState({
+        version: state.version + 1,
+        hold,
+        holds: [...state.holds.filter((old) => old.bankId !== hold.bankId), hold],
+        uncertain: null,
+        timeline: [
+          ...state.timeline,
+          event("hold_checked", "Recovered hold " + s.reference + " at " + hold.bankName + "."),
+        ],
+      });
+      return { ok: true, hold };
+    }
+    const h = state.holds.find((h) => h.bankId === bankId);
+    if (
+      !h ||
+      state.status !== "signed_off" ||
+      h.bankId !== bankId ||
+      h.reference !== s.reference ||
+      (s.neededBy && minuteOf(s.neededBy) !== minuteOf(h.neededBy)) ||
+      (s.group && s.group !== h.group) ||
+      (s.units !== undefined &&
+        s.units !== (h.lines?.reduce((n, l) => n + l.units, 0) ?? h.units)) ||
+      (!h.lines && h.status !== "pending" && s.status !== h.status) ||
+      !!h.lines !== !!s.lines ||
+      (s.lines &&
+        (s.lines.length !== h.lines?.length ||
+          s.status !==
+            (["pending", "approved", "rejected", "expired"] as const).find((status) =>
+              s.lines?.some((line) => line.status === status),
+            ) ||
+          s.lines.some(
+            (l, i) =>
+              l.reference !== h.lines?.[i]?.reference ||
+              (h.lines[i]?.status !== "pending" && l.status !== h.lines[i]?.status) ||
+              l.units !== h.lines[i]?.units ||
+              l.group !== h.lines[i]?.group,
+          ))) ||
+      s.requestRef !== state.reference
+    )
+      return refuse("That status is not for this request's hold, so nothing changed.");
+    // A background check must not drop a hold being prepared at another bank.
+    if (!background) intent = null;
+    const short = holdBanks.find((b) => b.bankId === bankId)?.shortName ?? h.bankName;
+    const at = now().toISOString();
+    const hold: DeskHold = {
+      ...h,
+      status: s.status,
+      ...(s.lines
+        ? {
+            lines: s.lines,
+            units: s.lines
+              .filter((l) => s.status !== "approved" || l.status === "approved")
+              .reduce((n, l) => n + l.units, 0),
+          }
+        : {}),
+      reason: s.reason ?? null,
+      decidedAt: s.decidedAt ?? null,
+      checkedAt: at,
+    };
+    const same =
+      s.status === h.status && !s.lines?.some((line, i) => line.status !== h.lines?.[i]?.status);
+    const holds = state.holds.map((old) => (old.bankId === bankId ? hold : old));
+    const latest = background && state.hold?.bankId !== bankId ? state.hold : hold;
+    if (background && same) {
+      store.setState({ hold: latest, holds });
+      return { ok: true, hold: structuredClone(hold) };
+    }
+    const what = s.lines
+      ? quantities(s.lines.filter((l) => l.status === "approved"))
+      : `${unitsOf(h.units)} ${formatGroup(h.group)}`;
+    const [kind, text]: [TimelineKind, string] =
+      s.status === h.status
+        ? [
+            "hold_checked",
+            s.status === "pending"
+              ? `Checked hold ${h.reference}: still waiting for ${short} staff.`
+              : `Checked hold ${h.reference}: still ${s.status}.`,
+          ]
+        : s.status === "approved"
+          ? ["hold_approved", `${short} approved hold ${h.reference}: ${what} reserved.`]
+          : s.status === "rejected"
+            ? [
+                "hold_rejected",
+                `${short} rejected hold ${h.reference}: ${hold.reason ?? "no reason given."}`,
+              ]
+            : s.status === "expired"
+              ? [
+                  "hold_expired",
+                  `Hold ${h.reference} expired: ${hold.reason ?? "no staff decision in time."}`,
+                ]
+              : ["hold_checked", `Checked hold ${h.reference}: waiting for ${short} staff.`];
+    store.setState({
+      version: state.version + 1,
+      hold: latest,
+      holds,
+      timeline: [...state.timeline, event(kind, text)],
+    });
+    return { ok: true, hold: structuredClone(hold) };
+  }
 
   return {
     store,
@@ -1021,140 +1177,12 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
       return { ok: true, hold: structuredClone(hold) };
     },
 
+    refreshHold(bankId, result) {
+      return applyStatus(bankId, result, true);
+    },
+
     updateHold(bankId, result) {
-      const parsed = StatusSchema.safeParse(result);
-      if (!parsed.success)
-        return refuse("The bank's status reply was not in the expected form, so nothing changed.");
-      const s = parsed.data;
-      const state = store.getState();
-      const u = state.uncertain;
-      if (
-        u?.bankId === bankId &&
-        intent?.purpose === "status" &&
-        intent.bankId === bankId &&
-        u.requestRef === s.requestRef &&
-        state.reference === s.requestRef &&
-        state.request &&
-        minuteOf(state.request.neededBy) === minuteOf(u.neededBy)
-      ) {
-        const lines = s.lines ?? [{ group: s.group, units: s.units }];
-        if (
-          !s.neededBy ||
-          minuteOf(s.neededBy) !== minuteOf(u.neededBy) ||
-          !validPrefix(bankId, s.reference, s.lines) ||
-          lines.length !== u.lines.length ||
-          lines.some((l, i) => l.group !== u.lines[i]?.group || l.units !== u.lines[i]?.units) ||
-          (s.lines &&
-            (s.lines[0]?.reference !== s.reference ||
-              new Set(s.lines.map((l) => l.reference)).size !== lines.length ||
-              aggregate(s.lines) !== s.status))
-        )
-          return refuse("The recovered hold does not match this allocation.");
-        const at = now().toISOString();
-        const hold: DeskHold = {
-          bankId,
-          bankName: intent.bankName,
-          reference: s.reference,
-          group: u.lines[0]!.group,
-          units: u.lines.reduce((n, l) => n + l.units, 0),
-          neededBy: u.neededBy,
-          status: s.status,
-          reason: s.reason ?? null,
-          placedAt: s.createdAt ?? at,
-          checkedAt: at,
-          decidedAt: s.decidedAt ?? null,
-          ...(s.lines ? { lines: s.lines } : {}),
-        };
-        intent = null;
-        store.setState({
-          version: state.version + 1,
-          hold,
-          holds: [...state.holds.filter((old) => old.bankId !== hold.bankId), hold],
-          uncertain: null,
-          timeline: [
-            ...state.timeline,
-            event("hold_checked", "Recovered hold " + s.reference + " at " + hold.bankName + "."),
-          ],
-        });
-        return { ok: true, hold };
-      }
-      const h = state.holds.find((h) => h.bankId === bankId);
-      if (
-        !h ||
-        state.status !== "signed_off" ||
-        h.bankId !== bankId ||
-        h.reference !== s.reference ||
-        (s.neededBy && minuteOf(s.neededBy) !== minuteOf(h.neededBy)) ||
-        (s.group && s.group !== h.group) ||
-        (s.units !== undefined &&
-          s.units !== (h.lines?.reduce((n, l) => n + l.units, 0) ?? h.units)) ||
-        (!h.lines && h.status !== "pending" && s.status !== h.status) ||
-        !!h.lines !== !!s.lines ||
-        (s.lines &&
-          (s.lines.length !== h.lines?.length ||
-            s.status !==
-              (["pending", "approved", "rejected", "expired"] as const).find((status) =>
-                s.lines?.some((line) => line.status === status),
-              ) ||
-            s.lines.some(
-              (l, i) =>
-                l.reference !== h.lines?.[i]?.reference ||
-                (h.lines[i]?.status !== "pending" && l.status !== h.lines[i]?.status) ||
-                l.units !== h.lines[i]?.units ||
-                l.group !== h.lines[i]?.group,
-            ))) ||
-        s.requestRef !== state.reference
-      )
-        return refuse("That status is not for this request's hold, so nothing changed.");
-      intent = null;
-      const short = holdBanks.find((b) => b.bankId === bankId)?.shortName ?? h.bankName;
-      const at = now().toISOString();
-      const hold: DeskHold = {
-        ...h,
-        status: s.status,
-        ...(s.lines
-          ? {
-              lines: s.lines,
-              units: s.lines
-                .filter((l) => s.status !== "approved" || l.status === "approved")
-                .reduce((n, l) => n + l.units, 0),
-            }
-          : {}),
-        reason: s.reason ?? null,
-        decidedAt: s.decidedAt ?? null,
-        checkedAt: at,
-      };
-      const what = s.lines
-        ? quantities(s.lines.filter((l) => l.status === "approved"))
-        : `${unitsOf(h.units)} ${formatGroup(h.group)}`;
-      const [kind, text]: [TimelineKind, string] =
-        s.status === h.status
-          ? [
-              "hold_checked",
-              s.status === "pending"
-                ? `Checked hold ${h.reference}: still waiting for ${short} staff.`
-                : `Checked hold ${h.reference}: still ${s.status}.`,
-            ]
-          : s.status === "approved"
-            ? ["hold_approved", `${short} approved hold ${h.reference}: ${what} reserved.`]
-            : s.status === "rejected"
-              ? [
-                  "hold_rejected",
-                  `${short} rejected hold ${h.reference}: ${hold.reason ?? "no reason given."}`,
-                ]
-              : s.status === "expired"
-                ? [
-                    "hold_expired",
-                    `Hold ${h.reference} expired: ${hold.reason ?? "no staff decision in time."}`,
-                  ]
-                : ["hold_checked", `Checked hold ${h.reference}: waiting for ${short} staff.`];
-      store.setState({
-        version: state.version + 1,
-        hold,
-        holds: state.holds.map((old) => (old.bankId === bankId ? hold : old)),
-        timeline: [...state.timeline, event(kind, text)],
-      });
-      return { ok: true, hold: structuredClone(hold) };
+      return applyStatus(bankId, result, false);
     },
 
     newRequest() {

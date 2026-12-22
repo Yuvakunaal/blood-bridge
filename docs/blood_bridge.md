@@ -112,7 +112,7 @@ An optional fifth site, a donor registry, could ask registered donors for a call
 5. The bank's agent reads stock through the bank's bridge, which runs the bank's own code in a hidden frame on the bank's own origin. That code calls the bank's own Worker API (Hono), which reads the bank's own D1 database. Each bank has its own Worker and its own database.
 6. A hold is a write, so it opens the bank's own page in a window. The bank's form shows the details and takes the confirmation. The Worker records the hold as pending, with an idempotency key so a retry cannot create a second hold.
 7. Bank staff approve or decline the hold on the bank's staff page. On approval the Worker reduces stock with one conditional update that fails if stock would go below zero, and writes an audit record. A Cron Trigger expires holds that nobody answered.
-8. Blood Bridge polls each hold's status with TanStack Query and shows the result on the results board.
+8. While a hold is pending and the tab is visible, Blood Bridge reads its status every 15 seconds and on focus, through that bank's own action bridge, and shows the result (`src/desk/hold-watch.ts`). It stops when nothing is pending.
 
 ## 7.2 Blood Bridge (hospital desk) agent network
 

@@ -126,8 +126,8 @@ function HoldCard({ hold, active }: { hold: DeskHold; active: boolean }) {
       {hold.status === "pending" ? (
         <p className="mt-3 flex items-start gap-1.5 text-sm text-muted">
           <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Nothing leaves {bank}&apos;s stock until its staff approve. Use Check hold status in the
-          assistant to ask {bank} again.
+          Nothing leaves {bank}&apos;s stock until its staff approve. While this page is open it
+          checks for their decision every 15 seconds.
         </p>
       ) : null}
     </Panel>

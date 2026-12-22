@@ -162,9 +162,17 @@ def check_short(browser, width):
         text = area.inner_text()
         assert all(s in text for s in ("0 approved", "2 pending", "2 still needed")), text
         banks[1].approve(next(iter(banks[1].created)))
-        chat.say("Check hold status")
+        # The desk shows the decision by itself: no message, no model call.
+        calls, messages = chat.model.calls, page.locator("#ns-msgs .ns-msg").count()
+        if width == 390:
+            page.wait_for_timeout(2500)
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+        area.get_by_text("2 approved").wait_for(timeout=5000 if width == 390 else 20000)
         text = area.inner_text()
         assert all(s in text for s in ("2 approved", "0 pending", "2 still needed")), text
+        assert "Approved by Riverside" in page.locator("body").inner_text()
+        assert (calls, messages) == (chat.model.calls, page.locator("#ns-msgs .ns-msg").count())
+        page.locator('iframe[title="Site action bridge"]').wait_for(state="detached")
         assert "Covered" not in text and not chat.errors, chat.errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.close()

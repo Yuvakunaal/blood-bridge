@@ -1,8 +1,9 @@
 import type { BloodGroup } from "@bb/blood-rules";
 import { TOAST_CLEARANCE, TopBar, Panel, Icon, cn } from "@bb/ui";
 import { Network, ExternalLink, ClipboardList, MessagesSquare, ListOrdered } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useStore } from "zustand";
+import { watchHolds } from "./desk/hold-watch.js";
 import { desk } from "./desk/store.js";
 import { CompatibilityView } from "./screens/CompatibilityView.js";
 import { RequestPanel } from "./screens/RequestPanel.js";
@@ -24,6 +25,8 @@ export function App() {
   const [picked, setPicked] = useState<BloodGroup | null>(null);
   const onGroupChange = useCallback((group: BloodGroup | null) => setPicked(group), []);
   const shown = recipient ?? picked;
+  // A bank's decision on a pending hold shows here while the page is open.
+  useEffect(() => watchHolds(), []);
 
   return (
     <div className="flex min-h-dvh flex-col">

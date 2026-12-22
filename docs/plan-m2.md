@@ -186,7 +186,9 @@ root directory `apps/blood-bank`.
   visible to the next. Pending holds expire after 60 minutes so they do not block
   stock for long.
 - The no-key guided demo does not cover holds. Its chips do not offer Reserve.
-- Blood Bridge does not poll hold status. The coordinator asks with the chip.
+- While a hold is pending and its tab is visible, Blood Bridge reads the status every
+  15 seconds and on focus, through the bank's own action bridge (get_hold_status, shared
+  only with the desk's origin). No model call, message or CORS header is involved.
 - Staff actions are not signed in. Northgate's staff page stays open so judges can
   approve holds, as `docs/blood_bridge.md` section 8.13 requires. This is a limit of
   the sample, not a safety design:
