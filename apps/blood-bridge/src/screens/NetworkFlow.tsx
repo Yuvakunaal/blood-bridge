@@ -7,7 +7,7 @@ import {
 } from "@bb/agent-kit";
 import { donorsFor, formatGroup } from "@bb/blood-rules";
 import type { BankSite } from "@bb/schemas";
-import { Icon, useNow } from "@bb/ui";
+import { Icon, formatDate, useNow } from "@bb/ui";
 import {
   ArrowDown,
   ClipboardList,
@@ -134,7 +134,7 @@ function Signal({
   );
 }
 
-function Details({ item }: { item: ReturnType<typeof bankFlow> }) {
+export function Details({ item }: { item: ReturnType<typeof bankFlow> }) {
   return (
     <section
       className="mt-4 space-y-2 border-t border-line pt-4 text-sm"
@@ -189,7 +189,7 @@ function Details({ item }: { item: ReturnType<typeof bankFlow> }) {
               <tr key={row.group} className="border-t border-line">
                 <td>{formatGroup(row.group)}</td>
                 <td>{row.units}</td>
-                <td>{row.earliestExpiry ?? "—"}</td>
+                <td>{row.earliestExpiry ? formatDate(row.earliestExpiry) : "—"}</td>
               </tr>
             ))}
           </tbody>

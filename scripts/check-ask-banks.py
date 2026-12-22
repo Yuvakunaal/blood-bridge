@@ -180,6 +180,10 @@ def check(browser, width, banks, mode):
             for expected in ("Allowed", "Red cells O−: units, earliest expiry, last update?",
                              "Stock desk", "Stock checker", "Verified stock", "Bank time", " s"):
                 assert expected in details.inner_text(), details.inner_text()
+            # Expiry as the rest of the desk writes it: "25 Dec 2026", never 2026-12-25.
+            stock = details.get_by_role("table", name="Verified stock").inner_text()
+            assert re.search(r"\b\d{1,2} [A-Z][a-z]{2} \d{4}\b", stock), stock
+            assert not re.search(r"\d{4}-\d{2}-\d{2}", stock), stock
         elif mode == "decline":
             assert "Declined" in details.inner_text() and "Red cells" not in details.inner_text()
             assert flow.locator('li[data-contact="true"]').count() == 0
