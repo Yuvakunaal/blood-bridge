@@ -177,6 +177,8 @@ def check(browser, width, banks, mode):
         details = flow.get_by_role("region", name="Hillview call details")
         if mode == "healthy":
             assert "Ranked by code: Riverside" in flow.inner_text()
+            # The due time carries its year, as every other date on the desk does.
+            assert re.search(r"due \d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}", flow.inner_text()), flow.inner_text()
             # Every bank that was asked says how long it waited, Always allow included.
             for box in flow.get_by_role("list", name="Banks").get_by_role("listitem").all_inner_texts():
                 assert re.search(r"Waiting for you \d", box), box

@@ -7,7 +7,7 @@ import {
 } from "@bb/agent-kit";
 import { donorsFor, formatGroup } from "@bb/blood-rules";
 import type { BankSite } from "@bb/schemas";
-import { Icon, formatDate, useNow } from "@bb/ui";
+import { Icon, formatDate, formatDateTime, useNow } from "@bb/ui";
 import {
   ArrowDown,
   ClipboardList,
@@ -100,13 +100,7 @@ export function bankFlow(bank: BankSite, board: Comparison | null, spans: Activi
     called: !!call,
     // Always allow answers for the visitor: a bank that was asked shows 0 s, not nothing.
     waited:
-      waited === undefined
-        ? undefined
-        : waited >= 100
-          ? seconds(waited)
-          : contacted
-            ? "0 s"
-            : null,
+      waited === undefined ? undefined : waited >= 100 ? seconds(waited) : contacted ? "0 s" : null,
     bankTime: !reached ? undefined : end === undefined ? null : seconds(end - reached.startedAt),
     rows: report?.status === "answered" ? report.rows : [],
   };
@@ -240,12 +234,7 @@ export function NetworkFlow() {
               " · " +
               request.urgency +
               " · due " +
-              new Date(request.neededBy).toLocaleString("en-GB", {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
+              formatDateTime(request.neededBy)
             : "No request recorded"}
         </span>
       </div>
