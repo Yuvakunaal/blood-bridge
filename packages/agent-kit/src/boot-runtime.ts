@@ -15,18 +15,20 @@ const booted = new WeakMap<HTMLElement, Promise<BootResult>>();
 export interface BootOptions {
   /** The folder that holds agent-manifest.json, such as "http://127.0.0.1:8090/". */
   siteBase: string;
+  /** Origins of the partner sites this page may contact. An AI provider is never one. */
+  partners?: readonly string[];
   /** Runs once, after boot and before the visitor can type: install site hooks here. */
   onBoot?: (result: BootResult) => void;
 }
 
 export function bootRuntime(
   mount: HTMLElement,
-  { siteBase, onBoot }: BootOptions,
+  { siteBase, partners, onBoot }: BootOptions,
 ): Promise<BootResult> {
   const existing = booted.get(mount);
   if (existing) return existing;
   const promise = (async () => {
-    installProviderBoundary();
+    installProviderBoundary(partners);
     const runtimeUrl = new URL("runtime/index.js", siteBase).href;
     const { boot } = (await import(/* @vite-ignore */ runtimeUrl)) as {
       boot: (

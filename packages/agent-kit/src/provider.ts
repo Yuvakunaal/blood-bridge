@@ -4,7 +4,23 @@ import { onTick } from "./ticker.js";
 // per-attempt signal and retain only Retry-After, never the outgoing request.
 const delays = new WeakMap<AbortSignal, string>();
 let installed = false;
-export function installProviderBoundary() {
+
+/**
+ * Whether a request asks some other origin for an agentic-web manifest. With a saved key the
+ * runtime asks the provider's own origin for one, in case it is another site's published
+ * mock model. An AI provider has none and its origin refuses the read (CORS), so only this
+ * site and its partners are ever asked.
+ */
+function asksForeignManifest(target: URL, partners: readonly string[]) {
+  return (
+    target.pathname === "/agent-manifest.json" &&
+    target.origin !== location.origin &&
+    !partners.includes(target.origin)
+  );
+}
+
+/** `partners`: the origins of the partner sites this page may contact, if any. */
+export function installProviderBoundary(partners: readonly string[] = []) {
   if (installed) return;
   installed = true;
   // The reference runtime mirrors profiles across localhost ports. A profile
@@ -23,16 +39,18 @@ export function installProviderBoundary() {
   }
   const original = window.fetch.bind(window);
   window.fetch = async (resource, options) => {
+    const target = new URL(
+      resource instanceof Request ? resource.url : String(resource),
+      location.href,
+    );
+    // "No manifest here", without a request: what the runtime concludes from a failed one.
+    if (asksForeignManifest(target, partners)) return new Response(null, { status: 404 });
     const auth = new Headers(
       options?.headers ?? (resource instanceof Request ? resource.headers : undefined),
     ).get("authorization");
     // A call on the visitor's key: it must go to an external provider, never redirected.
     const keyed = !!auth && auth !== "Bearer demo";
     if (keyed) {
-      const target = new URL(
-        resource instanceof Request ? resource.url : String(resource),
-        location.href,
-      );
       if (target.origin === location.origin) throw new Error("Choose an external AI provider.");
       options = { ...options, redirect: "error" };
     }

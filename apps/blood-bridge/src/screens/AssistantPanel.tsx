@@ -17,6 +17,9 @@ const GREETING =
   `I can structure a red cell request, have a doctor sign it off, ask three blood banks for compatible stock once you approve, and rank the offers by code. ` +
   "For example: 2 units of O negative red cells, needed within 2 hours, urgent.";
 
+/** The only other sites the assistant contacts. */
+const PARTNERS = BANKS.map(originOf);
+
 /** The desk's assistant, and the dialog its sign-off opens. */
 export function AssistantPanel({ launcher = null }: { launcher?: HTMLDivElement | null }) {
   // Step 3 (Ask banks) is done once every bank has settled and at least one answered:
@@ -35,6 +38,7 @@ export function AssistantPanel({ launcher = null }: { launcher?: HTMLDivElement 
     <>
       <AgentPanel
         greeting={GREETING}
+        partners={PARTNERS}
         beforeHold={(origin, tool, request) => {
           const ready =
             BANKS.some(

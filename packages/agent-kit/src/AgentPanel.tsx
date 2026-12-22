@@ -44,6 +44,8 @@ export const KEY_PROMPT = "Add your AI provider key to use the assistant";
 export interface AgentPanelProps {
   /** The folder that holds agent-manifest.json. Defaults to this page's folder. */
   siteBase?: string;
+  /** Origins of the partner sites this assistant may contact. None by default. */
+  partners?: readonly string[];
   /** The first chat message: what the assistant can do here. */
   greeting: string;
   /** Install the site's own hooks, such as its confirmation dialogs. Runs once. */
@@ -100,6 +102,7 @@ const extrasHosts = new WeakMap<HTMLElement, HTMLElement>();
 
 export function AgentPanel({
   siteBase,
+  partners,
   greeting,
   onBoot,
   demo,
@@ -140,6 +143,7 @@ export function AgentPanel({
     const base = siteBase ?? new URL("./", location.href).href;
     bootRuntime(mount, {
       siteBase: base,
+      ...(partners ? { partners } : {}),
       onBoot: ({ engine, trace }) => {
         installPlainActivity(mount);
         const countdown = installProgress(mount, trace, staffBank);
