@@ -90,6 +90,25 @@ function freshRequest(message: string) {
   return group && units && !change;
 }
 
+/**
+ * Whether a message says yes to "Do you mean tomorrow at 5 PM?": "yes", "haan", "ok",
+ * "tomorrow", "kal 5 baje". Read here and not by the model, so a time is never saved on a guess.
+ */
+function saysYes(message: string) {
+  const m = message
+    .toLowerCase()
+    .replace(/[.,!]+/g, " ")
+    .trim();
+  if (/\b(?:no|not|nope|don['’]?t|nahi|nahin|nhi|na)\b|नहीं/.test(m)) return false;
+  return (
+    /^(?:yes|yeah|yep|yup|haan|han|haa|ji haan)(?![a-z])/.test(m) ||
+    /^(?:हाँ|हां|जी)/.test(m) ||
+    /^(?:(?:ok|okay|sure|correct|right|confirm|confirmed|please|exactly|that's right|thats right|ji|theek|thik|sahi|bilkul|hai|(?:tomorrow|tmrw|kal)(?:\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm|baje)?)?)\s*)+$/.test(
+      m,
+    )
+  );
+}
+
 function splitRequests(message: string) {
   const found = [...message.matchAll(ONE_REQUEST)]
     .map((m) => ({ units: Number(m[1]), group: normalizeBloodGroup(m[2]) }))
@@ -223,6 +242,18 @@ export function createConversation(options: ConversationOptions = {}) {
     return { hour: get("hour"), minute: get("minute") };
   };
 
+  /** Whether a time phrase can mean this instant: "tomorrow", "5 pm", "kal 5 baje". */
+  const namesTime = (phrase: string, iso: string) => {
+    if (/^(?:tomorrow|tmrw|kal)$/i.test(phrase)) return true;
+    const spoken = resolveSpokenTime(phrase, now(), timeZone);
+    if (spoken && "at" in spoken) return spoken.at.toISOString() === iso;
+    const said = /(\d{1,2})(?::(\d{2}))?/.exec(phrase);
+    if (!said || (spoken && (!("day" in spoken) || day(spoken.day.toISOString()) !== day(iso))))
+      return false;
+    const { hour, minute } = clockOf(iso);
+    return Number(said[1]) % 12 === hour % 12 && Number(said[2] ?? 0) === minute;
+  };
+
   /** "So far: A−, 2 units, needed by ?". */
   const sofar = (d: RequestDraft) =>
     "So far: " +
@@ -340,6 +371,7 @@ export function createConversation(options: ConversationOptions = {}) {
     // "Tomorrow at 9", "Sunday": the day the words name, for the question about the hour.
     const said = neededByText ? resolveSpokenTime(neededByText, now(), timeZone) : undefined;
     const day = said && "day" in said ? said.day.toISOString() : undefined;
+    const tomorrow = said && "at" in said && said.rolled ? said.at.toISOString() : undefined;
     const question = nextQuestion({
       draft,
       accepted,
@@ -348,6 +380,7 @@ export function createConversation(options: ConversationOptions = {}) {
       correcting,
       anchor: anchor ?? day,
       day,
+      tomorrow,
       ...(asap ? { asap } : {}),
       now: now(),
       timeZone,
@@ -700,11 +733,13 @@ export function createConversation(options: ConversationOptions = {}) {
       }
       let neededByText = state.neededByText;
       let asap = false;
-      let rolled = "";
+      /** "5 PM" said after 17:00 with no day: the time as said, to ask about. */
+      let passed = "";
       let anchor: string | undefined;
       const modelText =
         typeof args.neededByText === "string" ? args.neededByText.trim().slice(0, 60) : "";
-      if (heard && !like && !repeat) {
+      // "Same as before, by 5 PM" still gives its own time.
+      if (heard && ((!like && !repeat) || timeText(heard))) {
         // The time as typed, read by code against the desk's clock: "6 AM today" stays
         // today and "yesterday 5 pm" stays yesterday, to be refused. The model may point at
         // the words ("9" in "change the time to 9"), never at a date.
@@ -721,15 +756,26 @@ export function createConversation(options: ConversationOptions = {}) {
           const known = resolveSpokenTime(open, now(), timeZone);
           if (known && "day" in known) phrase = `${open} ${phrase}`;
         }
+        // The answer to "Do you mean tomorrow at 5 PM?". "No" drops the time and asks again.
+        if (state.question?.id === "time_tomorrow") {
+          const offered = state.question.choices[0]?.patch?.neededBy;
+          if (offered && saysYes(heard) && (!phrase || namesTime(phrase, offered))) {
+            draft.neededBy = offered;
+            neededByText = undefined;
+            phrase = undefined;
+          } else if (!phrase && /^\W*(?:no|nope|nahi|nahin|nhi)\b/i.test(heard))
+            neededByText = undefined;
+        }
         if (phrase) {
           const spoken = resolveSpokenTime(phrase, now(), timeZone, prior);
           const hour = ambiguousHour(phrase);
           neededByText = phrase;
-          if (spoken && "at" in spoken) {
+          if (spoken && "at" in spoken && spoken.rolled) {
+            // Not taken as tomorrow's: settle() asks, and only a yes saves it.
+            delete draft.neededBy;
+            passed = phrase;
+          } else if (spoken && "at" in spoken) {
             draft.neededBy = spoken.at.toISOString();
-            // "5 PM" after 17:00, with no day: tomorrow, and the reply says so.
-            if (spoken.rolled)
-              rolled = `${clock(draft.neededBy)} today has passed, so I took tomorrow. `;
           } else if (spoken && "now" in spoken) {
             // "stat", "ASAP", "now": Emergency, with a short window to choose. Never "already
             // passed".
@@ -837,7 +883,9 @@ export function createConversation(options: ConversationOptions = {}) {
       }
       if (locked && saved) {
         // Signed off: nothing changes. Offer a new request that carries the changes.
-        const changed = changes(fromSaved(saved), draft);
+        // A passed time with no day is asked about once the new request starts.
+        const changed =
+          changes(fromSaved(saved), draft) || (passed && `Changed: Needed by ${passed}. `);
         const reason = `The request is signed off and locked, so it can't be changed${changed ? ` (asked: ${changed.replace(/^Changed: |\. $/g, "")})` : ""}.`;
         if (!changed) return { ok: false, saved: false, reason, message: reason };
         // A new request is offered only with values one request can have.
@@ -879,8 +927,7 @@ export function createConversation(options: ConversationOptions = {}) {
       ) {
         accepted.push(state.question.key);
       }
-      const out = settle(draft, accepted, neededByText, args.component, anchor, asap);
-      return rolled ? { ...out, message: rolled + out.message } : out;
+      return settle(draft, accepted, neededByText, args.component, anchor, asap);
     },
 
     /** The coordinator clicked a choice: apply it in code, then ask or save. */

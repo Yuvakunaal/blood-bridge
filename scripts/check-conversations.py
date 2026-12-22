@@ -882,6 +882,38 @@ def placeholder_fits(browser):
 
 
 @scenario
+def passed_time_asks(browser):
+    """"10 AM" said at 12:00 with no day is asked about, and saved only after a yes. The
+    model sends tomorrow's date and a yes of its own; neither counts."""
+    pushy = dict(group="O+", units=2, urgency="urgent", neededBy=iso("2026-12-19T10:00:00"), confirm=["time_tomorrow"])
+    cases = {
+        False: ("2 units O+ by 10 AM, urgent", "yes", "10 AM today has passed. Do you mean tomorrow at 10 AM?"),
+        True: ("O+ 2 unit subah 10 baje tak, urgent", "haan", "Aaj 10 AM ka samay nikal chuka hai. Kya aapka matlab kal 10 AM hai?"),
+    }
+    for hinglish, (message, yes, question) in cases.items():
+        for partial in (False, True):
+            for typed in (False, True):
+                chat = Chat(browser)
+                if hinglish:
+                    chat.page.get_by_role("button", name="Hinglish", exact=True).click()
+                if partial:
+                    chat.say("3 units O+", dict(group="O+", units=3))
+                _, reply = chat.say(message, pushy)
+                assert question in reply, (message, partial, reply)
+                assert chat.choices() == ["Yes, tomorrow at 10 AM", "Pick another time"], chat.choices()
+                assert "Sign off request" not in chat.page.locator("body").inner_text(), message
+                if typed:
+                    _, reply = chat.say(yes, dict())
+                else:
+                    calls, reply = chat.choose("Yes, tomorrow at 10 AM")
+                    assert calls == 0, calls
+                assert "Sat 19 Dec, 10:00" in reply, (yes, reply)
+                assert "19 Dec 2026, 10:00" in chat.desk(), chat.desk()
+                chat.page.close()
+    return 0
+
+
+@scenario
 def jaldi_keeps_urgency(browser):
     """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
     chat = Chat(browser)

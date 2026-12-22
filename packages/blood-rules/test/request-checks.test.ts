@@ -260,3 +260,15 @@ describe("exploratory test replay: Within 1 hour", () => {
     expect(Date.parse(choice.patch!.neededBy!) - now.getTime()).toBeLessThanOrEqual(3_600_000);
   });
 });
+
+it("a passed time with no day asks about tomorrow before anything missing", () => {
+  const q = ask({ recipient: "O-" }, { tomorrow: at("2026-12-19T09:30:00") })!;
+  expect(q).toMatchObject({
+    id: "time_tomorrow",
+    question: "9:30 AM today has passed. Do you mean tomorrow at 9:30 AM?",
+    choices: [
+      { label: "Yes, tomorrow at 9:30 AM", patch: { neededBy: at("2026-12-19T09:30:00") } },
+      { id: "pick_time", label: "Pick another time" },
+    ],
+  });
+});

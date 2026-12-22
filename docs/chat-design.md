@@ -37,6 +37,7 @@ code and saves. A typed answer goes through the model, which passes the check id
 | `missing_group`, `missing_units`, `missing_time`, `missing_urgency` | A field is still unknown (one question per message, in this order) | Sensible picks, e.g. Within 1 hour / Tonight 23:00 / Pick a time |
 | `urgency_time` | Emergency needed more than 6 h away, or Routine needed within 2 h | Keep as Emergency / Change to Urgent / Change the time |
 | `time_past` | The time said is in the past, such as "yesterday 5 pm" or "8 am today" after 08:00. Refused before anything else is asked, and not kept | Within 1 hour / Tonight 23:00 / Pick a time |
+| `time_tomorrow` | A clock time with no day that has passed today, such as "5 PM" after 17:00. Nothing is saved until the coordinator says yes, which code reads | Yes, tomorrow at 5 PM / Pick another time |
 | `time_soon` | Needed by is less than 30 min away | Keep this time / Change the time |
 | `time_ambiguous` | "at 9" with no AM or PM, or "tomorrow" between 23:00 and 01:00 | 09:00 / 21:00 (or the two dates) |
 | `units_unusual` | 0 units or more than 10: refused first, as written, and not kept. More than 4: asked | Amounts from 1 to 10 / Keep N units |
@@ -76,7 +77,9 @@ for each request. The store's own `version` still guards sign-off against change
 The model proposes and code decides (`spoken-units.ts`, `spoken-time.ts`). Units and
 times come from the coordinator's own message, in English, Hinglish or Hindi script: a
 number the model dropped, cut to 10 or carried over from an earlier turn is not used, and
-the model never picks a date. A day with no hour ("tomorrow") asks for the hour.
+the model never picks a date. A day with no hour ("tomorrow") asks for the hour. A clock
+time with no day that has passed today ("5 PM" at 18:00) is asked about, never moved to
+tomorrow on its own; code reads the yes too, so the model can't confirm it.
 
 A time given alone ("change the time to 9", "21:00") keeps the draft's day; the morning
 or evening choice is offered on that day.

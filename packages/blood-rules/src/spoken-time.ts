@@ -163,8 +163,9 @@ export function timeText(message: string): string | undefined {
 
 /**
  * now: "stat", "ASAP". at: the instant said, in the past or not (rolled: no day was named
- * and that time today had passed, so it is tomorrow's). day: a day with no certain hour
- * ("tomorrow", "Sunday at 9"), as that day's noon: the hour is asked.
+ * and that time today had passed, so this is tomorrow's: asked, never saved as it is).
+ * day: a day with no certain hour ("tomorrow", "Sunday at 9"), as that day's noon: the
+ * hour is asked.
  */
 export type SpokenTime = { now: true } | { at: Date; rolled?: true } | { day: Date };
 
@@ -375,9 +376,12 @@ export function resolveSpokenTime(
     const on = nextDay ? new Date(day.getTime() + DAY) : day;
     return { at: atLocalTime(on, hour, minute, timeZone) };
   }
-  if (anchor) return { at: atLocalTime(new Date(anchor), hour, minute, timeZone) };
-  // No day named: the next time that clock time comes round.
   const today = atLocalTime(now, hour, minute, timeZone);
+  if (anchor) {
+    const at = atLocalTime(new Date(anchor), hour, minute, timeZone);
+    if (at.getTime() !== today.getTime()) return { at };
+  }
+  // No day named: the next time that clock time comes round.
   if (today.getTime() > now.getTime()) return { at: today };
   return { at: atLocalTime(new Date(now.getTime() + DAY), hour, minute, timeZone), rolled: true };
 }

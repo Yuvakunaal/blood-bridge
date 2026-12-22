@@ -398,6 +398,10 @@ const REPLIES: [RegExp, Reply][] = [
     /That time has passed \(([^)]+)\)\. By when are they needed\?/g,
     "Woh samay nikal chuka hai ($1). Kab tak chahiye?",
   ],
+  [
+    /(\d{1,2}(?::\d{2})? [AP]M) today has passed\. Do you mean tomorrow at \1\?/g,
+    "Aaj $1 ka samay nikal chuka hai. Kya aapka matlab kal $1 hai?",
+  ],
   [/\bAt what time on (\w{3} \d{1,2} \w{3,4})\?/g, "$1 ko kitne baje tak chahiye?"],
   [
     /That's only (\d+) minutes away \(([^)]+)\)\. How urgent is it\?/g,

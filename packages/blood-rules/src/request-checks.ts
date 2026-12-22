@@ -18,6 +18,7 @@ export const CHECK_IDS = [
   "missing_time",
   "missing_urgency",
   "time_past",
+  "time_tomorrow",
   "time_soon",
   "time_ambiguous",
   "urgency_time",
@@ -87,6 +88,8 @@ export interface CheckInput {
   anchor?: string | undefined;
   /** A day said with no hour ("tomorrow", "Sunday"), as an instant on it. */
   day?: string | undefined;
+  /** A clock time said with no day that has passed today, as tomorrow's instant. */
+  tomorrow?: string | undefined;
   now: Date;
   /** IANA time zone for wording and "tonight", "tomorrow". Defaults to the runtime's. */
   timeZone?: string | undefined;
@@ -151,6 +154,13 @@ export function formatWhen(iso: string, now: Date, timeZone?: string): string {
 function clock(at: Date, timeZone?: string) {
   const p = parts(at, timeZone);
   return `${p.hour}:${p.minute}`;
+}
+
+/** "5 PM", "5:30 PM": a clock time as people say it. */
+function spokenClock(at: Date, timeZone?: string) {
+  const p = parts(at, timeZone);
+  const hour = Number(p.hour);
+  return `${hour % 12 || 12}${p.minute === "00" ? "" : `:${p.minute}`} ${hour < 12 ? "AM" : "PM"}`;
 }
 
 /** The instant at hh:mm on the same calendar day as `day`, in the given zone. */
@@ -324,6 +334,27 @@ export function nextQuestion(input: CheckInput): Question | null {
       key: `time_past:${draft.neededBy}`,
       question: `That time has passed (${formatWhen(draft.neededBy, now, tz).replace(/ \(.*\)$/, "")}). By when are they needed?`,
       choices: timeChoices(now, tz),
+    };
+  }
+  if (!draft.neededBy && input.tomorrow) {
+    // "5 PM" after 17:00 with no day: tomorrow is offered, and only a yes takes it.
+    const time = spokenClock(new Date(input.tomorrow), tz);
+    return {
+      id: "time_tomorrow",
+      key: `time_tomorrow:${input.tomorrow}`,
+      question: `${time} today has passed. Do you mean tomorrow at ${time}?`,
+      choices: [
+        {
+          id: "yes_tomorrow",
+          label: `Yes, tomorrow at ${time}`,
+          patch: { neededBy: input.tomorrow },
+        },
+        {
+          id: "pick_time",
+          label: "Pick another time",
+          type: "By when are the units needed? For example: tomorrow 09:00.",
+        },
+      ],
     };
   }
   if (!draft.recipient) {

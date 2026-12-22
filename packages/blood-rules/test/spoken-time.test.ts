@@ -17,6 +17,20 @@ const resolve = (message: string, anchor?: string) => {
 };
 
 describe("the needed-by time, read by code", () => {
+  it("marks a passed time with no day, and never one with a day of its own", () => {
+    const spoken = (text: string, anchor?: string) => resolveSpokenTime(text, NOW, TZ, anchor);
+    const rolled = { at: new Date(at("2026-12-19T14:00:00")), rolled: true };
+    expect(spoken("2 PM")).toEqual(rolled);
+    expect(spoken("dopahar 2 baje")).toEqual(rolled);
+    // Changing the time of a request for today: the same question, not a refusal.
+    expect(spoken("2 PM", at("2026-12-18T18:00:00"))).toEqual(rolled);
+    // A request for another day keeps that day.
+    expect(spoken("2 PM", at("2026-12-20T18:00:00"))).toEqual({
+      at: new Date(at("2026-12-20T14:00:00")),
+    });
+    expect(spoken("2 PM today")).toEqual({ at: new Date(at("2026-12-18T14:00:00")) });
+    expect(spoken("4 PM")).toEqual({ at: new Date(at("2026-12-18T16:00:00")) });
+  });
   it.each([
     ["1 unit O- by 6 AM today", at("2026-12-18T06:00:00")],
     ["pls arrange 3 bags B positive by 6pm today, urgent", at("2026-12-18T18:00:00")],

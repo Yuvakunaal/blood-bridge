@@ -1064,25 +1064,163 @@ describe("live retest: Bombay group", () => {
 });
 
 describe("live retest: two requests with a time that has passed", () => {
-  it("R10-3: still says there are two, says the time rolled to tomorrow, and keeps the second", () => {
+  it("R10-3: still says there are two, asks about the passed time, and keeps the second", () => {
     const { chat } = setup(); // 12:00, so "by 10 am" has passed
     chat.heard("2 units O- for bed 4 and 1 unit A+ for bed 7, both urgent by 10 am");
     const out = chat.draft({});
     expect(out.message).toMatch(
-      /^There are two requests in that message\. Drafting the first now \(O−, 2 units\)\.[\s\S]*10:00 today has passed, so I took tomorrow\. Draft saved \(version 1\): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 10:00/,
+      /^There are two requests in that message\. Drafting the first now \(O−, 2 units\)\.[\s\S]*10 AM today has passed\. Do you mean tomorrow at 10 AM\?/,
     );
     expect(chat.store.getState().queued).toBe("1 unit A+, urgent, by 10 am");
+    expect(chat.choose("yes_tomorrow").message).toContain("needed by Sat 19 Dec, 10:00");
   });
 });
 
-describe("live retest: a time with no day that has passed", () => {
-  it('R3-8: "5 PM" after 17:00 is tomorrow, and the reply says so', () => {
+describe("a clock time with no day that has passed today", () => {
+  const ASK = "5 PM today has passed. Do you mean tomorrow at 5 PM?";
+  const TOMORROW = at("2026-12-19T17:00:00");
+  const PARTIAL = "partial draft";
+  /** The model always tries to save: tomorrow's date, and a yes nobody said. */
+  const pushy = {
+    group: "O+",
+    units: 2,
+    urgency: "urgent",
+    neededBy: TOMORROW,
+    confirm: ["time_tomorrow"],
+  };
+  const open = (state: string) => {
     const desk = createDeskStore({ now: () => LATE });
     const chat = createConversation({ desk, now: () => LATE, timeZone: TZ });
+    if (state === PARTIAL) {
+      chat.heard("3 units O+");
+      chat.draft({ group: "O+", units: 3 });
+    }
+    return { desk, chat };
+  };
+
+  describe.each(["fresh chat", PARTIAL])("%s", (state) => {
+    it.each([
+      ["2 units O+ by 5 PM, urgent", "yes"],
+      ["2 units O+ by 17:00, urgent", "Yes, 5 pm"],
+      ["2 units O+ by 5 PM, urgent", "tomorrow"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "haan"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "haan ji, kal 5 baje"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "theek hai"],
+      ["O+ 2 यूनिट शाम 5 बजे तक, urgent", "हाँ"],
+    ])("%s: asked, then %s saves tomorrow", (message, yes) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      const out = chat.draft(pushy);
+      expect(out).toMatchObject({ saved: false, ask: { id: "time_tomorrow" } });
+      expect(out.message).toContain(ASK);
+      expect(chat.store.getState().pending).toMatchObject({ recipient: "O+", units: 2 });
+      expect(chat.store.getState().pending?.neededBy).toBeUndefined();
+      expect(desk.getSnapshot().status).toBe("empty");
+      chat.heard(yes);
+      expect(chat.draft({})).toMatchObject({ saved: true });
+      expect(desk.getSnapshot().request).toMatchObject({ units: 2, neededBy: TOMORROW });
+    });
+
+    it.each([
+      ["2 units O+ by 5 PM, urgent", "what do you mean?"],
+      ["2 units O+ by 5 PM, urgent", "make it 3 units"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "matlab?"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "haan nahi"],
+    ])("%s, then %s: not a yes, whatever the model says", (message, reply) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      chat.draft(pushy);
+      chat.heard(reply);
+      expect(chat.draft(pushy)).toMatchObject({ saved: false, ask: { id: "time_tomorrow" } });
+      expect(desk.getSnapshot().status).toBe("empty");
+    });
+
+    it.each([
+      ["2 units O+ by 5 PM, urgent", "no"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "nahi"],
+    ])("%s, then %s: the time is dropped and asked for", (message, no) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      chat.draft(pushy);
+      chat.heard(no);
+      expect(chat.draft(pushy)).toMatchObject({ saved: false, ask: { id: "missing_time" } });
+      expect(desk.getSnapshot().status).toBe("empty");
+    });
+
+    it.each([
+      ["2 units O+ by 5 PM, urgent", "no, 11 pm", "2026-12-18T23:00:00"],
+      ["2 units O+ by 5 PM, urgent", "yes tomorrow 8 am", "2026-12-19T08:00:00"],
+      ["O+ 2 unit shaam 5 baje tak, urgent", "nahi, kal subah 9 baje", "2026-12-19T09:00:00"],
+    ])("%s, then %s: the new time is taken as said", (message, reply, when) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      chat.draft(pushy);
+      chat.heard(reply);
+      expect(chat.draft(pushy)).toMatchObject({ saved: true });
+      expect(desk.getSnapshot().request!.neededBy).toBe(at(when));
+    });
+
+    it.each([
+      ["2 units O+ by yesterday 5 pm, urgent", "Thu 17 Dec, 17:00"],
+      ["2 units O+ by 5 pm today, urgent", "Fri 18 Dec, 17:00"],
+      ["O+ 2 unit beeta kal shaam 5 baje, urgent", "Thu 17 Dec, 17:00"],
+      ["O+ 2 unit aaj shaam 5 baje tak, urgent", "Fri 18 Dec, 17:00"],
+    ])("%s: a passed day is still refused", (message, shown) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      const out = chat.draft(pushy);
+      expect(out).toMatchObject({ saved: false, ask: { id: "time_past" } });
+      expect(out.message).toContain(`That time has passed (${shown}).`);
+      expect(desk.getSnapshot().status).toBe("empty");
+    });
+  });
+
+  it("the button saves it too, and Pick another time asks for one", () => {
+    const { desk, chat } = open("fresh chat");
     chat.heard("AB+ 2 units by 5 PM urgent");
-    expect(chat.draft({ group: "AB+", units: 2, urgency: "urgent" }).message).toMatch(
-      /^17:00 today has passed, so I took tomorrow\. Draft saved \(version 1\): AB\+, 2 units red cells, Urgent, needed by Sat 19 Dec, 17:00/,
+    chat.draft({ group: "AB+", units: 2, urgency: "urgent" });
+    expect(chat.choose("pick_time")).toMatchObject({ typed: true, saved: false });
+    expect(desk.getSnapshot().status).toBe("empty");
+    expect(chat.choose("yes_tomorrow").message).toMatch(
+      /^Draft saved \(version 1\): AB\+, 2 units red cells, Urgent, needed by Sat 19 Dec, 17:00/,
     );
+  });
+
+  it("a saved draft for today keeps its time until the yes", () => {
+    const { desk, chat } = open("fresh chat");
+    chat.heard("2 units O+ by 11 PM, urgent");
+    chat.draft({ group: "O+", units: 2, urgency: "urgent" });
+    chat.heard("change the time to 5 PM");
+    expect(chat.draft({ neededBy: TOMORROW })).toMatchObject({ saved: false, message: ASK });
+    expect(desk.getSnapshot().request!.neededBy).toBe(at("2026-12-18T23:00:00"));
+    chat.heard("yes");
+    expect(chat.draft({}).message).toContain(
+      "Changed: Needed by Fri 18 Dec, 23:00 → Sat 19 Dec, 17:00. Draft saved (version 2)",
+    );
+  });
+
+  it("a signed-off request offers a new one, which still asks first", () => {
+    const { desk, chat } = open("fresh chat");
+    chat.heard("2 units O+ by 11 PM, urgent");
+    chat.draft({ group: "O+", units: 2, urgency: "urgent" });
+    desk.signOff(desk.getSnapshot().version);
+    chat.heard("change the time to 5 PM");
+    expect(chat.draft({ neededBy: TOMORROW })).toMatchObject({
+      saved: false,
+      ask: { id: "locked" },
+    });
+    expect(chat.choose("new_with_changes")).toMatchObject({ saved: false, message: ASK });
+    expect(chat.choose("yes_tomorrow")).toMatchObject({ saved: true });
+  });
+
+  it('"same as before, by 5 PM" asks too', () => {
+    const { desk, chat } = open("fresh chat");
+    chat.heard("2 units O+ by 11 PM, urgent");
+    chat.draft({ group: "O+", units: 2, urgency: "urgent" });
+    desk.newRequest();
+    chat.heard("same as before, by 5 PM");
+    expect(chat.draft(pushy)).toMatchObject({ saved: false, message: ASK });
+    expect(desk.getSnapshot().status).toBe("empty");
   });
 });
 const LATE = new Date("2026-12-18T21:30:00+05:30");
