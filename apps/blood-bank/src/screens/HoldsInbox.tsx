@@ -66,6 +66,10 @@ export function HoldsInbox() {
   const [rejecting, setRejecting] = useState<ApiHold | null>(null);
   const closeApprove = useCallback(() => setApproving(null), []);
   const closeReject = useCallback(() => setRejecting(null), []);
+  const rejectInstead = useCallback((hold: ApiHold) => {
+    setApproving(null);
+    setRejecting(hold);
+  }, []);
   const inStock = (hold: ApiHold) => rows.find((r) => r.group === hold.group);
 
   return (
@@ -196,7 +200,7 @@ export function HoldsInbox() {
           </ul>
         </div>
       ) : null}
-      <ApproveDialog hold={approving} onClose={closeApprove} />
+      <ApproveDialog hold={approving} onClose={closeApprove} onReject={rejectInstead} />
       <RejectDialog hold={rejecting} onClose={closeReject} />
     </Panel>
   );
@@ -224,18 +228,26 @@ function useStillPending(hold: ApiHold, deciding: boolean, onClose: () => void) 
   }, [decided, deciding, hold.reference, onClose]);
 }
 
-function ApproveDialog({ hold, onClose }: { hold: ApiHold | null; onClose: () => void }) {
-  if (!hold) return null;
-  return <ApproveForm key={hold.reference} hold={hold} onClose={onClose} />;
+interface ApproveProps {
+  onClose: () => void;
+  /** Reject this hold instead, offered when stock can't cover it. */
+  onReject: (hold: ApiHold) => void;
 }
 
-function ApproveForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) {
+function ApproveDialog({ hold, ...props }: ApproveProps & { hold: ApiHold | null }) {
+  if (!hold) return null;
+  return <ApproveForm key={hold.reference} hold={hold} {...props} />;
+}
+
+function ApproveForm({ hold, onClose, onReject }: ApproveProps & { hold: ApiHold }) {
   const id = useId();
   const row = useStore(bank.store, (s) => s.rows.find((r) => r.group === hold.group));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const group = formatGroup(hold.group);
   const ids = row?.unitIds.slice(0, hold.units) ?? [];
+  // The server refuses this approval too. The row is live, so new stock enables Approve.
+  const short = row !== undefined && row.units < hold.units;
   useStillPending(hold, saving, onClose);
 
   const approve = async () => {
@@ -259,30 +271,63 @@ function ApproveForm({ hold, onClose }: { hold: ApiHold; onClose: () => void }) 
         <DialogHeader>
           <DialogTitle>Approve hold {hold.reference}?</DialogTitle>
           <DialogDescription id={`${id}-description`}>
-            {unitsText(hold.units)} of {group} {hold.units === 1 ? "leaves" : "leave"}{" "}
-            {BANK.shortName}&apos;s stock now and {hold.units === 1 ? "is" : "are"} held for{" "}
-            {DESK.name} request {hold.requestRef}. This can&apos;t be undone here.
+            {short ? (
+              <>
+                {BANK.shortName} doesn&apos;t have enough {group} for {DESK.name} request{" "}
+                {hold.requestRef}. Reject the hold, or keep it pending and update the stock.
+              </>
+            ) : (
+              <>
+                {unitsText(hold.units)} of {group} {hold.units === 1 ? "leaves" : "leave"}{" "}
+                {BANK.shortName}&apos;s stock now and {hold.units === 1 ? "is" : "are"} held for{" "}
+                {DESK.name} request {hold.requestRef}. This can&apos;t be undone here.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 rounded-md border border-line bg-subtle px-4 py-3">
           <dt className="text-muted">Group</dt>
           <dd className="num text-lg font-semibold">{group}</dd>
           <dt className="text-muted">Stock</dt>
-          <dd className="num">
-            {row ? `${row.units} → ${Math.max(0, row.units - hold.units)}` : "Not loaded"}
+          <dd id={`${id}-stock`} className="num">
+            {!row ? (
+              "Not loaded"
+            ) : short ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-low">
+                <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                {row.units ? `Only ${row.units}` : "None"} in stock, {hold.units} needed
+              </span>
+            ) : (
+              `${row.units} → ${row.units - hold.units}`
+            )}
           </dd>
-          <dt className="text-muted">Units released</dt>
-          <dd className="num text-sm">{ids.length ? ids.join(", ") : "None"}</dd>
+          {short ? null : (
+            <>
+              <dt className="text-muted">Units released</dt>
+              <dd className="num text-sm">{ids.length ? ids.join(", ") : "None"}</dd>
+            </>
+          )}
           <dt className="text-muted">Needed by</dt>
           <dd className="num">{when(hold.neededBy)}</dd>
         </dl>
         {error ? <FieldError>{error}</FieldError> : null}
         <DialogFooter>
           <Button onClick={onClose}>Keep pending</Button>
+          {short ? (
+            <Button
+              variant="danger"
+              icon={CircleX}
+              disabled={saving}
+              onClick={(event) => pressedByPerson(event) && onReject(hold)}
+            >
+              Reject instead
+            </Button>
+          ) : null}
           <Button
             variant="primary"
             icon={CircleCheck}
-            disabled={saving}
+            disabled={saving || short}
+            aria-describedby={short ? `${id}-stock` : undefined}
             onClick={(event) => {
               // Only a person's own press approves, never a script's click().
               if (pressedByPerson(event)) void approve();

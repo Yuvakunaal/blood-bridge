@@ -123,11 +123,63 @@ it("a form submit never rejects, even one the browser counts as trusted", async 
   expect(screen.getByRole("dialog", { name: "Reject hold NGH-AAAAAB?" })).toBeInTheDocument();
 });
 
-it("shows the server's reason when stock no longer covers a hold", async () => {
+it("refuses in the dialog when stock no longer covers a hold, and still offers Reject", async () => {
   const user = userEvent.setup();
   mount();
   await bank.editStock("O-", { units: 1, earliestExpiry: "2099-01-01" });
   expect(await screen.findByText("Only 1 in stock")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Approve NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog", { name: "Approve hold NGH-AAAAAB?" });
+  expect(within(dialog).getByText("Only 1 in stock, 2 needed")).toBeInTheDocument();
+  expect(dialog).not.toHaveTextContent(/→|leave Northgate|Units released/);
+  const approve = within(dialog).getByRole("button", { name: "Approve hold" });
+  expect(approve).toBeDisabled();
+  expect(approve).toHaveAccessibleDescription("Only 1 in stock, 2 needed");
+  await user.click(approve);
+  expect(api.calls.some((c) => c.path.endsWith("/approve"))).toBe(false);
+
+  await user.click(within(dialog).getByRole("button", { name: "Reject instead" }));
+  const reject = await screen.findByRole("dialog", { name: "Reject hold NGH-AAAAAB?" });
+  // Opening it rejects nothing: a reason and a second press are still needed.
+  expect(api.calls.some((c) => c.path.endsWith("/reject"))).toBe(false);
+  await user.click(
+    within(reject).getByRole("button", { name: "Units reserved for another patient." }),
+  );
+  await user.click(within(reject).getByRole("button", { name: "Reject hold" }));
+  const decisions = await screen.findByRole("list", { name: "Recent decisions" });
+  expect(decisions).toHaveTextContent("Rejected");
+  expect(bank.store.getState().rows[0]).toMatchObject({ group: "O-", units: 1, held: 0 });
+});
+
+it("says none is in stock, and enables Approve once stock covers the hold", async () => {
+  const user = userEvent.setup();
+  mount();
+  await bank.editStock("O-", { units: 0, earliestExpiry: null });
+  await user.click(await screen.findByRole("button", { name: "Approve NGH-AAAAAB" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("None in stock, 2 needed")).toBeInTheDocument();
+  await bank.editStock("O-", { units: 2, earliestExpiry: "2099-01-01" });
+  await waitFor(() => expect(dialog).toHaveTextContent("2 → 0"));
+  expect(within(dialog).getByRole("button", { name: "Approve hold" })).toBeEnabled();
+  expect(within(dialog).queryByRole("button", { name: "Reject instead" })).toBeNull();
+});
+
+it("shows the server's reason when stock drops before this page hears of it", async () => {
+  const user = userEvent.setup();
+  mount();
+  // Another device edits the stock: this page still shows 6 when Approve is pressed.
+  const other = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
+  const { stockVersion } = bank.store.getState();
+  const edited = await other.editStock("O-", {
+    units: 1,
+    earliestExpiry: "2099-01-01",
+    expectedVersion: stockVersion,
+  });
+  expect(edited.ok).toBe(true);
   await user.click(screen.getByRole("button", { name: "Approve NGH-AAAAAB" }));
   const dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: "Approve hold" }));
@@ -136,7 +188,6 @@ it("shows the server's reason when stock no longer covers a hold", async () => {
       "Only 1 unit of O− is in stock, so hold NGH-AAAAAB for 2 can't be approved. Edit the stock or reject the hold.",
     ),
   ).toBeInTheDocument();
-  expect(bank.store.getState().rows[0]!.units).toBe(1);
 });
 
 // "message" is another tab of the bank saying it decided: a tab in view beside this one
