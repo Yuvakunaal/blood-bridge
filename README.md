@@ -33,6 +33,15 @@
 
 > **Sample data. Not for clinical use.** The hospital, blood banks and stock are fictional. Never enter real patient details.
 
+## Live sites
+
+| Site | Link |
+| :--- | :--- |
+| <img src="docs/brand/logo.svg" width="32" height="32" alt="Blood Bridge logo"><br>**Blood Bridge**<br>Hospital desk: start here | [blood-bridge-aqu.pages.dev](https://blood-bridge-aqu.pages.dev/) |
+| <img src="docs/brand/northgate.svg" width="32" height="32" alt="Northgate Blood Centre logo"><br>**Northgate Blood Centre**<br>Bank staff page | [northgate-blood-centre.pages.dev](https://northgate-blood-centre.pages.dev/) |
+| <img src="docs/brand/riverside.svg" width="32" height="32" alt="Riverside Blood Bank logo"><br>**Riverside Blood Bank**<br>Bank staff page | [riverside-blood-bank.pages.dev](https://riverside-blood-bank.pages.dev/) |
+| <img src="docs/brand/hillview.svg" width="32" height="32" alt="Hillview Blood Centre logo"><br>**Hillview Blood Centre**<br>Bank staff page, with **Break it** | [hillview-blood-centre.pages.dev](https://hillview-blood-centre.pages.dev/) |
+
 ## The problem
 
 When a patient needs blood, a hospital coordinator can end up phoning bank after bank while the patient waits. Each bank keeps its own stock, and the coordinator has to compare the answers by hand. Blood Bridge turns those calls into one request, without taking control away from the hospital or the banks.
