@@ -32,15 +32,15 @@ The goal is that a coordinator understands the result and the next step at a gla
 - Icons support text, they never replace it; every icon has a label or tooltip
 - No emoji in place of icons
 
-## What creates the wow
+## What makes it clear
 - A live request timeline: each step (request created, banks asked, offers received, hold placed, bank approved) appears in real time with icons and timestamps
 - The agent's work made visible: a clear activity panel showing which bank it asked, what came back and why an offer ranks first
-- A compatibility view that shows which blood groups can be given to the patient, so judges see the rules at work
+- A compatibility view that shows which blood groups can be given to the patient, so the coordinator sees the rule that decided
 - Real-time updates: stock and hold status change on screen without a refresh, with a subtle highlight on what changed
 - Charts that earn their place: stock levels by blood group per bank, units near expiry
 - Polished states for everything: loading skeletons, empty states with a helpful next step, clear error states, success confirmations with toasts
 - Keyboard shortcuts and a quick command menu for power users
-- A guided demo mode that walks a judge through the full flow in under two minutes
+- A guided demo mode that walks a first-time visitor through the full flow in under two minutes
 - Small details done right: aligned numbers, relative times, hover states, tooltips, focus rings, smooth dialog open and close
 
 ## Screens
