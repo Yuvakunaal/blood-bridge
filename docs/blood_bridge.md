@@ -591,7 +591,7 @@ Every page says the data is sample data and the banks are fictional. The submiss
 | No bank or split has enough | The agent says so plainly and offers to hold what each bank has. The shortfall stays on screen ("2 pending · 2 still needed"). Pending and approved units are never added together |
 | A bank's site is down or does not answer | The board shows it as unreachable, the others continue. Note: the runtime sets no timeout on a partner's files, so keep every bank site reliably hosted |
 | A bank answers with malformed data | Code rejects it and the board shows an error for that bank |
-| Stock is old (update time far in the past) | Shown with a "Stock may be out of date" warning and ranked below up-to-date stock of the same match level (section 10.3, rule 4) |
+| Stock is old (update time far in the past) | If the offer uses that group, its card warns by name ("O− stock may be out of date") and it is ranked below up-to-date stock of the same match level (section 10.3, rule 4). A group the offer does not use gets only a quiet note on its row |
 | Units expire before the needed-by time | Excluded by code |
 | Partner limits reached (4 partner calls, 1 per partner, 24 agent calls, 90 seconds per message) | Three banks stay within limits. If a limit stops a call, the agent says which bank was not reached |
 | Injected instruction in a bank's reply | Reported as bank text, never acted on |

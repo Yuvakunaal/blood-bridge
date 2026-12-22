@@ -1,5 +1,5 @@
 import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
-import { formatGroup, holdable, STALE_AFTER_MINUTES } from "@bb/blood-rules";
+import { formatGroup, holdable, STALE_AFTER_MINUTES, staleGroups } from "@bb/blood-rules";
 import { Badge, Button, Panel, Tooltip, formatDate, formatDateTime, useNow, cn } from "@bb/ui";
 import { ListOrdered, Clock3, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
@@ -9,6 +9,8 @@ import { useConfirmation, type Confirmation } from "../desk/confirmation.js";
 import { desk } from "../desk/store.js";
 import { allocationRows } from "./AllocationBar.js";
 import { BANKS, originOf } from "../sites.js";
+
+const listed = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -116,10 +118,16 @@ export function BankComparison({ state }: { state: Comparison }) {
             const used = state.used.includes(bank.id);
             const declined =
               response.status === "error" && /declined to contact/i.test(response.error);
-            const stale = rows.some(
-              (r) =>
-                Math.floor((now.getTime() - Date.parse(r.updatedAt)) / 60000) > STALE_AFTER_MINUTES,
+            // Warn as the ranking judges: only about the groups this bank's offer takes units
+            // from. Old stock the offer leaves alone gets a quiet note on its own row.
+            const ranked = display.ranked.find((l) => l.bankId === bank.id);
+            const offer = [...legs, ...rank.ranked, ...holdable(display), ...display.ranked].find(
+              (l) => l.bankId === bank.id,
             );
+            const stale = staleGroups(offer?.lines ?? [], ranked?.rows ?? []);
+            const unusedAndOld = (r: (typeof rows)[number]) =>
+              !stale.includes(r.group) &&
+              Math.floor((now.getTime() - Date.parse(r.updatedAt)) / 60000) > STALE_AFTER_MINUTES;
             return (
               <section
                 key={bank.id}
@@ -207,13 +215,18 @@ export function BankComparison({ state }: { state: Comparison }) {
                           <div key={row.group}>
                             {rows.length > 1 && formatGroup(row.group) + " · "}
                             <time dateTime={row.updatedAt}>{formatDateTime(row.updatedAt)}</time>
+                            {unusedAndOld(row) && (
+                              <div className="font-sans text-xs text-muted">
+                                Not used, may be out of date
+                              </div>
+                            )}
                           </div>
                         ))
                       : "—"}
-                    {stale && (
+                    {stale.length > 0 && (
                       <span className="mt-1 flex items-center justify-end gap-1 font-sans text-xs text-low">
                         <Clock3 aria-hidden="true" size={13} />
-                        Stock may be out of date
+                        {listed.format(stale.map((g) => formatGroup(g)))} stock may be out of date
                       </span>
                     )}
                   </Fact>

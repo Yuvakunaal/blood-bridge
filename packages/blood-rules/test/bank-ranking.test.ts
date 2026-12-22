@@ -9,6 +9,7 @@ import {
   isBloodGroup,
   isCompatible,
   rankBanks,
+  staleGroups,
   type BloodGroup,
   type Offer,
 } from "../src/index.js";
@@ -355,5 +356,55 @@ describe("what can be held", () => {
         },
       ),
     );
+  });
+});
+
+describe("freshness counts only the groups an offer takes units from", () => {
+  const old = (o: Offer): Offer => ({ ...o, updatedAt: at(-300) });
+  const warned = (r: ReturnType<typeof rank>) =>
+    r.ranked.map((b) => [b.bankId, b.stale, staleGroups(b.lines, b.rows)]);
+
+  it("one bank: a stale group it doesn't use changes nothing", () => {
+    const r = rank("O+", 4, [
+      offer("near", "O+", 6, 10),
+      old(offer("near", "O-", 5, 10)),
+      offer("far", "O+", 6, 50),
+    ]);
+    expect(warned(r)).toEqual([
+      ["near", false, []],
+      ["far", false, []],
+    ]);
+    expect(r.recommendation).toMatchObject({ kind: "single", legs: [{ bankId: "near" }] });
+  });
+  it("one bank: a stale group it does use is named and ranks below equal fresh stock", () => {
+    const r = rank("O+", 4, [
+      old(offer("near", "O+", 6, 10)),
+      offer("near", "O-", 5, 10),
+      offer("far", "O+", 6, 50),
+    ]);
+    expect(warned(r)).toEqual([
+      ["far", false, []],
+      ["near", true, ["O+"]],
+    ]);
+  });
+  it("one bank: a stale substitute counts once the offer needs it", () => {
+    const stock = [offer("near", "O+", 3, 10), old(offer("near", "O-", 5, 10))];
+    expect(warned(rank("O+", 3, stock))).toEqual([["near", false, []]]);
+    expect(warned(rank("O+", 4, stock))).toEqual([["near", true, ["O-"]]]);
+  });
+  it.each([
+    ["unused", 7, []],
+    ["used", 10, ["O-"]],
+  ] as const)("split: a stale %s group", (_, units, stale) => {
+    const r = rank("O+", units, [
+      offer("a", "O+", 3, 10),
+      old(offer("a", "O-", 3, 10)),
+      offer("b", "O+", 4, 20),
+    ]);
+    expect(r.recommendation?.kind).toBe("split");
+    const leg = r.recommendation!.legs.find((l) => l.bankId === "a")!;
+    const { rows } = r.ranked.find((b) => b.bankId === "a")!;
+    expect(leg.stale).toBe(stale.length > 0);
+    expect(staleGroups(leg.lines, rows)).toEqual(stale);
   });
 });

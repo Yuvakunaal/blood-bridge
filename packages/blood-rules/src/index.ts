@@ -57,4 +57,10 @@ export {
 export { spokenUnits, type SpokenUnits } from "./spoken-units.js";
 export type { SpokenTime } from "./spoken-time.js";
 export { allocation, quantities, type Allocation } from "./reservation.js";
-export { holdable, rankBanks, type BankAllocation, type BankRanking } from "./bank-ranking.js";
+export {
+  holdable,
+  rankBanks,
+  staleGroups,
+  type BankAllocation,
+  type BankRanking,
+} from "./bank-ranking.js";

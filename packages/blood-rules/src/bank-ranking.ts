@@ -1,5 +1,5 @@
 import { donorsFor } from "./compatibility.js";
-import { isBloodGroup } from "./groups.js";
+import { isBloodGroup, type BloodGroup } from "./groups.js";
 import { MAX_UNITS } from "./request.js";
 import {
   malformedReason,
@@ -118,6 +118,19 @@ function snapshots(offers: readonly Offer[], excluded: ExcludedOffer[]) {
   return result;
 }
 
+/**
+ * The groups an offer actually takes units from whose stock may be out of date. Freshness
+ * is judged on these alone (rule 4): old stock the offer leaves alone is no reason to warn.
+ */
+export function staleGroups(
+  lines: readonly Allocation[],
+  rows: readonly RankedOffer[],
+): BloodGroup[] {
+  return rows
+    .filter((r) => r.stale && lines.some((l) => l.group === r.offer.group && l.units > 0))
+    .map((r) => r.offer.group);
+}
+
 function leg(rows: RankedOffer[], units: number): BankAllocation {
   const { bankId, bankName, travelMinutes } = rows[0]!.offer;
   const lines = takeStock(rows, units);
@@ -133,7 +146,7 @@ function leg(rows: RankedOffer[], units: number): BankAllocation {
     units: lines.reduce((sum, l) => sum + l.units, 0),
     exactUnits: rows[0]!.exactMatch ? lines[0]!.units : 0,
     earliestExpiry,
-    stale: used.some((r) => r.stale),
+    stale: staleGroups(lines, rows).length > 0,
   };
 }
 
