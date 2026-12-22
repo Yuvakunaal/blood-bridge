@@ -8,9 +8,13 @@ coverage
 apps/*/public/
 __pycache__/
 *.pyc
+.venv/
+venv/
+.pytest_cache/
 
 # Project snapshots
 zip_versions/
+*.zip
 
 # Local copies of the docs as PDF (they carry personal metadata; the .md files are the source)
 docs/*.pdf
