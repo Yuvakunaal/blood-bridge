@@ -6,7 +6,7 @@ When a patient needs blood, a hospital coordinator can end up phoning bank after
 
 > **Sample data. Not for clinical use.** This Open Agentic Web Challenge entry uses fictional hospitals, blood banks and inventory. Don’t enter real patient information.
 
-![The desk showing four of four units approved, three ranked bank replies and the approved Riverside hold](docs/screenshots/approved.png)
+![Coverage strip showing four of four units approved, above three ranked bank cards with Riverside’s hold approved](docs/screenshots/approved.png)
 
 | Live site | What to try |
 | --- | --- |
@@ -52,17 +52,14 @@ Stock is shared by all visitors: staff pages have **Refill sample stock**, and s
 
 ```mermaid
 flowchart TD
-    A[Coordinator reviews draft] --> B[Human sign-off]
-    B --> C{Consent per bank}
-    C -->|Decline| D[Skip that bank]
-    C -->|Allow| E[Read bank stock]
-    E --> F[Code checks compatibility and ranks replies]
-    F -->|Enough stock| G[Confirm in each chosen bank window]
-    F -->|Stock is short| K[Offer a partial hold and show units still needed]
-    K --> G
-    G --> H[Pending staff decision]
-    H -->|Approve| I[Assign unit IDs and reduce stock]
-    H -->|Reject or expire| J[Release pending units]
+    A[Draft request] -->|Human sign-off| B{{Consent per bank}}
+    B -->|Decline| C[Skip that bank]
+    B -->|Allow, read stock| D[Code checks and ranks]
+    D -->|Enough stock| E[Confirm in bank window]
+    D -->|Short: partial hold| E
+    E --> F{{Staff decision}}
+    F -->|Approve| G[Assign units]
+    F -->|Reject or expire| H[Release units]
 ```
 
 ## Screenshots
@@ -73,11 +70,11 @@ flowchart TD
 
 **Comparison:** no single bank has nine units, so the desk proposes a split across two.
 
-![Three ranked O-negative replies with a split of eight units at Riverside and one at Northgate](docs/screenshots/comparison.png)
+![Coverage strip showing nine units still needed, above three bank cards with a split of eight units at Riverside and one at Northgate](docs/screenshots/comparison.png)
 
-**Staff:** Riverside’s queue and stock board, with a four-unit hold waiting for a decision.
+**Staff:** Riverside’s queue and the top of its stock board, with a four-unit hold waiting for a decision.
 
-![Riverside staff page with one hold waiting for approval and four O-negative units held](docs/screenshots/staff.png)
+![Riverside’s holds queue with one hold waiting for approval, above stock rows showing four O-negative units held](docs/screenshots/staff.png)
 
 ## Trust and limitations
 
