@@ -24,7 +24,7 @@ function request(recipient: BloodGroup, units = 2): RankRequest {
 const order = (offers: Offer[], req: RankRequest) =>
   rankOffers(req, offers, NOW).ranked.map((r) => `${r.offer.bankId}:${r.offer.group}`);
 
-describe("section 10.3 ranking rules", () => {
+describe("ranking rules", () => {
   it("rule 1: an exact match ranks before any substitute, even a nearer one", () => {
     const result = rankOffers(
       request("O+"),
@@ -280,7 +280,7 @@ describe("section 10.3 ranking rules", () => {
   });
 });
 
-describe("offers code refuses (section 12.2)", () => {
+describe("offers code refuses", () => {
   it("a group the patient cannot take is excluded, whatever the bank says", () => {
     const result = rankOffers(
       request("O-"),

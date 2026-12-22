@@ -1,7 +1,7 @@
 import { donorsFor, preferenceIndex } from "./compatibility.js";
 import { formatGroup, isBloodGroup, withArticle, type BloodGroup } from "./groups.js";
 
-/** Stock older than this gets a "may be out of date" warning (section 12.2). */
+/** Stock older than this gets a "may be out of date" warning. */
 export const STALE_AFTER_MINUTES = 60;
 
 /** One bank's stock of one donor group, as recorded on the results board. */
@@ -30,7 +30,7 @@ export interface RankedOffer {
   rank: number;
   offer: Offer;
   exactMatch: boolean;
-  /** 0 for the patient's own group, then the substitute order of section 10.1. */
+  /** 0 for the patient's own group, then the substitute order in compatibility.ts. */
   preference: number;
   coversAll: boolean;
   minutesSinceUpdate: number;
@@ -58,7 +58,7 @@ const ISO_DATE =
   /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
 /**
- * Rank offers by code, never by the model (docs/blood_bridge.md, section 10.3):
+ * Rank offers by code, never by the model:
  *
  * 1. Exact group match before any substitute.
  * 2. Among substitutes, the order of the compatibility table.

@@ -1,8 +1,8 @@
 import type { BloodGroup } from "./groups.js";
 
 /**
- * Red-cell donors allowed for each patient group, in order of preference
- * (docs/blood_bridge.md, section 10.1). The first entry is always the patient's own group.
+ * Red-cell donors allowed for each patient group, in order of preference. The first
+ * entry is always the patient's own group.
  *
  * Rh-negative patients get only Rh-negative units in this product. Emergency exceptions
  * are a clinician's decision and are out of scope.

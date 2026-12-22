@@ -16,7 +16,7 @@ around it.
 | `collecting` | A pending draft is missing fields or has an open question | Answer the question (chip or typed), correct, cancel |
 | `draft` | Saved draft, version N | Correct (version N+1), sign off, start over |
 | `signing` | Sign-off dialog open | Confirm (signed) or decline (stays `draft`) |
-| `signed_off` | Locked request | Ask Northgate, new request with changes |
+| `signed_off` | Locked request | Ask banks, new request with changes |
 | `asking` | Consent card or partner call running | Allow, decline, cancel |
 | `ranked` | Offers recorded and ranked by code | Why questions, new request |
 
@@ -65,7 +65,7 @@ re-opens it.
 | State questions | Desk state carries status, times "Sun 20 Dec, 21:04 (in 47 h)", ranking reasons | Answers from that data, never memory |
 | Next steps | Chips from the desk state, only steps allowed now | None |
 
-Multi-step asks ("draft it, sign off and ask Northgate") show a plan line, run in order,
+Multi-step asks ("draft it, sign off and ask banks") show a plan line, run in order,
 and stop at each card. A decline stops the rest and the reply says what was done.
 
 "I didn't save a draft" appears only when the model's reply claims a change that was not

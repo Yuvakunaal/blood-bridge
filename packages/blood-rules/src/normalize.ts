@@ -14,15 +14,14 @@ const DASHES = /[‐‑‒–—−﹣－]/g;
 const POSITIVE = new Set(["+", "+ve", "ve+", "pos", "positive", "plus", "(+)"]);
 const NEGATIVE = new Set(["-", "-ve", "ve-", "neg", "negative", "minus", "(-)"]);
 
-/** Rare groups that must never map to a standard group (section 12.1). */
+/** Rare groups that must never map to a standard group. */
 const RARE = /\bbombay\b|\bpara-?bombay\b|\boh\b|\bhh\b/;
 
 const LIST = "O+, O−, A+, A−, B+, B−, AB+ or AB−";
 
 /**
- * Turn the ways people write a blood group into one of the eight standard values
- * (docs/blood_bridge.md, section 10.2). "O neg", "O-ve", "O negative", "o−" and "O minus"
- * all become "O-".
+ * Turn the ways people write a blood group into one of the eight standard values.
+ * "O neg", "O-ve", "O negative", "o−" and "O minus" all become "O-".
  *
  * Anything it cannot read with certainty is refused with a question for the coordinator.
  * It never guesses: "C+", "Bombay", "AB" with no Rh sign and "0+" (a zero) are refused.

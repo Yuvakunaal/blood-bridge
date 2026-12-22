@@ -7,9 +7,9 @@ import { comparison, comparisonRank } from "../desk/comparison.js";
 import { BANKS, originOf } from "../sites.js";
 
 /*
- * The hospital desk's site actions (docs/blood_bridge.md, section 7.3). The runtime loads
- * the built file, site-actions.js, through the manifest's actions.module and offers each
- * name in actions.agentTools to the agents as website_<name>.
+ * The hospital desk's site actions. The runtime loads the built file, site-actions.js,
+ * through the manifest's actions.module and offers each name in actions.agentTools to the
+ * agents as website_<name>.
  *
  * Every action wraps the desk store the page itself uses (one shared instance), so the
  * assistant and the page's own form follow the same rules. Refusals come back as

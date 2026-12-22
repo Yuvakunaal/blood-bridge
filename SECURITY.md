@@ -32,7 +32,7 @@ The [API](apps/blood-bank/server/app.ts) rejects cross-origin browser writes and
 - **Refill sample stock** requires confirmation and has a one-minute cooldown per bank. It tops up groups below seed with fresh ranges and expiry, preserves higher counts and leaves holds intact. Everyone sees the result.
 - The deployed [nightly Worker](apps/blood-bank/server/nightly.ts) runs at 03:00 IST across three production D1 bindings. It restores all groups to seed and deletes confirmation families only when every line is older than 24 hours. The audit history is separate. It includes stock changes and decisions plus best-effort write traces with method, path, result, reference and selected request headers. Avoid identifiers in URLs and notes.
 
-The [deployment record](docs/runbook-m3.md) covers migrations 0005 and 0006 and the scheduled Worker. Application limits are active. Cloudflare dashboard rate-limit rules were skipped because the shared pages.dev domains have no owner-controlled zone.
+The [deployment record](docs/deployment.md) covers migrations 0005 and 0006 and the scheduled Worker. Application limits are active. Cloudflare dashboard rate-limit rules were skipped because the shared pages.dev domains have no owner-controlled zone.
 
 ## Before any real deployment
 

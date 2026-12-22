@@ -22,7 +22,7 @@ export function dropPersonaParam() {
 
 /**
  * The bank's own site, always its staff page: holds waiting for approval, the live stock
- * board with edits, and the bank's assistant (docs/blood_bridge.md, section 9.2).
+ * board with edits, and the bank's assistant.
  * Hospitals reach the bank through Blood Bridge's assistant, not through this page.
  */
 export function App() {

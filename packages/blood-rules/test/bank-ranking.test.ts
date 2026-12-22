@@ -122,8 +122,8 @@ describe("bank ranking against the site seeds", () => {
   });
 });
 describe("ranking priorities", () => {
-  // docs/blood_bridge.md 10.3, rule 4: up-to-date stock before stock that may be out of
-  // date, only between offers rules 1 to 3 rank equally, and before travel time (rule 5).
+  // Ranking rule 4: up-to-date stock before stock that may be out of date, only between
+  // offers rules 1 to 3 rank equally, and before travel time (rule 5).
   const stale = (o: Offer): Offer => ({ ...o, updatedAt: at(-61) });
   it("ranks a fresh bank above a nearer one whose stock may be out of date", () => {
     const r = rank("O-", 2, [stale(offer("near", "O-", 4, 10)), offer("far", "O-", 4, 50)]);

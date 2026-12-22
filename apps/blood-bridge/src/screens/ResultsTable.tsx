@@ -153,7 +153,7 @@ function columns(requested: number, now: Date, hold: DeskHold | null) {
 }
 
 /**
- * The results board: offers ranked by code (docs/blood_bridge.md, section 10.3), with the
+ * The results board: offers ranked by code (packages/blood-rules/src/rank.ts), with the
  * offers code excluded and why. Without the assistant, sample offers show how it works.
  */
 export function ResultsTable() {

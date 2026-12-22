@@ -88,7 +88,7 @@ pnpm build:prod
 
 - [Bank template](apps/blood-bank/README.md) explains how to configure a new bank, validate its identity and publish its own sample stock.
 - [Blood rules](packages/blood-rules) contains deterministic TypeScript compatibility and ranking. The [desk](apps/blood-bridge) and [staff app](apps/blood-bank) use React and Vite. Each bank serves a Hono API through Pages Functions.
-- [Deployment record](docs/runbook-m3.md) covers all four live Pages sites, migrations through 0006 and the deployed nightly Worker. Production builds alone do not deploy or change D1.
+- [Deployment record](docs/deployment.md) covers all four live Pages sites, migrations through 0006 and the deployed nightly Worker. Production builds alone do not deploy or change D1.
 - [CI](.github/workflows/ci.yml) runs on pushes and pull requests. With the local sites running, Python Playwright and Chrome installed, run `python3 scripts/check-accessibility.py` and `python3 scripts/check-conversations.py` for browser checks without a provider key.
 
 ## Licence

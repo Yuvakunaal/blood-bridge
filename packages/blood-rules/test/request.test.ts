@@ -37,7 +37,7 @@ describe("a valid request", () => {
   );
 });
 
-describe("section 12.1 refusals", () => {
+describe("refusals", () => {
   it("blood group missing or unreadable: asks for it", () => {
     expect(problemsOf({ ...VALID, group: undefined })).toMatchObject([
       { field: "group", code: "missing" },

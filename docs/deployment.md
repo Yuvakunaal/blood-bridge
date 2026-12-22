@@ -1,10 +1,10 @@
-# Milestone 3 rollout
+# Deployment
 
 Sample data. Not for clinical use.
 
 ## Current deployment
 
-The owner confirmed that main at `a7df919` deployed to all four Pages projects. Migrations 0005 and 0006 were applied and verified on all three D1 databases. The deployed `blood-bridge-nightly` Worker has all three production bindings and schedule `30 21 * * *` UTC (03:00 IST). The application limits are active. Dashboard rate-limit rules were skipped because these pages.dev hosts have no owner-controlled zone.
+Main at `a7df919` is deployed to all four Pages projects. Migrations 0005 and 0006 were applied and verified on all three D1 databases. The deployed `blood-bridge-nightly` Worker has all three production bindings and schedule `30 21 * * *` UTC (03:00 IST). The application limits are active. Dashboard rate-limit rules were skipped because these pages.dev hosts have no owner-controlled zone.
 
 | Live site | D1 binding | Database |
 | --- | --- | --- |
@@ -15,9 +15,30 @@ The owner confirmed that main at `a7df919` deployed to all four Pages projects. 
 
 **No migration replay or Worker reconfiguration is needed for the repository and documentation changes.** The procedures below record the original rollout for recovery or a new environment. Preserve any existing private Worker config. Check Worker logs and each bank's nightly audit entry to verify individual runs.
 
+## Pages settings
+
+Each site is its own Cloudflare Pages project, built from this repository.
+
+| Setting | Northgate | Blood Bridge |
+| --- | --- | --- |
+| Project name | northgate-blood-centre | blood-bridge |
+| Framework preset | None | None |
+| Production branch | main | main |
+| Root directory | `apps/blood-bank` | Leave blank (repo root) |
+| Build command | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:pages:northgate` | `pnpm build:pages:bridge` |
+| Build output directory | `dist/northgate` | `apps/blood-bridge/dist` |
+| NODE_VERSION | `22.24.0` | `22.24.0` |
+| PNPM_VERSION | `10.12.1` | `10.12.1` |
+| SKIP_DEPENDENCY_INSTALL | `1` | Not set |
+| D1 binding | `NORTHGATE_DB` → `northgate-blood-centre` | None |
+
+Riverside and Hillview use Northgate's settings with their own project name, `pnpm build:pages:riverside` or `pnpm build:pages:hillview`, output directory `dist/riverside` or `dist/hillview`, and the D1 binding listed above. A bank's root directory is `apps/blood-bank` because Pages deploys the `functions/` folder of a project's root directory. No AI keys belong in any project.
+
+After a deployment, open [Blood Bridge's manifest](https://blood-bridge-aqu.pages.dev/agent-manifest.json) and [Northgate's manifest](https://northgate-blood-centre.pages.dev/agent-manifest.json). Expect JSON at those exact addresses with HTTP 200 and public CORS.
+
 ## Step 3 · Protect active split holds
 
-Owner only. Before pushing the Pages changes, verify each bank has migrations 0001 through 0004 as described in [the M2b runbook](runbook-m2b.md). The staged folders now also include 0005. Record a D1 recovery bookmark per bank. Do not run the reset scripts.
+Operator only. Before pushing the Pages changes, migrations 0001 through 0004 must already be applied to each bank. The staged folders now also include 0005. Record a D1 recovery bookmark per bank. Do not run the reset scripts.
 
 Apply the same additive migration to each bank from the repository root. It preserves every existing row and can be repeated.
 

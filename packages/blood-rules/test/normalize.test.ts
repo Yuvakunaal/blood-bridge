@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { BLOOD_GROUPS, formatGroup, normalizeBloodGroup } from "../src/index.js";
 
-describe("normalising what people type (section 10.2)", () => {
+describe("normalising what people type", () => {
   it.each([
-    // The examples in section 10.2: all become O-.
+    // These five all become O-.
     ["O neg", "O-"],
     ["O-ve", "O-"],
     ["O negative", "O-"],
     ["o−", "O-"],
     ["O minus", "O-"],
-    // Section 12.1 examples.
     ["O+ve", "O+"],
     ["B negative", "B-"],
     // Other common spellings.
@@ -39,7 +38,7 @@ describe("normalising what people type (section 10.2)", () => {
   });
 });
 
-describe("refusals: never guessed, always a question back (sections 10.2 and 12.1)", () => {
+describe("refusals: never guessed, always a question back", () => {
   it.each([
     ["C+", "unknown"],
     ["Bombay", "rare"],

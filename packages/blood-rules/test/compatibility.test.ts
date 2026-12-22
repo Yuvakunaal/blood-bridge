@@ -29,7 +29,7 @@ const MATRIX: Record<string, readonly (0 | 1)[]> = {
   "AB+": [  1,  1,  1,  1,  1,  1,  1,  1 ],
 };
 
-/* Preference order from docs/blood_bridge.md section 10.1, typed again here. */
+/* The preference order, typed again here. */
 const PREFERENCE: Record<string, readonly string[]> = {
   "O-": ["O-"],
   "O+": ["O+", "O-"],
@@ -67,7 +67,7 @@ describe("red-cell compatibility, all 64 patient and donor pairs", () => {
   );
 });
 
-describe("preference order (section 10.1)", () => {
+describe("preference order", () => {
   it.each(Object.entries(PREFERENCE))(
     "%s patient gets donors in order %j",
     (recipient, expected) => {

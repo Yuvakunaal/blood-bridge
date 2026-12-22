@@ -70,7 +70,7 @@ for file in 0001_init 0002_seed 0003_split_holds 0004_request_guard 0005_active_
 done
 ```
 
-Verify eight groups in `stock_live` and the guards in the [rollout checks](../../docs/runbook-m3.md). Create a Git-connected [Pages project](https://developers.cloudflare.com/pages/configuration/monorepos/) with root `apps/blood-bank`, output `dist/westgate`, `NODE_VERSION=22.24.0`, `PNPM_VERSION=10.12.1` and `SKIP_DEPENDENCY_INSTALL=1`. Use this build command.
+Verify eight groups in `stock_live` and the guards in the [rollout checks](../../docs/deployment.md). Create a Git-connected [Pages project](https://developers.cloudflare.com/pages/configuration/monorepos/) with root `apps/blood-bank`, output `dist/westgate`, `NODE_VERSION=22.24.0`, `PNPM_VERSION=10.12.1` and `SKIP_DEPENDENCY_INSTALL=1`. Use this build command.
 
 ```sh
 cd ../.. && pnpm install --frozen-lockfile && node scripts/build-pages.mjs westgate
@@ -78,4 +78,4 @@ cd ../.. && pnpm install --frozen-lockfile && node scripts/build-pages.mjs westg
 
 [Bind D1](https://developers.cloudflare.com/pages/functions/bindings/) as `WESTGATE_DB` only, deploy and verify the published origin, /agent-manifest.json and /api/stock. Run the official partner check with the deployed network URL and your coordinator origin. Keep preview databases separate.
 
-The existing nightly Worker covers the original three banks only. For your own sample deployment update the bank list in [nightly.ts](server/nightly.ts) and give your Worker matching bindings using [the example configuration](wrangler.nightly.example.json). Follow the [maintenance runbook](../../docs/runbook-m3.md). Never point a demo reset at operational data.
+The existing nightly Worker covers the original three banks only. For your own sample deployment update the bank list in [nightly.ts](server/nightly.ts) and give your Worker matching bindings using [the example configuration](wrangler.nightly.example.json). Follow the [maintenance runbook](../../docs/deployment.md). Never point a demo reset at operational data.

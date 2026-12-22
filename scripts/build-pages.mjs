@@ -37,7 +37,7 @@ for (const file of required) {
   if (file.endsWith(".json")) JSON.parse(data);
 }
 // Each bank's Pages project (root directory apps/blood-bank) deploys its API from
-// functions/ and needs the D1 migrations applied once (docs/plan-m2.md).
+// functions/ and needs the D1 migrations applied once (docs/deployment.md).
 if (bank) {
   stageDatabase(site);
   for (const file of [

@@ -1,7 +1,7 @@
 import type { BloodGroup } from "./groups.js";
 import { normalizeBloodGroup } from "./normalize.js";
 
-/** Above this many units, the coordinator is asked to call the bank (section 12.1). */
+/** Above this many units, the coordinator is asked to call the bank. */
 export const MAX_UNITS = 10;
 
 export type Component = "red_cells";
@@ -57,7 +57,7 @@ const RED_CELLS = new Set([
   "red cell concentrate",
 ]);
 
-/** Components people ask for that follow other rules (section 5.3). */
+/** Components people ask for that follow other rules. */
 const OTHER_COMPONENTS: ReadonlyArray<[RegExp, string]> = [
   [/\b(?:ffp|fresh frozen plasma|plasma)\b/, "Plasma"],
   [/\b(?:platelets?|plt|rdp|sdp|apheresis platelets?)\b/, "Platelets"],
@@ -70,9 +70,8 @@ const ISO_DATE_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * Check a coordinator's request against the rules in section 12.1 before anything is
- * saved or any bank is contacted. Every problem comes back with a question to ask, and
- * nothing is guessed.
+ * Check a coordinator's request before anything is saved or any bank is contacted. Every
+ * problem comes back with a question to ask, and nothing is guessed.
  */
 export function validateRequest(input: RequestInput, now: Date): RequestResult {
   const problems: RequestProblem[] = [];

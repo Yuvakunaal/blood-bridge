@@ -58,8 +58,8 @@ export function createApp(options: AppOptions) {
   /**
    * Every write, in the audit log, with where it came from: method, path, the result,
    * and the request's Origin, Referer, User-Agent and Sec-Fetch headers. The staff page
-   * has no sign-in (docs/plan-m2.md, Known limits), so this is how a hold save or
-   * approval is traced back to the page, window or program that sent it.
+   * has no sign-in (see SECURITY.md), so this is how a hold save or approval is traced back
+   * to the page, window or program that sent it.
    */
   async function recordWrite(c: Context<{ Bindings: Env }>, outcome?: string) {
     const db = c.env?.[database.binding];

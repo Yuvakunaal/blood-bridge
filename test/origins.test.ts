@@ -15,7 +15,7 @@ it("keeps the two Pages sites on distinct HTTPS origins and preserves local chec
 
 it("documents both build commands and the exact production manifests", async () => {
   const { readFileSync } = await import("node:fs");
-  const guide = readFileSync(new URL("../docs/pages.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../docs/deployment.md", import.meta.url), "utf8");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   for (const [key, site] of [
     ["bridge", desk],

@@ -8,7 +8,7 @@ import worker from "../apps/blood-bank/wrangler.nightly.example.json";
 
 const read = (file: string) => readFileSync(new URL("../" + file, import.meta.url), "utf8");
 it("maps the live sites and scheduled sample maintenance to the published bank configs", () => {
-  const record = read("docs/runbook-m3.md").split("## Step 3")[0]!;
+  const record = read("docs/deployment.md").split("## Step 3")[0]!;
   expect(record).toContain(desk.origins.prod);
   expect(record).toContain(worker.name);
   expect(record).toContain(worker.triggers.crons[0]!);

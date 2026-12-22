@@ -56,9 +56,8 @@ const REASONS = [
 ];
 
 /**
- * Holds waiting for staff approval (docs/blood_bridge.md, section 9.2). Approve takes
- * the units out of stock in one step on the server; Reject frees them with a reason.
- * Only approval changes the stock.
+ * Holds waiting for staff approval. Approve takes the units out of stock in one step on the
+ * server; Reject frees them with a reason. Only approval changes the stock.
  */
 export function HoldsInbox() {
   const { pending, recent, rows, holdsError } = useStore(bank.store);

@@ -6,7 +6,7 @@ import { patientPrivate, redactPatient } from "../src/desk/private.js";
 import { createDeskStore } from "../src/desk/store.js";
 
 /*
- * Patient details never leave the hospital page (docs/blood_bridge.md, section 11.1).
+ * Patient details never leave the hospital page.
  * The desk store, whose results agents read and banks may see parts of, must never hold
  * or return them.
  */

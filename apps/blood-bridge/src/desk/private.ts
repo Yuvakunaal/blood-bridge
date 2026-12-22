@@ -1,7 +1,7 @@
 /*
- * Patient details, kept only in this tab's memory (docs/blood_bridge.md, sections 7.3
- * and 11.1). Not in the desk store, not in any storage, never returned by any site
- * action and never sent to a bank. Closing or reloading the tab clears them.
+ * Patient details, kept only in this tab's memory (see SECURITY.md). Not in the desk store,
+ * not in any storage, never returned by any site action and never sent to a bank. Closing
+ * or reloading the tab clears them.
  */
 
 export interface PatientDetails {
