@@ -1,3 +1,4 @@
+import { startWaiting } from "./plain-activity.js";
 import { formatReply } from "./reply-format.js";
 import { formatWhen } from "@bb/blood-rules";
 import {
@@ -149,17 +150,20 @@ export async function visitorTime<T>(
   const confirm = args[1];
   if (!composition || !writes || typeof confirm !== "function") return run();
   let paused: number | undefined;
+  let answered: (() => void) | undefined;
   args[1] = async (...items: unknown[]) => {
     const ok = await (confirm as (...a: unknown[]) => Promise<unknown>)(...items);
     if (ok) {
       composition.clock.pause();
       paused = Date.now();
+      answered = startWaiting(true);
     }
     return ok;
   };
   try {
     return await run();
   } finally {
+    answered?.();
     if (paused !== undefined) {
       composition.deadline += Date.now() - paused;
       composition.clock.resume();

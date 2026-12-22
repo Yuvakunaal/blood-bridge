@@ -1,3 +1,4 @@
+import { startWaiting } from "./plain-activity.js";
 import type { ConsentAnswer, ConsentInfo, ReviewItem, RuntimeEngine } from "./runtime-types.js";
 
 /*
@@ -22,10 +23,16 @@ export function installReview(engine: RuntimeEngine, reviews: Record<string, Pag
         "Nothing ran. Signing off needs its own confirmation: ask for it on its own.",
       );
     }
-    const confirmed =
-      items.length === 1 && own(items[0]!)
-        ? await reviews[items[0]!.action]!(items[0]!)
-        : await defaultReview(items);
+    const answered = startWaiting();
+    let confirmed: boolean;
+    try {
+      confirmed =
+        items.length === 1 && own(items[0]!)
+          ? await reviews[items[0]!.action]!(items[0]!)
+          : await defaultReview(items);
+    } finally {
+      answered();
+    }
     keepFocusInChat();
     return confirmed;
   };
@@ -48,7 +55,13 @@ export function installConsentFocus(engine: RuntimeEngine, notSent?: string): vo
     const answer = defaultConsent(info);
     showExactRequest(info, notSent);
     focusConsentCard();
-    const decision = await answer;
+    const answered = startWaiting();
+    let decision: ConsentAnswer;
+    try {
+      decision = await answer;
+    } finally {
+      answered();
+    }
     keepFocusInChat();
     return decision;
   };

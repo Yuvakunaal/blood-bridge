@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { chatActivity } from "./chat.js";
+import { activityLabel, plainReason, stepTimes } from "./plain-activity.js";
 import { REDACTED_NOTE } from "./turn-guard.js";
 import { Button, Icon } from "@bb/ui";
 import {
@@ -36,22 +37,6 @@ export const TraceContext = createContext<ActivityTrace | undefined>(undefined);
 
 export const FlowContext = createContext<ReactNode>(null);
 
-const labels: Record<string, string> = {
-  bridge_desk: "Hospital desk",
-  bank_desk: "Stock desk",
-  request_signoff: "Doctor review",
-  riverside_blood_bank: "Riverside Blood Bank",
-  hillview_blood_centre: "Hillview Blood Centre",
-  northgate_blood_centre: "Northgate Blood Centre",
-  website_get_desk_state: "Read request",
-  website_draft_request: "Draft request",
-  website_compatible_groups: "Check compatible groups",
-  website_record_offer: "Record offer",
-  website_rank_offers: "Rank offers",
-  website_sign_off_request: "Confirm sign-off",
-  website_get_stock: "Read stock",
-};
-
 // Display only known operation names, time and execution status. Never copy
 // chat messages, arguments, responses or request headers into this summary.
 export function useActivityTrace() {
@@ -66,9 +51,27 @@ export function useActivityTrace() {
   return trace;
 }
 
+function StepTime({ span, spans }: { span: ActivitySpan; spans: ActivitySpan[] }) {
+  const contacts = spans
+    .filter((s) => s.parent === span.id && /^remote_/.test(s.kind))
+    .map((s) => s.startedAt);
+  const { work, waiting } = stepTimes(span, {
+    atBank: !!span.origin && span.origin !== location.host,
+    contact: contacts.length ? Math.min(...contacts) : undefined,
+  });
+  if (!work) return null;
+  return (
+    <span className="num text-muted">
+      {work}
+      {waiting ? ` · waiting for you ${waiting}` : ""}
+    </span>
+  );
+}
+
 function RecentActivity() {
   const trace = useActivityTrace();
-  const rows = Array.from(trace?.spans.values() ?? [])
+  const spans = Array.from(trace?.spans.values() ?? []);
+  const rows = spans
     .filter((s) => s.kind === "agent" || s.kind === "tool")
     .slice(-12)
     .reverse();
@@ -81,13 +84,13 @@ function RecentActivity() {
   return (
     <ol className="divide-y divide-line text-sm">
       {rows.map((s) => (
-        <li key={s.id} className="flex items-center gap-3 py-2">
+        <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
           <span className="num text-muted">
             {new Date(performance.timeOrigin + s.startedAt).toLocaleTimeString("en-GB")}
           </span>
-          <span>{labels[s.tool ?? s.agent ?? ""] ?? "Assistant"}</span>
+          <span>{activityLabel(s.tool ?? s.agent) ?? "Assistant"}</span>
           <span
-            className={`ml-auto flex items-center gap-1 ${
+            className={`ml-auto flex flex-wrap items-center justify-end gap-1 ${
               s.status === "running"
                 ? "text-info"
                 : s.status === "error"
@@ -101,6 +104,7 @@ function RecentActivity() {
               }
             />
             {s.status === "running" ? "Running" : s.status === "error" ? "Failed" : "Finished"}
+            <StepTime span={s} spans={spans} />
           </span>
         </li>
       ))}
@@ -204,7 +208,9 @@ export function ActivityDrawer() {
             {redacted && <p className="text-sm text-muted">{REDACTED_NOTE}</p>}
             {notice && <p className="text-sm text-muted">{notice}</p>}
             {diagnostic && (
-              <p className="whitespace-pre-line wrap-anywhere text-sm text-urgent">{diagnostic}</p>
+              <p className="whitespace-pre-line wrap-anywhere text-sm text-urgent">
+                {plainReason(diagnostic)}
+              </p>
             )}
           </div>
         )}

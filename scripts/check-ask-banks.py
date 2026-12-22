@@ -3,6 +3,7 @@
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import json
+import re
 from pathlib import Path
 import runpy
 from playwright.sync_api import sync_playwright
@@ -177,13 +178,20 @@ def check(browser, width, banks, mode):
         if mode == "healthy":
             assert "Ranked by code: Riverside" in flow.inner_text()
             for expected in ("Allowed", "Red cells O−: units, earliest expiry, last update?",
-                             "bank_desk", "stock_checker", "Verified stock", " ms"):
+                             "Stock desk", "Stock checker", "Verified stock", "Bank time", " s"):
                 assert expected in details.inner_text(), details.inner_text()
         elif mode == "decline":
             assert "Declined" in details.inner_text() and "Red cells" not in details.inner_text()
             assert flow.locator('li[data-contact="true"]').count() == 0
         else:
             assert ("Timed out" if mode == "timeout" else "Failed") in flow.inner_text()
+        # Staff words in both views: no ids, milliseconds or notes to the model.
+        for view in ("Flow", "Log"):
+            drawer.get_by_role("tab", name=view).click()
+            shown = drawer.inner_text()
+            assert not re.search(r"[a-z]+_[a-z]+|\d ?ms\b|Proceed without|note that to the user|Continue with", shown), shown
+        if mode == "decline":
+            assert "You declined contact, so nothing was sent." in shown, shown
         assert drawer.evaluate("d=>d.scrollWidth<=d.clientWidth")
         drawer.get_by_role("button", name="Close activity").click()
     if mode == "healthy":

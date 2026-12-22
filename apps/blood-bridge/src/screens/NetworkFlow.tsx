@@ -1,4 +1,10 @@
-import { useActivityTrace, type ActivitySpan } from "@bb/agent-kit";
+import {
+  activityLabel,
+  seconds,
+  stepTimes,
+  useActivityTrace,
+  type ActivitySpan,
+} from "@bb/agent-kit";
 import { donorsFor, formatGroup } from "@bb/blood-rules";
 import type { BankSite } from "@bb/schemas";
 import { Icon, useNow } from "@bb/ui";
@@ -16,9 +22,6 @@ import { useStore } from "zustand";
 import { comparison, comparisonRank, type Comparison } from "../desk/comparison.js";
 import { desk } from "../desk/store.js";
 import { BANKS, originOf } from "../sites.js";
-
-const duration = (span?: ActivitySpan) =>
-  span?.durationMs === undefined ? null : Math.round(span.durationMs) + " ms";
 
 // Each search starts before the runtime dispatches its bank tools. Tie a fetch
 // and call to that tool, so later hold traffic cannot change the stock history.
@@ -77,21 +80,39 @@ export function bankFlow(bank: BankSite, board: Comparison | null, spans: Activi
           (s.agent === "bank_desk" || s.agent === "stock_checker"),
       )
     : [];
+  // Consent comes before any contact, so the time up to the first contact is the
+  // visitor's, and only the time after it is the bank's.
+  const reached = [fetch, call].filter((s) => !!s).sort((a, b) => a.startedAt - b.startedAt)[0];
+  const end = tool?.durationMs === undefined ? undefined : tool.startedAt + tool.durationMs;
+  const asked = reached?.startedAt ?? end;
+  const waited = tool && asked !== undefined ? asked - tool.startedAt : undefined;
   return {
     bank,
     state,
     consent,
     contacted,
     sent,
-    agents: agents.map((s) => ({ id: s.id, agent: s.agent, time: duration(s) })),
-    fetch: fetch ? duration(fetch) : undefined,
-    call: call ? duration(call) : undefined,
-    tool: tool ? duration(tool) : undefined,
+    agents: agents.map((s) => ({
+      id: s.id,
+      agent: activityLabel(s.agent) ?? "Assistant",
+      time: s.durationMs === undefined ? null : seconds(s.durationMs),
+    })),
+    called: !!call,
+    waited: waited === undefined ? undefined : waited < 100 ? null : seconds(waited),
+    bankTime: !reached ? undefined : end === undefined ? null : seconds(end - reached.startedAt),
     rows: report?.status === "answered" ? report.rows : [],
   };
 }
 
-function Signal({ label, text }: { label: string; text?: string | null | undefined }) {
+function Signal({
+  label,
+  work,
+  waiting,
+}: {
+  label: string;
+  work?: string | null | undefined;
+  waiting?: string | null | undefined;
+}) {
   const signal = useRef<HTMLSpanElement>(null);
   const previous = useRef(label);
   useEffect(() => {
@@ -107,7 +128,8 @@ function Signal({ label, text }: { label: string; text?: string | null | undefin
   return (
     <span className="flow-signal" data-state={label}>
       <span ref={signal}>{label}</span>
-      {text && <span className="num">{text}</span>}
+      {work && <span className="num">{work}</span>}
+      {waiting && <span className="flow-waiting">Waiting for you {waiting}</span>}
     </span>
   );
 }
@@ -123,7 +145,7 @@ function Details({ item }: { item: ReturnType<typeof bankFlow> }) {
         <dt>Consent</dt>
         <dd>{item.consent}</dd>
         <dt>Message sent</dt>
-        <dd>{item.sent ?? (item.call !== undefined ? "Not shown" : "None")}</dd>
+        <dd>{item.sent ?? (item.called ? "Not shown" : "None")}</dd>
         <dt className="flex items-center gap-1">
           <Icon icon={Lock} />
           Withheld
@@ -139,20 +161,17 @@ function Details({ item }: { item: ReturnType<typeof bankFlow> }) {
               ))
             : "None"}
         </dd>
-        {(
-          [
-            ["Network fetch", item.fetch],
-            ["Bank call", item.call],
-            [item.contacted ? "Total" : "Decision time", item.tool],
-          ] as const
-        ).map(
-          ([name, time]) =>
-            time !== undefined && (
-              <div key={name} className="contents">
-                <dt>{name}</dt>
-                <dd className="num">{time ?? "In progress"}</dd>
-              </div>
-            ),
+        {item.waited !== undefined && (
+          <>
+            <dt>Waiting for you</dt>
+            <dd className="num">{item.waited ?? "None"}</dd>
+          </>
+        )}
+        {item.bankTime !== undefined && (
+          <>
+            <dt>Bank time</dt>
+            <dd className="num">{item.bankTime ?? "In progress"}</dd>
+          </>
         )}
       </dl>
       {item.rows.length > 0 && (
@@ -227,7 +246,7 @@ export function NetworkFlow() {
         <div className="flow-node">
           <strong>
             <Icon icon={Hospital} />
-            bridge_desk
+            {activityLabel("bridge_desk")}
           </strong>
           <Signal
             label={
@@ -239,13 +258,13 @@ export function NetworkFlow() {
                     ? "Failed"
                     : "Finished"
             }
-            text={request ? duration(bridge) : null}
+            {...(request ? stepTimes(bridge) : {})}
           />
         </div>
         <div className="flow-node">
           <strong>
             <Icon icon={Signature} />
-            request_signoff
+            {activityLabel("request_signoff")}
           </strong>
           <Signal
             label={
@@ -255,7 +274,7 @@ export function NetworkFlow() {
                   ? "Signed off"
                   : "Not signed"
             }
-            text={status === "signed_off" ? duration(sign) : null}
+            {...(status === "signed_off" ? stepTimes(sign) : {})}
           />
         </div>
       </div>
@@ -272,7 +291,7 @@ export function NetworkFlow() {
                 <Icon icon={Warehouse} />
                 {item.bank.shortName}
               </strong>
-              <Signal label={item.state} text={item.tool} />
+              <Signal label={item.state} work={item.bankTime} waiting={item.waited} />
             </button>
           </li>
         ))}

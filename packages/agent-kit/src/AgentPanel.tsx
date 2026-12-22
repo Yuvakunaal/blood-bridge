@@ -20,6 +20,7 @@ import { startWorker, removeDemo } from "./demo-model/lifecycle.js";
 import { steps, offScript, prefix } from "./demo-model/protocol.js";
 import { toHinglish } from "./hinglish.js";
 import { ReplyLanguage } from "./ReplyLanguage.js";
+import { installPlainActivity } from "./plain-activity.js";
 import { installProgress } from "./progress.js";
 import { installTurnGuard, type TurnGuardOptions } from "./turn-guard.js";
 import { bootRuntime } from "./boot-runtime.js";
@@ -140,6 +141,7 @@ export function AgentPanel({
     bootRuntime(mount, {
       siteBase: base,
       onBoot: ({ engine, trace }) => {
+        installPlainActivity(mount);
         const countdown = installProgress(mount, trace, staffBank);
         // The runtime has its own Google preset. Replace only that autofill,
         // leaving saved profiles and manually selected models alone.

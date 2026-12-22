@@ -149,13 +149,61 @@ describe("Signed multi-bank comparisons", () => {
       contacted: false,
     });
     const running = bankFlow(bank, board.getState().value, [tool, call]);
-    expect(running).toMatchObject({ state: "Running", contacted: true, call: "79 ms", sent: null });
+    expect(running).toMatchObject({
+      state: "Running",
+      contacted: true,
+      called: true,
+      bankTime: null,
+      sent: null,
+    });
     expect(JSON.stringify(running)).not.toContain("PRIVATE_MARKER");
     round.peers[0]!.read(receipt(0));
     round.peers[0]!.settle({ reply: "PRIVATE_MARKER" });
     const item = bankFlow(bank, board.getState().value, [tool, call]);
     expect(item.state).toBe("Verified");
     expect(JSON.stringify(item)).not.toContain("PRIVATE_MARKER");
+  });
+
+  it("counts the consent card as the visitor's time, not the bank's, in seconds", () => {
+    const { board, round } = setup();
+    const bank = BANKS[0]!;
+    const { startedAt } = board.getState().value!;
+    const tool = {
+      kind: "tool",
+      tool: bank.networkName,
+      id: "tool",
+      startedAt,
+      status: "ok",
+      durationMs: 9500,
+    };
+    const host = new URL(originOf(bank)).host;
+    const contact = { parent: "tool", peerOrigin: host, status: "ok" };
+    const spans = [
+      tool,
+      { ...contact, kind: "remote_fetch", id: "f", startedAt: startedAt + 8000, durationMs: 200 },
+      { ...contact, kind: "remote_call", id: "c", startedAt: startedAt + 8200, durationMs: 1300 },
+      {
+        kind: "agent",
+        id: "a",
+        origin: host,
+        agent: "bank_desk",
+        status: "ok",
+        startedAt: startedAt + 8250,
+        durationMs: 1204,
+      },
+    ];
+    const value = board.getState().value;
+    expect(bankFlow(bank, value, spans)).toMatchObject({
+      waited: "8.0 s",
+      bankTime: "1.5 s",
+      agents: [{ agent: "Stock desk", time: "1.2 s" }],
+    });
+    // Declined: the whole step was the visitor's, and the bank did nothing.
+    round.peers[0]!.settle({ error: "The user declined to contact Northgate." });
+    expect(bankFlow(bank, board.getState().value, [tool])).toMatchObject({
+      waited: "9.5 s",
+      bankTime: undefined,
+    });
   });
 
   it("does not attribute a previous call or a different bank to a declined retry", () => {

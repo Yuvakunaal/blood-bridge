@@ -33,4 +33,5 @@ export {
   toHinglish,
 } from "./hinglish.js";
 export { DEMO_WINDOW, DEMO_NOTE, DEMO_KEY, breakUntil, receiveDemoSwitch } from "./break-demo.js";
+export { activityLabel, plainReason, seconds, stepTimes } from "./plain-activity.js";
 export { useActivityTrace, type ActivitySpan } from "./ActivityDrawer.js";
