@@ -2,6 +2,7 @@ import { AgentPanel, installReview, chatActivity } from "@bb/agent-kit";
 import { toast } from "@bb/ui";
 import { useStore } from "zustand";
 import { reviewSignOff, signOffReviews } from "../agent/review.js";
+import { holdSent } from "../desk/confirmation.js";
 import { conversation } from "../desk/conversation.js";
 import { observeBankReceipts } from "../desk/bank-receipts.js";
 import { redactPatient } from "../desk/private.js";
@@ -34,10 +35,14 @@ export function AssistantPanel({ launcher = null }: { launcher?: HTMLDivElement 
     <>
       <AgentPanel
         greeting={GREETING}
-        beforeHold={(origin, tool, request) =>
-          BANKS.some((b) => originOf(b) === origin.replace(/\/$/, "") && b.networkName === tool) &&
-          desk.beginWrite(tool, request)
-        }
+        beforeHold={(origin, tool, request) => {
+          const ready =
+            BANKS.some(
+              (b) => originOf(b) === origin.replace(/\/$/, "") && b.networkName === tool,
+            ) && desk.beginWrite(tool, request);
+          if (ready) holdSent();
+          return ready;
+        }}
         beginSearch={(reference, at) =>
           comparison.begin(chatActivity.getState().hinglish)(reference, at)
         }

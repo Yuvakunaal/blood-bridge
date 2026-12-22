@@ -42,16 +42,26 @@ export function RequestTimeline() {
   const state = useStore(desk.store);
   const now = useNow();
   const replies = useStore(comparison.board, (s) => s.value);
+  // A search is over once every bank answered, was declined or timed out. Until then the
+  // two stages show how far it is, never a tick for part of it.
+  const responses = replies ? Object.values(replies.responses) : [];
+  const settled = responses.filter((r) => r.status !== "waiting").length;
+  const searching = !!replies && !replies.limited && settled < responses.length;
   const received =
-    state.offers.length > 0 ||
-    (!!replies &&
-      !replies.limited &&
-      Object.values(replies.responses).some((r) => r.status === "answered"));
-  const stages = [
+    !searching &&
+    (state.offers.length > 0 ||
+      (!!replies && !replies.limited && responses.some((r) => r.status === "answered")));
+  const progress = searching ? `${settled} of ${responses.length}` : undefined;
+  const stages: { label: string; done: boolean; progress?: string | undefined }[] = [
     { label: "Request created", done: state.request !== null },
     { label: "Signed off", done: state.status === "signed_off" },
-    { label: "Offers received", done: received },
-    { label: "Ranked by code", done: state.status === "signed_off" && received },
+    { label: "Offers received", done: received, progress },
+    {
+      label: "Ranked by code",
+      done: state.status === "signed_off" && received,
+      // Banks already in are ranked, provisionally.
+      progress: settled ? progress : undefined,
+    },
     { label: "Hold placed", done: state.hold !== null },
     {
       label: "Bank approved",
@@ -76,6 +86,7 @@ export function RequestTimeline() {
               className={stage.done ? "text-available" : undefined}
             />
             {stage.label}
+            {stage.progress ? <span className="num text-muted">{stage.progress}</span> : null}
             <span className="sr-only">{stage.done ? "(done)" : "(not yet)"}</span>
           </li>
         ))}

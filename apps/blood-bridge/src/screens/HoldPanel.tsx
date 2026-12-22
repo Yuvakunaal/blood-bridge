@@ -8,10 +8,12 @@ import {
   useNow,
   type Status,
 } from "@bb/ui";
-import { Hand, MessageSquare } from "lucide-react";
+import { Hand, Hourglass, MessageSquare } from "lucide-react";
+import { useState } from "react";
 import { useStore } from "zustand";
 import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
 import { BANKS } from "../sites.js";
+import { checkOpenConfirmation, useConfirmation } from "../desk/confirmation.js";
 import { desk, type DeskHold } from "../desk/store.js";
 
 const BADGE: Record<DeskHold["status"], (bank: string) => { status: Status; label: string }> = {
@@ -31,14 +33,18 @@ const short = (name: string) => name.replace(/ (?:Blood Centre|Blood Bank)$/, ""
 export function HoldPanel() {
   const state = useStore(desk.store);
   const active = useStore(chatActivity, (s) => s.active);
+  const confirmation = useConfirmation();
   if (!state.holds.length && !state.uncertain) return null;
+  const bank = BANKS.find((b) => b.id === state.uncertain?.bankId)?.shortName;
   return (
     <>
-      {state.uncertain ? (
+      {confirmation === "waiting" ? (
+        <WaitingPanel bank={bank ?? "the bank"} />
+      ) : confirmation === "unresolved" ? (
         <Panel title="Confirmation unresolved" icon={Hand}>
-          <p>
-            Check {BANKS.find((b) => b.id === state.uncertain?.bankId)?.shortName} before reserving
-            again.
+          <p className="mb-3 text-sm">
+            {bank}&apos;s window closed without an answer, so the hold may or may not be saved.
+            Check {bank} before reserving again.
           </p>
           <Button disabled={active} onClick={() => sendAsVisitor("Check hold status")}>
             Check hold status
@@ -51,6 +57,40 @@ export function HoldPanel() {
     </>
   );
 }
+
+/** The bank's window is open: nothing is wrong, the coordinator's answer is awaited. */
+function WaitingPanel({ bank }: { bank: string }) {
+  const [found, setFound] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  return (
+    <Panel
+      title="Waiting for your confirmation"
+      icon={Hourglass}
+      badges={<StatusBadge status="pending" label={`Your answer at ${bank}`} />}
+    >
+      <p className="mb-3 text-sm">
+        Open {bank}&apos;s window from the chat, then select Confirm hold or Cancel there. Nothing
+        is held until you confirm.
+      </p>
+      <Button
+        disabled={checking}
+        onClick={() => {
+          setChecking(true);
+          void checkOpenConfirmation().then((text) => {
+            setFound(text);
+            setChecking(false);
+          });
+        }}
+      >
+        {checking ? "Checking…" : "Check hold status"}
+      </Button>
+      <p role="status" className="mt-3 text-sm text-muted empty:hidden">
+        {found}
+      </p>
+    </Panel>
+  );
+}
+
 function HoldCard({ hold, active }: { hold: DeskHold; active: boolean }) {
   const reference = useStore(desk.store, (s) => s.reference);
   const now = useNow();

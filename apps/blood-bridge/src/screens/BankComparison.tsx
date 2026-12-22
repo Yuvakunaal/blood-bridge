@@ -5,6 +5,7 @@ import { ListOrdered, Clock3, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
 import { comparisonRank, recommendation, failure, type Comparison } from "../desk/comparison.js";
+import { useConfirmation, type Confirmation } from "../desk/confirmation.js";
 import { desk } from "../desk/store.js";
 import { allocationRows } from "./AllocationBar.js";
 import { BANKS, originOf } from "../sites.js";
@@ -21,10 +22,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function statusLabel(
   response: Comparison["responses"][string],
   status: string | undefined,
-  unresolved: boolean,
+  confirmation: Confirmation,
   declined: boolean,
 ) {
-  if (unresolved) return "Confirmation unresolved";
+  if (confirmation === "waiting") return "Waiting for your confirmation";
+  if (confirmation) return "Confirmation unresolved";
   if (status === "rejected") return "Hold rejected";
   if (status === "expired") return "Hold expired";
   if (response.status === "waiting") return "Awaiting reply";
@@ -62,6 +64,7 @@ export function BankComparison({ state }: { state: Comparison }) {
   const demo = useStore(chatActivity, (s) => s.demo);
   const uncertain = useStore(desk.store, (s) => s.uncertain);
   const holds = useStore(desk.store, (s) => s.holds);
+  const confirmation = useConfirmation();
   const counts = allocationRows(holds, []);
   // Reserve actions use the remaining request. Keep the full search visible even
   // when the last approval removes every bank from the actionable ranking.
@@ -160,7 +163,12 @@ export function BankComparison({ state }: { state: Comparison }) {
                   {!!count?.pending && <Badge tone="low">Hold pending · {count.pending}</Badge>}
                   {!count?.approved && !count?.pending && (
                     <Badge tone={response.status === "error" && !declined ? "low" : "neutral"}>
-                      {statusLabel(response, hold?.status, uncertain?.bankId === bank.id, declined)}
+                      {statusLabel(
+                        response,
+                        hold?.status,
+                        uncertain?.bankId === bank.id ? confirmation : null,
+                        declined,
+                      )}
                     </Badge>
                   )}
                 </div>

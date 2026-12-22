@@ -72,6 +72,15 @@ def check(browser, width, lost=False):
             assert popup.url.startswith(
                 banks[ask["names"].index(name)].api.split("/api/")[0] + "/"
             )
+            popup.get_by_role("button", name="Confirm hold", exact=True).wait_for()
+            # The window is open: the desk waits for the visitor, nothing is unresolved.
+            panel = page.locator("section").filter(
+                has=page.get_by_role("heading", name="Waiting for your confirmation")
+            )
+            panel.wait_for()
+            assert not page.get_by_text("Confirmation unresolved").count()
+            panel.get_by_role("button", name="Check hold status", exact=True).click()
+            panel.get_by_text(f"{name} has no hold for this request yet").wait_for()
             popup.get_by_role(
                 "button", name="Confirm hold" if confirm else "Cancel", exact=True
             ).click()
