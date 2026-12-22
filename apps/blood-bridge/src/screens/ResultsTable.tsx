@@ -217,13 +217,6 @@ export function ResultsTable() {
           </Badge>
         ) : null
       }
-      actions={
-        !desk.inDemo() && signedOff && state.offers.length === 0 ? (
-          <Button size="sm" variant="secondary" icon={FlaskConical} onClick={addSample}>
-            Add sample offers (no AI)
-          </Button>
-        ) : null
-      }
       bodyClassName="p-0"
     >
       {!signedOff ? (

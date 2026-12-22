@@ -126,13 +126,13 @@ describe("prepare_hold, the code gate", () => {
     desk.recordOffer({
       ...OFFER,
       bankId: "riverside",
-      bankName: "Riverside Hospital Blood Bank",
+      bankName: "Riverside Blood Bank",
       travelMinutes: 12,
     });
     expect(desk.prepareHold({ purpose: "reserve" })).toEqual({
       ok: false,
       reason:
-        "Riverside Hospital Blood Bank ranks first, but it can't take holds from this desk. Contact it directly; holds are placed here only with Northgate.",
+        "Riverside Blood Bank ranks first, but it can't take holds from this desk. Contact it directly; holds are placed here only with Northgate.",
     });
   });
 
@@ -506,8 +506,7 @@ describe("website_record_offer checks the bank's last stock reply", () => {
   it("leaves the page's labelled sample offers alone", () => {
     const { desk } = signed();
     expect(
-      desk.recordOffer({ ...OFFER, bankId: "riverside", bankName: "Riverside Hospital Blood Bank" })
-        .ok,
+      desk.recordOffer({ ...OFFER, bankId: "riverside", bankName: "Riverside Blood Bank" }).ok,
     ).toBe(true);
   });
 });

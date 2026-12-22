@@ -2,6 +2,7 @@ import { BLOOD_GROUPS, isCompatible, rankOffers } from "@bb/blood-rules";
 import { OfferSchema, type DeskRequest } from "@bb/schemas";
 import { describe, expect, it } from "vitest";
 import { sampleOffers } from "../src/sample/offers.js";
+import { BANKS } from "../src/sites.js";
 
 const NOW = new Date("2026-12-18T08:00:00Z");
 
@@ -35,4 +36,23 @@ describe("sample offers", () => {
       expect(offers.length - compatible.length).toBe(recipient === "AB+" ? 0 : 1);
     },
   );
+
+  it("uses each connected bank's own name and travel time", () => {
+    const request: DeskRequest = {
+      recipient: "A+",
+      component: "red_cells",
+      units: 3,
+      neededBy: "2026-12-18T10:00:00Z",
+      urgency: "urgent",
+    };
+    const offers = sampleOffers(request, NOW);
+    expect(new Set(offers.map((o) => o.bankId))).toEqual(new Set(BANKS.map((b) => b.id)));
+    for (const { bankId, bankName, travelMinutes } of offers) {
+      const bank = BANKS.find((b) => b.id === bankId)!;
+      expect({ bankName, travelMinutes }).toEqual({
+        bankName: bank.name,
+        travelMinutes: bank.travelMinutes,
+      });
+    }
+  });
 });

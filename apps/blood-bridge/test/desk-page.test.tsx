@@ -145,7 +145,7 @@ describe("hospital desk without the assistant", () => {
     expect(screen.getByRole("group", { name: "Request details" })).toBeDisabled();
 
     // Sample offers fill the results table, ranked by code.
-    await user.click(screen.getAllByRole("button", { name: "Add sample offers (no AI)" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Add sample offers (no AI)" }));
     const table = screen.getByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.length).toBeGreaterThanOrEqual(3);

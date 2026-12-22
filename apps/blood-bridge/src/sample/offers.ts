@@ -1,9 +1,9 @@
 import { BLOOD_GROUPS, donorsFor, type BloodGroup } from "@bb/blood-rules";
 import type { DeskRequest, OfferInput } from "@bb/schemas";
-import { NORTHGATE } from "../sites.js";
+import { BANKS, NORTHGATE } from "../sites.js";
 
 /*
- * Sample answers from three fictional banks, so the results board and the ranking can be
+ * Sample answers from the three connected banks, under their own names and travel times, so the results board and the ranking can be
  * tried without the assistant. Clearly labelled on screen as sample offers. In the full
  * flow, each bank's own agent answers from that bank's stock.
  *
@@ -12,16 +12,12 @@ import { NORTHGATE } from "../sites.js";
  * patient cannot take, which code refuses to record.
  */
 
-const RIVERSIDE = {
-  bankId: "riverside",
-  bankName: "Riverside Hospital Blood Bank",
-  travelMinutes: 12,
-};
-const HILLVIEW = {
-  bankId: "hillview",
-  bankName: "Hillview Community Blood Bank",
-  travelMinutes: 25,
-};
+function source(id: string) {
+  const bank = BANKS.find((b) => b.id === id)!;
+  return { bankId: bank.id, bankName: bank.name, travelMinutes: bank.travelMinutes };
+}
+const RIVERSIDE = source("riverside");
+const HILLVIEW = source("hillview");
 
 function isoDate(at: Date, days: number): string {
   return new Date(at.getTime() + days * 86_400_000).toISOString().slice(0, 10);

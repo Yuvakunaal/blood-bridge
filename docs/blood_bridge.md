@@ -94,8 +94,8 @@ Build four sites. Each one is a complete agentic website with its own `agent-man
 | --- | --- | --- | --- |
 | Blood Bridge | Hospital desk and the main product | `bloodbridge.pages.dev` | Yes, this is the URL you submit |
 | Northgate Blood Centre | Large blood bank, good stock, a little further away | `northgate-blood.pages.dev` | Partner |
-| Riverside Hospital Blood Bank | Close by, smaller stock, some units near expiry | `riverside-bloodbank.pages.dev` | Partner |
-| Hillview Community Blood Bank | Small bank, used for the failure and injection tests | `hillview-bloodbank.pages.dev` | Partner |
+| Riverside Blood Bank | Close by, smaller stock, some units near expiry | `riverside-bloodbank.pages.dev` | Partner |
+| Hillview Blood Centre | Small bank, used for the failure and injection tests | `hillview-bloodbank.pages.dev` | Partner |
 
 The addresses are examples. Pick available names when you deploy. Every bank name is fictional and must stay fictional. Separate `*.pages.dev` projects give each site its own origin, which matches the real world: every bank is a different organisation.
 
