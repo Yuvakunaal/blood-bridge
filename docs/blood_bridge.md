@@ -518,7 +518,7 @@ Site code ranks offers in this order:
 1. Exact group match before any substitute.
 2. Among substitutes, the order in the table above.
 3. A bank that can supply all requested units before a split across banks.
-4. Up-to-date stock before stock that may be out of date (updated more than 60 minutes ago). This applies only between offers that rules 1 to 3 rank equally: a stale exact match still beats a fresh substitute, and a stale earlier substitute still beats a fresh later one.
+4. Up-to-date stock before stock that may be out of date (updated more than 60 minutes ago). This applies only between offers that rules 1 to 3 rank equally: a stale exact match still beats a fresh substitute, and a stale earlier substitute still beats a fresh later one. A split across banks follows the same rule: among splits that rules 1 to 3 rank equally, the one with the fewest units from out-of-date stock wins, before travel time.
 5. Shorter travel time.
 6. Units that expire sooner first, as long as they are still valid when needed.
 7. More recently updated stock before older stock.

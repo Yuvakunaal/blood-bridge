@@ -121,6 +121,45 @@ describe("bank ranking against the site seeds", () => {
   });
 });
 describe("ranking priorities", () => {
+  // docs/blood_bridge.md 10.3, rule 4: up-to-date stock before stock that may be out of
+  // date, only between offers rules 1 to 3 rank equally, and before travel time (rule 5).
+  const stale = (o: Offer): Offer => ({ ...o, updatedAt: at(-61) });
+  it("ranks a fresh bank above a nearer one whose stock may be out of date", () => {
+    const r = rank("O-", 2, [stale(offer("near", "O-", 4, 10)), offer("far", "O-", 4, 50)]);
+    expect(r.ranked.map((b) => [b.bankId, b.stale])).toEqual([
+      ["far", false],
+      ["near", true],
+    ]);
+    expect(r.recommendation?.legs[0]?.bankId).toBe("far");
+    // 60 minutes is still up to date: travel decides again.
+    const edge = [{ ...offer("near", "O-", 4, 10), updatedAt: at(-60) }, offer("far", "O-", 4, 50)];
+    expect(rank("O-", 2, edge).recommendation?.legs[0]?.bankId).toBe("near");
+  });
+  it("splits across fresh banks before one that may be out of date", () => {
+    const r = rank("O-", 5, [
+      stale(offer("near", "O-", 3, 10)),
+      offer("mid", "O-", 3, 30),
+      offer("far", "O-", 3, 50),
+    ]);
+    expect(r.recommendation?.legs.map((l) => [l.bankId, l.units])).toEqual([
+      ["mid", 3],
+      ["far", 2],
+    ]);
+    // Needed to cover the request, stale stock is used for as few units as possible.
+    const needed = rank("O-", 5, [stale(offer("near", "O-", 3, 10)), offer("mid", "O-", 3, 30)]);
+    expect(needed.recommendation?.legs.map((l) => [l.bankId, l.units])).toEqual([
+      ["near", 2],
+      ["mid", 3],
+    ]);
+  });
+  it("never lets freshness outrank an exact match or full supply", () => {
+    expect(
+      rank("A+", 2, [stale(offer("exact", "A+", 4)), offer("fresh", "O-", 4)]).ranked[0]?.bankId,
+    ).toBe("exact");
+    expect(
+      rank("O-", 4, [stale(offer("all", "O-", 4)), offer("some", "O-", 2)]).ranked[0]?.bankId,
+    ).toBe("all");
+  });
   it("sorts incomplete banks by exact units before substitute volume", () => {
     const r = rank("B-", 5, [offer("a", "O-", 4), offer("b", "B-", 1)]);
     expect(r.ranked.map((b) => b.bankId)).toEqual(["b", "a"]);
@@ -200,10 +239,10 @@ describe("ranking priorities", () => {
     ]);
     expect(r.recommendation?.legs.map((l) => l.bankId)).toEqual(["b", "c"]);
   });
-  it("retains stale warnings without overriding travel", () => {
+  it("keeps the warning on stale stock that still ranks first for coverage", () => {
     const r = rank("O-", 2, [
       { ...offer("a", "O-", 2, 10), updatedAt: at(-61) },
-      offer("b", "O-", 2),
+      offer("b", "O-", 1),
     ]);
     expect(r.ranked[0]).toMatchObject({ bankId: "a", stale: true, rows: [{ stale: true }] });
     expect(r.ranked[0]?.rows[0]?.reasons).toContain("Stock may be out of date.");

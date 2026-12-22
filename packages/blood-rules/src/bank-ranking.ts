@@ -141,6 +141,8 @@ interface Plan {
   legs: BankAllocation[];
   travelMinutes: number;
   counts: number[];
+  /** Units taken from stock that may be out of date. */
+  stale: number;
   expiries: number[];
 }
 
@@ -149,11 +151,13 @@ function compareNumbers(a: number[], b: number[]) {
   return 0;
 }
 
-// After full coverage, count preferred donors first, then minimize the
-// last arrival. Compare expiry dates per allocated unit, not unused stock.
+// After full coverage, count preferred donors first (rules 1 and 2), then take as few
+// units as possible from stock that may be out of date (rule 4), then minimize the last
+// arrival (rule 5). Compare expiry dates per allocated unit, not unused stock.
 function compare(a: Plan, b: Plan, includeTravel = true) {
   const order =
     compareNumbers(b.counts, a.counts) ||
+    a.stale - b.stale ||
     (includeTravel ? a.travelMinutes - b.travelMinutes : 0) ||
     compareNumbers(a.expiries, b.expiries) ||
     a.legs.length - b.legs.length;
@@ -169,15 +173,18 @@ function compare(a: Plan, b: Plan, includeTravel = true) {
 function extend(base: Plan, part: BankAllocation, rows: RankedOffer[]): Plan {
   const counts = base.counts.slice();
   const expiries = base.expiries.slice();
+  let stale = base.stale;
   for (const [i, line] of part.lines.entries()) {
     const row = rows[i]!;
     counts[row.preference] = counts[row.preference]! + line.units;
+    if (row.stale) stale += line.units;
     for (let n = 0; n < line.units; n++) expiries.push(Date.parse(row.offer.earliestExpiry));
   }
   return {
     legs: [...base.legs, part],
     travelMinutes: part.travelMinutes,
     counts,
+    stale,
     expiries: expiries.sort((a, b) => a - b),
   };
 }
@@ -219,6 +226,7 @@ export function rankBanks(request: RankRequest, offers: readonly Offer[], now: D
   const empty: Plan = {
     legs: [],
     counts: donorsFor(recipient).map(() => 0),
+    stale: 0,
     expiries: [],
     travelMinutes: 0,
   };
