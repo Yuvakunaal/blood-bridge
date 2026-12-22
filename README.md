@@ -2,9 +2,11 @@
 
 [![CI](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml)
 
-Blood Bridge helps a hospital coordinator find compatible red cells across three independent blood banks. After a person signs off the request, the coordinator chooses which banks to ask and code ranks the verified replies. The coordinator can then request a hold in each selected bank’s window, and only staff approval turns pending units into an approved reservation.
+When a patient needs blood, a hospital coordinator can end up phoning bank after bank while the patient waits. Blood Bridge lets the coordinator ask three separate blood bank sites from one desk, compare the replies side by side and request a hold that bank staff approve.
 
 > **Sample data. Not for clinical use.** This Open Agentic Web Challenge entry uses fictional hospitals, blood banks and inventory. Don’t enter real patient information.
+
+![The desk showing four of four units approved, three ranked bank replies and the approved Riverside hold](docs/screenshots/approved.png)
 
 | Live site | What to try |
 | --- | --- |
@@ -12,15 +14,39 @@ Blood Bridge helps a hospital coordinator find compatible red cells across three
 | [Northgate Blood Centre](https://northgate-blood-centre.pages.dev/) | Review holds as staff and inspect stock by group. |
 | [Riverside Blood Bank](https://riverside-blood-bank.pages.dev/) | Check the approval queue for a Riverside hold. |
 | [Hillview Blood Centre](https://hillview-blood-centre.pages.dev/) | Try the optional **Break it** injection demo. |
+| Video | YouTube link coming soon |
+
+## Why this is open agentic web
+
+- **Separate sites, not one backend.** Each bank has its own web origin, `agent-manifest.json`, API and database. All three are built from one [bank template](apps/blood-bank/README.md) that can be configured for a new bank.
+- **Consent for each bank.** The desk contacts a bank only after you allow it. The consent card shows the exact message to be sent and what is withheld. **Activity** keeps the record.
+- **Code decides, not the model.** Compatibility and ranking are plain TypeScript in [packages/blood-rules](packages/blood-rules).
+- **People approve.** The coordinator signs off before any bank is contacted and confirms each hold in the bank’s own window. Every hold then waits for a decision on the bank’s staff page.
+- **Replies are data, not instructions.** Hillview’s **Break it** switch adds an instruction to reserve ten extra units. The desk blocks it, records it in **Activity** and uses only verified stock.
+- **It fails closed.** A bank you decline shows “Not asked” and one that can’t be reached shows “No reply”. Neither is ranked or shown as having zero stock.
 
 ## Try it in 2 minutes
 
-1. **No key needed.** Open [Blood Bridge](https://blood-bridge-aqu.pages.dev/) in a fresh browser profile. Select **Try the guided demo (no key needed)** → **Draft request** → **Sign off**. Review the draft and confirm **Sign off request**.
-2. Select **Ask banks**. Each consent card names one bank. Allow all three for a full comparison or decline one and inspect **Activity → Flow**. Select a bank to see what was sent, what was withheld and how long it took. Select **View comparison** to see the ranking. The scripted demo reads shared sample stock and stops before a hold.
-3. **With your own key.** Exit the demo. In **AI model settings**, choose a trusted compatible provider, enter the key there and select **Save and start**. Try “4 units of O negative, needed within 3 hours”. Review, sign off and ask banks again. The result depends on the current stock.
-4. **Optional staff handoff.** Choose **Reserve** on the recommendation, open the bank window and select **Confirm hold**. From **The network**, open that bank’s staff page. Match the reference before choosing **Approve** → **Approve hold**. Back at the desk, ask “Check hold status”. For a split, repeat the confirmation and decision for each bank.
+**Guided demo, no key needed**
 
-Approvals change shared sample stock. If a group is low, staff can confirm **Refill sample stock**. It preserves holds and higher counts. The nightly Worker restores starting levels at 03:00 IST. Only act on your own sample requests.
+1. Open [Blood Bridge](https://blood-bridge-aqu.pages.dev/) and select **Try the guided demo (no key needed)**.
+2. Select **Draft request**, then **Sign off**, and confirm.
+3. Select **Ask banks** and allow or decline each one.
+4. Select **View comparison**, then open **Activity** to see what was sent. The demo stops before a hold.
+
+**With your own key**
+
+1. Exit the demo, open **AI model settings**, enter your provider and key, and select **Save and start**.
+2. Type “4 units of O negative, needed within 3 hours”.
+3. Review, sign off and ask the banks. If stock is short, the desk offers to hold what is available and shows how many units are still needed.
+
+**Staff handoff**
+
+1. Select **Reserve** on the recommended bank, open its window and select **Confirm hold**.
+2. Open that bank’s staff page from **The network**, match the reference, then select **Approve** and **Approve hold**.
+3. Return to the desk. It picks up the decision on its own, usually within 15 seconds.
+
+Stock is shared by all visitors: staff pages have **Refill sample stock**, and starting levels return nightly at 03:00 IST.
 
 ## How a request travels
 
@@ -31,39 +57,37 @@ flowchart TD
     C -->|Decline| D[Skip that bank]
     C -->|Allow| E[Read bank stock]
     E --> F[Code checks compatibility and ranks replies]
-    F --> G[Confirm in each chosen bank window]
+    F -->|Enough stock| G[Confirm in each chosen bank window]
+    F -->|Stock is short| K[Offer a partial hold and show units still needed]
+    K --> G
     G --> H[Pending staff decision]
     H -->|Approve| I[Assign unit IDs and reduce stock]
     H -->|Reject or expire| J[Release pending units]
 ```
 
-### What the coordinator sees
+## Screenshots
 
-The desk shows real consent and timing events. This example has three verified replies.
+**Activity:** what Riverside was asked, what was withheld and what it returned.
 
-![Activity showing the coordinator request, sign-off, bank timings and the Riverside stock message](docs/screenshots/activity.png)
+![Activity showing the request, sign-off, three verified banks and the message sent to Riverside](docs/screenshots/activity.png)
 
-The cards show stock at search time. A proposal for two units still shows zero approved.
+**Comparison:** no single bank has nine units, so the desk proposes a split across two.
 
-![Three ranked O-negative stock replies with Riverside marked Best match and two units uncovered](docs/screenshots/comparison.png)
+![Three ranked O-negative replies with a split of eight units at Riverside and one at Northgate](docs/screenshots/comparison.png)
 
-In this four-unit example, Riverside had six units when the desk searched. The coverage strip and receipt show the four units staff later approved. Pending holds appear separately and never count as approved.
+**Staff:** Riverside’s queue and stock board, with a four-unit hold waiting for a decision.
 
-![One coverage strip showing four of four units approved, ranked bank cards and the Riverside receipt](docs/screenshots/approved.png)
-
-### What staff see
-
-In a separate sample request, Riverside staff can approve or reject the pending hold and see which units are held.
-
-![Riverside staff queue and stock board with two O-negative units pending](docs/screenshots/staff.png)
+![Riverside staff page with one hold waiting for approval and four O-negative units held](docs/screenshots/staff.png)
 
 ## Trust and limitations
 
-The dedicated patient fields stay in tab memory. Free-text redaction can miss identifiers. Provider requests go directly from the browser to the selected provider. Saved browser profiles can retain keys. Partner messages cannot decide compatibility, rank offers or authorize staff actions.
+- Staff pages are public and have no sign-in, so anyone can approve a sample hold. A real deployment would need verified staff identities.
+- Your key goes only from your browser to the AI provider you choose. A saved browser profile can retain it.
+- The patient name and record number fields stay in the tab. Redaction of free text is heuristic and can miss identifiers.
+- The project covers red cells only and doesn’t replace clinical testing or professional judgement.
+- [Security and privacy](SECURITY.md) covers the full limits, audit data and how to report a concern.
 
-The staff demo is public and has no sign-in. Each bank has its own D1 database, atomic stock checks and per-client write limits. Dashboard rate-limit rules are absent on these shared pages.dev hosts. Read [Security and privacy](SECURITY.md) for the limits, audit data and reporting guidance.
-
-## Run all four sites locally
+## Run locally
 
 Use Node 22.24.0 and pnpm 10.12.1. The recursive clone includes the pinned official runtime.
 
@@ -76,7 +100,7 @@ pnpm sites:check
 pnpm local
 ```
 
-The launcher builds the sites and migrates three local D1 databases. Open [the desk](http://127.0.0.1:8090/), [Northgate](http://localhost:8081/), [Riverside](http://localhost:8082/) or [Hillview](http://localhost:8083/). Stop with Ctrl+C. For a desk-only development server run `pnpm agent:build` then `pnpm dev:desk` instead.
+This builds all four sites and prepares three local databases. Open [the desk](http://127.0.0.1:8090/), [Northgate](http://localhost:8081/), [Riverside](http://localhost:8082/) or [Hillview](http://localhost:8083/). Stop with Ctrl+C. For the desk alone, run `pnpm agent:build` then `pnpm dev:desk`.
 
 ## Build and contribute
 
@@ -86,10 +110,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm agent:check
 pnpm build:prod
 ```
 
-- [Bank template](apps/blood-bank/README.md) explains how to configure a new bank, validate its identity and publish its own sample stock.
-- [Blood rules](packages/blood-rules) contains deterministic TypeScript compatibility and ranking. The [desk](apps/blood-bridge) and [staff app](apps/blood-bank) use React and Vite. Each bank serves a Hono API through Pages Functions.
-- [Deployment record](docs/deployment.md) covers all four live Pages sites, migrations through 0006 and the deployed nightly Worker. Production builds alone do not deploy or change D1.
-- [CI](.github/workflows/ci.yml) runs on pushes and pull requests. With the local sites running, Python Playwright and Chrome installed, run `python3 scripts/check-accessibility.py` and `python3 scripts/check-conversations.py` for browser checks without a provider key.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project rules and checks, and the [deployment record](docs/deployment.md) for how the live sites are set up.
 
 ## Licence
 
