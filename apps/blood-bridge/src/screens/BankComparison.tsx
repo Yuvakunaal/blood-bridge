@@ -4,7 +4,13 @@ import { Badge, Button, Panel, Tooltip, formatDate, formatDateTime, useNow, cn }
 import { ListOrdered, Clock3, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
-import { comparisonRank, recommendation, failure, type Comparison } from "../desk/comparison.js";
+import {
+  comparisonRank,
+  recommendation,
+  failure,
+  noReserveReason,
+  type Comparison,
+} from "../desk/comparison.js";
 import { useConfirmation, type Confirmation } from "../desk/confirmation.js";
 import { desk } from "../desk/store.js";
 import { allocationRows } from "./AllocationBar.js";
@@ -116,6 +122,9 @@ export function BankComparison({ state }: { state: Comparison }) {
             const count = counts.find((r) => r.bank.id === bank.id);
             const hold = holds.find((h) => h.bankId === bank.id);
             const used = state.used.includes(bank.id);
+            const offered = !!allocation && !pending && !demo && !uncertain;
+            // Replies still on their way: the line above the cards says so.
+            const settled = !pending || state.limited;
             const declined =
               response.status === "error" && /declined to contact/i.test(response.error);
             // Warn as the ranking judges: only about the groups this bank's offer takes units
@@ -243,25 +252,26 @@ export function BankComparison({ state }: { state: Comparison }) {
                       {mixed ? `${late.minutesLate} min late hoga.` : late.reason}
                     </p>
                   )}
-                  {response.status === "answered" &&
-                    !pending &&
-                    !demo &&
-                    (used ? (
-                      <UsedButton name={bank.shortName} />
-                    ) : (
-                      allocation &&
-                      !uncertain && (
-                        <Button
-                          className="w-full"
-                          size="sm"
-                          variant={selected ? "primary" : "secondary"}
-                          disabled={active}
-                          onClick={() => sendAsVisitor("Reserve at " + bank.shortName)}
-                        >
-                          Reserve {allocation.units} at {bank.shortName}
-                        </Button>
-                      )
-                    ))}
+                  {response.status !== "answered" || !settled ? null : used && !pending && !demo ? (
+                    <UsedButton name={bank.shortName} />
+                  ) : offered ? (
+                    <Button
+                      className="w-full"
+                      size="sm"
+                      variant={selected ? "primary" : "secondary"}
+                      disabled={active}
+                      onClick={() => sendAsVisitor("Reserve at " + bank.shortName)}
+                    >
+                      Reserve {allocation.units} at {bank.shortName}
+                    </Button>
+                  ) : late ? null : (
+                    <p className="text-muted">
+                      {noReserveReason(bank.id, state, rank, mixed, {
+                        demo,
+                        unresolved: !!uncertain,
+                      })}
+                    </p>
+                  )}
                 </div>
               </section>
             );

@@ -119,6 +119,60 @@ export function recommendation(rank: BankRanking, mixed: boolean, state: Compari
     : `${name} is ${first.travelMinutes} min away and ${all ? "has all" : "can supply"} ${amount}${all ? " units" : ""}.`;
 }
 /**
+ * Why a bank that answered has no Reserve button on its card, following the rule the
+ * buttons follow. While one bank can cover the request, only banks that cover it in full
+ * offer a hold. For a split, only the banks in it do. A partial hold is offered when all
+ * banks together are short, and then every bank with usable stock has a button.
+ */
+export function noReserveReason(
+  bankId: string,
+  state: Comparison,
+  rank: BankRanking,
+  mixed: boolean,
+  blocked: { demo?: boolean; unresolved?: boolean } = {},
+) {
+  if (blocked.demo)
+    return mixed
+      ? "Guided demo hold se pehle ruk jaata hai."
+      : "The guided demo stops before a hold.";
+  if (state.limited)
+    return mixed
+      ? "Stock check poora nahi hua, isliye hold nahi ho sakta."
+      : "The stock check didn't finish, so no hold is offered.";
+  const need = state.remaining;
+  if (!need)
+    return mixed ? "Is request ko aur units nahi chahiye." : "This request needs no more units.";
+  if (blocked.unresolved)
+    return mixed
+      ? "Pehle khule hue hold ka status check kijiye."
+      : "Settle the open hold before reserving again.";
+  const reply = state.responses[bankId];
+  if (reply?.status !== "answered" || !reply.rows.some((row) => row.units))
+    return mixed ? "Koi compatible unit nahi hai." : "No compatible units.";
+  const have = rank.ranked
+    .find((b) => b.bankId === bankId)
+    ?.rows.reduce((sum, row) => sum + row.offer.unitsAvailable, 0);
+  if (!have)
+    return mixed
+      ? "Units zaroorat ke samay se pehle expire ho jaayengi."
+      : "Its units expire before they are needed.";
+  const partly = need < state.request.units;
+  const has = mixed
+    ? `${partly ? "Bachi hui " : ""}${need} mein se ${have} units hain.`
+    : `Has ${have} of ${partly ? `the ${need} still needed` : need}.`;
+  const all = need === 2 ? "both" : `all ${need}`;
+  const pick = rank.recommendation;
+  if (pick?.kind === "split")
+    return `${has} ${mixed ? `Split iske bina poore ${need} deta hai.` : `The split covers ${all} without it.`}`;
+  if (!pick) return has;
+  const name = short(pick.legs[0]!.bankId);
+  return `${has} ${
+    mixed
+      ? `${name} poore ${need} de sakta hai, isliye yahan partial hold nahi hai.`
+      : `${name} can cover ${all}, so a partial hold isn't offered here.`
+  }`;
+}
+/**
  * A bank that didn't reply, in plain words for its card and the chat. The technical
  * reason (status code, URL, runtime error) goes to Activity only: see diagnose().
  */
