@@ -36,7 +36,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 /*
  * The hospital desk's state and operations. Framework-free (no React), so the page and
- * the agent's site actions share this one instance (plan, decision 2).
+ * the agent's site actions share this one instance.
  *
  * Every operation checks its whole input first and refuses by returning
  * {ok: false, reason}, changing nothing. Nothing here holds patient details: those live

@@ -48,7 +48,7 @@ describe("the stock board reads the bank's database", () => {
     expect(bank.store.getState()).toMatchObject({ status: "ready", stockVersion: 1 });
   });
 
-  it("records a staff edit's time on that group only (8)", async () => {
+  it("records a staff edit's time on that group only", async () => {
     const api = apiFetch({ now: () => NOW });
     const res = await api.fetch(BASE + "stock/B-", {
       method: "PUT",

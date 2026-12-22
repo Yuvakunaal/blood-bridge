@@ -36,9 +36,9 @@ it("reads current stock, holds and advice without changing them", async () => {
   try {
     expect(await staffReply("are any holds waiting for approval?")).toBe("No holds waiting.");
     const summary = await staffReply("stock summary");
-    // 11: an empty section is a sentence, not "No units: none."
+    // An empty section is a sentence, not "No units: none."
     expect(summary).toMatch(/^No groups are out of stock\.\n\n\*\*Low stock:\*\*\n- /);
-    // 11: a refusal says why; a greeting gets one back with the prompt.
+    // A refusal says why; a greeting gets one back with the prompt.
     expect(await staffReply("approve the pending hold")).toBe(
       "No hold is waiting right now, so there is nothing to approve. When one arrives, staff approve it with the Approve button in the Holds panel.",
     );

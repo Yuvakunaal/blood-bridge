@@ -165,7 +165,7 @@ const live = stockFacts(
   ],
   now,
 );
-// Live-run replies, as the model gave them, in both reply settings and with mixed input.
+// Replies as a real model wrote them, in both reply settings and with mixed input.
 it.each([
   [false, "if I approve 3 units of B−, what happens?", "B− has 2, so 3 is 1 more than stock."],
   [

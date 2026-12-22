@@ -419,8 +419,8 @@ CASES.extend(matrix())
 LIVE_BOARD = "kounsa group sabse zyada hai?"
 for language in ("en","mix"):
     CASES.append((language, LIVE_BOARD, None, "Hello! Which blood group has the highest stock right now?", r"O\+;B\+;16 units;most|sabse zyada;each|har group"))
-# Live-run replies (Gemini), in both reply settings with mixed-language input: an echo
-# of the question, a hypothetical approval answered about a reference nobody gave, and
+# Replies as a real model wrote them, in both reply settings with mixed-language input: an
+# echo of the question, a hypothetical approval answered about a reference nobody gave, and
 # "enough" without the number. Code answers each from the board.
 ECHO = "Hello! Which blood group has the highest stock right now?"
 NO_REF = "B− group ka koi pending hold nahi hai is reference par. Holds panel check kijiye."

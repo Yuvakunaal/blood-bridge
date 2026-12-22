@@ -1,4 +1,4 @@
-"""Replay legacy cases when the model gives an empty answer, then check recovery."""
+"""Replay the Northgate chat cases when the model gives an empty answer, then check recovery."""
 
 import json
 import re

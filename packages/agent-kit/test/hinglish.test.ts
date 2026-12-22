@@ -92,7 +92,7 @@ describe("code-written desk replies in Hinglish keep every fact", () => {
       "Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Sun 20 Dec, 21:00 (in 18 h). Review it before sign-off.",
       "Draft save ho gaya (version 1): O−, 2 units red cells, Urgent, Sun 20 Dec, 21:00 (18 h mein) tak chahiye. Sign-off se pehle check kar lijiye.",
     ],
-    // Draft changes and confirmations (5): the whole reply in Hinglish.
+    // Draft changes and confirmations: the whole reply in Hinglish.
     [
       "Changed: Units 2 → 3, Needed by Fri 18 Dec, 17:00 → Fri 18 Dec, 13:00. Draft saved (version 2): O+, 3 units red cells, Urgent, needed by Fri 18 Dec, 13:00 (in 1 h). Review it before sign-off.",
       "Badlav: Units 2 → 3, Kab tak Fri 18 Dec, 17:00 → Fri 18 Dec, 13:00. Draft save ho gaya (version 2): O+, 3 units red cells, Urgent, Fri 18 Dec, 13:00 (1 h mein) tak chahiye. Sign-off se pehle check kar lijiye.",
@@ -114,7 +114,7 @@ describe("code-written desk replies in Hinglish keep every fact", () => {
       "Stock updated by Northgate staff at 15:01 on 20 Dec.",
       "Northgate staff ne stock 20 Dec ko 15:01 par update kiya.",
     ],
-    // Northgate's staff board (5, message 37): no English heading around Hinglish.
+    // Northgate's staff board: no English heading around Hinglish.
     [
       "**No units:** none.\n\n**Low stock:**\n- B− · 2 units · Low · earliest expiry 24 Dec · updated 3 h ago",
       "Koi group khaali nahi hai.\n\n**Kam stock wale groups:**\n- B− · 2 units · Low · sabse pehli expiry 24 Dec · 3 h pehle update hua",

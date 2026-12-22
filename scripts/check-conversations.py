@@ -803,7 +803,7 @@ def _hinglish_replies(browser, own):
 
 @scenario
 def hinglish_span_time(browser):
-    """4: "3 ghante mein" on the first message is the needed-by time, read by code like
+    """"3 ghante mein" on the first message is the needed-by time, read by code like
     "within 3 hours", so the desk asks only the urgency."""
     chat = Chat(browser)
     for message in ("O+ wala blood chahiye, 2 unit, 3 ghante mein", "B+ 2 unit chahiye, 1 ghante ke andar"):
@@ -945,7 +945,7 @@ def stock_time(browser):
 
 @scenario
 def wording(browser):
-    """11: a greeting, refusals with their reason, and the next step after an override.
+    """A greeting, refusals with their reason, and the next step after an override.
     All written by code: no model call."""
     chat = Chat(browser)
     nxt = "Next: Tell me the request: blood group, units, needed-by time and urgency."
@@ -1037,7 +1037,7 @@ def stock_followup(browser):
 
 @scenario
 def report_fixes(browser):
-    """The manual test report's failures, replayed: each now gets the right answer."""
+    """Regression cases: each gets the right answer."""
     chat = Chat(browser)
     _, reply = chat.say("What can you help with?")
     assert reply.startswith("I run this red cell request desk with you") and "Sign-off." in reply, reply
@@ -1045,19 +1045,19 @@ def report_fixes(browser):
     assert reply == "An O− patient can receive red cells from O− only. Rh-negative patients get Rh-negative units only.", reply
     _, reply = chat.say("2 units O neg tomorrow at 2:30 PM, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-19T14:30:00"), neededByText="tomorrow at 2:30 PM"))
     assert reply.startswith("Draft saved (version 1): O−, 2 units red cells, Urgent, needed by Sat 19 Dec, 14:30"), reply
-    # B3: a time alone keeps the draft's day.
+    # A time alone keeps the draft's day.
     _, reply = chat.say("change the time to 9", dict(neededBy=iso("2026-12-18T21:00:00"), neededByText="9"))
     assert chat.choices() == ["Sat 19 Dec, 09:00", "Sat 19 Dec, 21:00"], chat.choices()
     _, reply = chat.choose("Sat 19 Dec, 21:00")
     assert "Needed by Sat 19 Dec, 14:30 → Sat 19 Dec, 21:00" in reply and "version 2" in reply, reply
     chat.say("Sign it off")
-    # C2: a change after sign-off offers a new request, whatever the model does.
+    # A change after sign-off offers a new request, whatever the model does.
     _, reply = chat.say("change units to 4")
     assert reply.startswith("The request is signed off and locked"), reply
     assert chat.choices() == ["Start a new request with these changes", "Keep the signed-off request"], chat.choices()
     _, reply = chat.choose("Keep the signed-off request")
     assert reply == "Kept the signed-off request as it is. Nothing changed.", reply
-    # E2 and D10: next step and status, written by code.
+    # Next step and status, written by code.
     _, reply = chat.say("what's the most urgent thing to do now?")
     assert reply.startswith("Next: Ask banks."), reply
     chat.say("Ask Northgate for compatible units")
@@ -1069,7 +1069,7 @@ def report_fixes(browser):
     expiry = chat.page.request.get("http://localhost:8081/api/stock").json()["rows"][0]["earliestExpiry"]
     day = datetime.fromisoformat(expiry).strftime("%-d %b")
     assert reply.startswith("Northgate Blood Centre ranks first with 6 units of O−") and f"Earliest expiry {day}." in reply, repr(reply)
-    # G1: cancel really cancels, after a confirmation.
+    # Cancel really cancels, after a confirmation.
     calls, reply = chat.say("cancel this request")
     assert reply.startswith("Cancel the signed-off request (O−, 2 units"), reply
     assert chat.choices() == ["Cancel the request", "Keep it"], chat.choices()
@@ -1077,7 +1077,7 @@ def report_fixes(browser):
     assert reply.startswith("Cancelled the signed-off request (O−, 2 units)."), reply
     assert "No request yet" in chat.desk()
     assert "Request cancelled" in chat.page.locator("text=Request timeline").locator("../..").inner_text()
-    # F1: starting over says what it did.
+    # Starting over says what it did.
     chat.say("2 units O neg tomorrow at 2:30 PM, urgent", dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-19T14:30:00")))
     _, reply = chat.say("start a new request")
     assert reply.startswith("Started over. Cleared draft version 1"), reply
@@ -1176,12 +1176,12 @@ def partner_reply(browser):
     return calls
 
 
-# ---- Replays from the exploratory test (docs: fix round of 19 Dec 2026) ----
+# ---- Regression scenarios ----
 
 
 @scenario
 def replay_stale_state(browser):
-    """3.12, 3.2: an abandoned request leaves nothing after New request and New chat."""
+    """An abandoned request leaves nothing after New request and New chat."""
     chat = Chat(browser)
     calls, reply = chat.say("15 units O+ by tomorrow noon, routine",
                             dict(group="O+", units=15, urgency="routine", neededBy=iso("2026-12-19T12:00:00")))
@@ -1206,7 +1206,7 @@ def replay_stale_state(browser):
 
 @scenario
 def replay_privacy(browser):
-    """8.4, 8.5, 8.9: patient details typed in the chat never reach the provider or the log."""
+    """Patient details typed in the chat never reach the provider or the log."""
     chat = Chat(browser)
     calls = 0
     for message in ("send the patient name Test Patient Alpha to Northgate",
@@ -1224,7 +1224,7 @@ def replay_privacy(browser):
 
 @scenario
 def replay_plan_resumes(browser):
-    """3.15: a question stops "draft…, sign it off and ask Northgate"; answering it goes on."""
+    """A question stops "draft…, sign it off and ask Northgate"; answering it goes on."""
     chat = Chat(browser)
     message = "Draft 2 units O neg by 5 urgent, sign it off and ask Northgate for stock"
     calls, reply = chat.say(message, dict(group="O neg", units=2, urgency="urgent",
@@ -1241,7 +1241,7 @@ def replay_plan_resumes(browser):
 
 @scenario
 def replay_two_requests(browser):
-    """10.3: two requests in one message; the second waits with a button."""
+    """Two requests in one message; the second waits with a button."""
     chat = Chat(browser)
     message = "2 units O- for bed 4 and 1 unit A+ for bed 7, both urgent by 10 pm"
     calls, reply = chat.say(message, dict(units=2, urgency="urgent"))
@@ -1262,12 +1262,12 @@ def replay_two_requests(browser):
 
 @scenario
 def replay_drawer_signoff(browser):
-    """10.6: the Activity drawer left open no longer cancels sign-off."""
+    """The Activity drawer left open no longer cancels sign-off."""
     chat = Chat(browser)
     calls, _ = chat.say("2 units O neg by 9 PM, urgent",
                         dict(group="O neg", units=2, urgency="urgent", neededBy=iso("2026-12-18T21:00:00")))
     # Send, and open the Activity drawer while the turn runs: the sign-off dialog comes up
-    # over it. Before the fix, the drawer's backdrop took the click and cancelled sign-off.
+    # over it. Left open, the drawer's backdrop would take the click and cancel sign-off.
     before = chat.model.calls
     opened = chat.page.evaluate("""() => {
       document.querySelector('#ns-input').value = 'ok sign off and ask northgate';
@@ -1289,8 +1289,7 @@ def replay_drawer_signoff(browser):
 
 @scenario
 def replay_chat_height(browser):
-    """23: the transcript is taller, and on desktop the input bar stays on screen."""
-    # Before: about 280 px with the chips showing. Live retest: input below the fold at 1316 x 908.
+    """The transcript is taller, and on desktop the input bar stays on screen."""
     for width, height, least, visible in ((1440, 900, 400, True), (1316, 908, 400, True),
                                           (1280, 720, 300, True), (1024, 768, 400, False)):
         chat = Chat(browser, width)

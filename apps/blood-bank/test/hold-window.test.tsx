@@ -85,7 +85,7 @@ describe("the hold window", () => {
     ).toBeInTheDocument();
     // No personal detail fields: nothing to type.
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    // Why this confirmation is needed, in one line (7).
+    // Why this confirmation is needed, in one line.
     expect(
       screen.getByText(
         /Asked because .+ saves a hold only when you confirm it here, on its own site\./,

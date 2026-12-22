@@ -69,8 +69,7 @@
 }
 /* On laptop and desktop widths the chat takes the screen's height, so long replies such
    as the stock table need less scrolling, while the input bar and New chat stay on screen
-   when the page is at the top: the transcript is about 510 px at 1440 x 900, up from
-   380 px. */
+   when the page is at the top. */
 @media (min-width: 1024px) {
   /* One column (1024 to 1279 px): the assistant sits under the desk, so it can be tall. */
   #agent-app.ns-composed-app [data-ns-slot="chat"] {
@@ -290,8 +289,8 @@ body:has(#assistant-activity[open]) {
 }
 
 /* Save and start on its own line, the remaining sign-in option on one line under it.
-   Otari's free credits have run out, so its button and note are hidden, and so are
-   the "or" separators. */
+   The Otari sign-in option isn't offered, so its button, note and the "or" separators are
+   hidden. */
 #agent-app .ns-start-actions {
   display: flex;
   flex-direction: column;

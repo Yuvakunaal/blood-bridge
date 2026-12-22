@@ -20,7 +20,7 @@ describe("a bank's stock in the chat", () => {
     expect(text).toContain(
       "Northgate Blood Centre red cell stock: 38 units in 4 groups, last updated 4 min ago.",
     );
-    // No staff edit is recorded, so the line says when the stock was read (8).
+    // No staff edit is recorded, so the line says when the stock was read.
     expect(text.endsWith("\n\nStock as of 17:30.")).toBe(true);
     expect(
       stockReply([{ ...ROWS[0]!, editedAt: "2026-12-18T11:56:00Z" }, ...ROWS.slice(1)], {

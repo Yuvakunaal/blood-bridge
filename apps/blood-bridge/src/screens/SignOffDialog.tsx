@@ -29,9 +29,8 @@ export interface SignOffDialogProps {
 }
 
 /**
- * The confirmation before sign-off. The page's own Sign off button and, from step 6, the
- * agent's sign_off_request action both open this same dialog, and only its confirm
- * button signs off.
+ * The confirmation before sign-off. The page's own Sign off button and the agent's
+ * sign_off_request action both open this same dialog, and only its confirm button signs off.
  */
 export function SignOffDialog({
   open,

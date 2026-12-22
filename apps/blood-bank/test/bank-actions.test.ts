@@ -117,7 +117,7 @@ describe("what the bank shares through its bridge", () => {
     expect(result.rows).toEqual([expect.objectContaining({ group: "B-", units: 2 })]);
     expect(result.rows[0]).not.toHaveProperty("unitIds");
     expect(result.rows[0]).not.toHaveProperty("held");
-    // No staff edit is recorded on the seed board, so none is claimed (8).
+    // No staff edit is recorded on the seed board, so none is claimed.
     expect(result.rows[0]).toMatchObject({ editedAt: null });
     expect(result).toMatchObject({ lastStaffUpdate: null });
   });

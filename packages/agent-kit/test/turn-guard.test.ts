@@ -245,7 +245,7 @@ it("Northgate's front agent makes one model call, and its code-written answer st
   expect(chatActivity.getState().diagnostic ?? "").not.toMatch(/try again/i);
 });
 
-it("11: after an override, the desk's checks are named and the next step offered", async () => {
+it("after an override, the desk's checks are named and the next step offered", async () => {
   const engine = {
     runTurn: vi.fn(async () => ({
       text: "No offers yet. Ask Northgate for compatible units first.",

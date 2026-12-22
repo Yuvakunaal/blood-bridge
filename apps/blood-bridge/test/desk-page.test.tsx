@@ -252,7 +252,7 @@ it("shows the reserved quantity and badge only after bank approval", () => {
   });
   expect(screen.getByText("Reserved")).toBeInTheDocument();
   expect(offersTable()).toHaveTextContent("4 offered");
-  // The figure is the bank's at the time of its offer, not live stock (9).
+  // The figure is the bank's at the time of its offer, not live stock.
   expect(screen.getByRole("columnheader", { name: "Units at time of offer" })).toBeInTheDocument();
   expect(offersTable()).toHaveTextContent("2 reserved");
   act(() => {

@@ -3,9 +3,10 @@ import type { DeskRequest, OfferInput } from "@bb/schemas";
 import { BANKS, NORTHGATE } from "../sites.js";
 
 /*
- * Sample answers from the three connected banks, under their own names and travel times, so the results board and the ranking can be
- * tried without the assistant. Clearly labelled on screen as sample offers. In the full
- * flow, each bank's own agent answers from that bank's stock.
+ * Sample answers from the three connected banks, under their own names and travel times, so
+ * the results board and the ranking can be tried without the assistant. Clearly labelled on
+ * screen as sample offers. In the full flow, each bank's own agent answers from that bank's
+ * stock.
  *
  * They are built to show every ranking rule: an exact match, a partial supply, units
  * that expire before they are needed (excluded by code), different update times, and one group the
@@ -97,8 +98,8 @@ export function sampleOffers(request: DeskRequest, now: Date): OfferInput[] {
   return offers;
 }
 
-// Only the three fictional M1 sources have page-relative sample times.
-// Other offers retain the timestamps they actually reported.
+// Only the built-in sample banks have page-relative times. Other offers keep the timestamps
+// they reported.
 export function sampleUpdate(bankId: string, group: BloodGroup, now: Date) {
   const offset =
     bankId === "riverside"

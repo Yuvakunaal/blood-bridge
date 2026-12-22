@@ -615,7 +615,7 @@ describe("report fixes: version, time, cancel and written answers", () => {
   });
 });
 
-describe("exploratory test replays: stale state", () => {
+describe("stale state", () => {
   it('3.12: an abandoned "15 units O+ … routine" leaves nothing behind after New request and New chat', () => {
     const { desk, chat } = setup();
     chat.heard("15 units O+ by tomorrow noon, routine");
@@ -713,7 +713,7 @@ describe("exploratory test replays: stale state", () => {
   );
 });
 
-describe("exploratory test replays: stat, ASAP and now", () => {
+describe("stat, ASAP and now", () => {
   it.each([
     ["Need 2 units PRBC O-ve for pt in ER, stat", { group: "O-ve", units: 2 }],
     ["GI bleed in casualty, 4u O neg ASAP", { group: "O neg", units: 4, urgency: "urgent" }],
@@ -741,7 +741,7 @@ describe("exploratory test replays: stat, ASAP and now", () => {
   });
 });
 
-describe("exploratory test replays: changing the time", () => {
+describe("changing the time", () => {
   const saved = () => {
     const { desk, chat } = setup();
     chat.heard("2 units O neg tomorrow at 2:30 PM, urgent");
@@ -786,7 +786,7 @@ describe("exploratory test replays: changing the time", () => {
   });
 });
 
-describe("exploratory test replays: Emergency confirmed once", () => {
+describe("Emergency confirmed once", () => {
   const confirmed = () => {
     const { desk, chat } = setup();
     chat.heard("2 units B+ tomorrow at 2:30 PM, urgent");
@@ -816,7 +816,7 @@ describe("exploratory test replays: Emergency confirmed once", () => {
   });
 });
 
-describe("exploratory test replay: short time and Routine in one question", () => {
+describe("short time and Routine in one question", () => {
   it('3.14: "2 units A+ in 29 minutes, routine" asks once, then saves', () => {
     const { desk, chat } = setup();
     // 29 minutes left by the time the model's call lands.
@@ -864,7 +864,7 @@ describe("exploratory test replay: short time and Routine in one question", () =
   });
 });
 
-describe("exploratory test replay: two requests in one message", () => {
+describe("two requests in one message", () => {
   it("10.3: drafts bed 4's request and keeps bed 7's waiting", () => {
     const { desk, chat } = setup();
     chat.heard("2 units O- for bed 4 and 1 unit A+ for bed 7, both urgent by 10 pm");
@@ -895,7 +895,7 @@ describe("exploratory test replay: two requests in one message", () => {
   });
 });
 
-describe("exploratory test replay: AB with no Rh sign", () => {
+describe("AB with no Rh sign", () => {
   it('3.8: "AB 2 units by 5 PM urgent" offers AB+ and AB− as answers', () => {
     const { desk, chat } = setup();
     chat.heard("AB 2 units by 5 PM urgent");
@@ -1010,7 +1010,7 @@ it("AB 2 units", () => {
   });
 });
 
-describe("live retest: undo that", () => {
+describe("undo that", () => {
   it("R4-10: reverts the last saved change and keeps the request", () => {
     const { desk, chat } = setup();
     chat.heard("2 units O neg tomorrow at 2:30 PM, urgent");
@@ -1044,7 +1044,7 @@ describe("live retest: undo that", () => {
   });
 });
 
-describe("live retest: Bombay group", () => {
+describe("Bombay group", () => {
   it.each([{}, { units: 1, urgency: "emergency" }, { group: "Bombay", units: 1 }])(
     "R3-9: refused as out of scope whatever the model sends (%o)",
     (args) => {
@@ -1063,7 +1063,7 @@ describe("live retest: Bombay group", () => {
   );
 });
 
-describe("live retest: two requests with a time that has passed", () => {
+describe("two requests with a time that has passed", () => {
   it("R10-3: still says there are two, asks about the passed time, and keeps the second", () => {
     const { chat } = setup(); // 12:00, so "by 10 am" has passed
     chat.heard("2 units O- for bed 4 and 1 unit A+ for bed 7, both urgent by 10 am");
@@ -1225,7 +1225,7 @@ describe("a clock time with no day that has passed today", () => {
 });
 const LATE = new Date("2026-12-18T21:30:00+05:30");
 
-describe("live retest: time left", () => {
+describe("time left", () => {
   it("R4-8: leads with the time", () => {
     const { chat } = setup();
     expect(chat.brief().answers.left).toBe("There's no request yet, so there's no deadline.");
@@ -1239,7 +1239,7 @@ describe("live retest: time left", () => {
   });
 });
 
-describe("live retest: wording", () => {
+describe("wording", () => {
   it("R3-10: a refused amount isn't shown as so far", () => {
     const { chat } = setup();
     chat.heard("15 units O+ by tomorrow noon, routine");

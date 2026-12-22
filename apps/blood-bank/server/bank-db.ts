@@ -21,7 +21,7 @@ import type {
  * that first checks the stock still covers the hold. Only approval takes units.
  *
  * Seed rows keep their relative offsets from sites/northgate.json and are read relative
- * to now, as the milestone 1 page did, until staff change them ("pinned").
+ * to now until staff change them ("pinned").
  */
 
 /** A pending hold expires this long after it was placed. */

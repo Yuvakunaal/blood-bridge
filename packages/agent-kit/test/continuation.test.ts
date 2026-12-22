@@ -52,7 +52,7 @@ it("requires both a separate stock enquiry and a signed live read before bank co
   read(plan, false);
   expect(plan.protect(request, () => "")).toMatchObject({ toolCalls: [] });
   read(plan, true);
-  expect(plan.protect(request, () => "")).toMatchObject({ toolCalls: [] }); // No verified donor list yet.;
+  expect(plan.protect(request, () => "")).toMatchObject({ toolCalls: [] }); // No verified donor list yet.
   for (const text of [
     "Draft a request",
     "Which groups are compatible?",
@@ -1062,7 +1062,7 @@ describe("4: the sign-off dialog opens only when the message asks to sign off", 
   );
 });
 
-describe("11: greetings, refusals and an override say why, then the next step", () => {
+describe("greetings, refusals and an override say why, then the next step", () => {
   const read = (text: string, desk: Record<string, unknown> = {}) =>
     afterRead(new TurnPlan(text), { status: "signed_off", answers: ANSWERS, ...desk })?.content;
   it("a greeting gets a short one back, with the desk's prompt", () => {

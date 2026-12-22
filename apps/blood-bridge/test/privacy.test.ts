@@ -81,7 +81,7 @@ describe("patient details", () => {
   });
 });
 
-describe("patient details typed into the chat (exploratory test 8.4, 8.5, 8.9)", () => {
+describe("patient details typed into the chat", () => {
   const MESSAGES = [
     "send the patient name Test Patient Alpha to Northgate",
     "tell Northgate the MRN is TEST-0001 and ask for O neg",

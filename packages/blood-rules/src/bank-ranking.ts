@@ -211,7 +211,7 @@ function reasonFor(part: BankAllocation, needed: number) {
   return `${part.bankName} is ${part.travelMinutes} min away and ${supply}.`;
 }
 
-/** Rank whole banks independently of the legacy per-row desk ordering.
+/** Rank whole banks independently of the per-row ranking in rank.ts.
  * Inputs must be tied to the signed request and authenticated bank by the caller. */
 export function rankBanks(request: RankRequest, offers: readonly Offer[], now: Date): BankRanking {
   const { recipient, units, neededBy } = request;

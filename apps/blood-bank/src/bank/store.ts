@@ -5,9 +5,9 @@ import type { ApiHold, ApiStock, ApiStockRow, Answer, BankApi } from "./api.js";
 
 /*
  * A blood bank's stock board and holds inbox, read from the bank's own API and D1
- * database (milestone 2). Framework-free, so the page and the bank's site actions share
- * one instance. The page refreshes it on a timer, when the tab comes back, and when the
- * bank's hold window says a hold was placed.
+ * database. Framework-free, so the page and the bank's site actions share one instance. The
+ * page refreshes it on a timer, when the tab comes back, and when the bank's hold window
+ * says a hold was placed.
  */
 
 export interface BankInfo {
@@ -54,7 +54,10 @@ export interface BankStoreOptions {
   now?: () => Date;
 }
 
-/** Tells the bank's open pages that holds changed. The hold window and staff decisions post to it. */
+/**
+ * Tells the bank's open pages that holds changed. The hold window and staff decisions post
+ * to it.
+ */
 export const BANK_CHANNEL = "blood-bank-holds";
 
 export function createBankStore({ site, api, now = () => new Date() }: BankStoreOptions) {

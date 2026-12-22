@@ -246,13 +246,13 @@ describe("a different group from the previous request", () => {
   });
 });
 
-describe("exploratory test replay: Within 1 hour", () => {
+describe("Within 1 hour", () => {
   it.each([
-    // Exactly one hour on the clock (10: 13:49 gave 14:45), and never more than 60 minutes.
-    ["2026-12-18T15:22:00", "2026-12-18T16:22:00"], // 3.1: was 16:25, then 16:20
-    ["2026-12-18T15:25:00", "2026-12-18T16:25:00"], // 3.4: was 16:30
-    ["2026-12-18T16:15:30", "2026-12-18T17:15:00"], // 10.2: was 17:20
-    ["2026-12-18T13:49:00", "2026-12-18T14:49:00"], // 10: was 14:45
+    // Each deadline is exactly one hour on the clock, to the minute, never rounded.
+    ["2026-12-18T15:22:00", "2026-12-18T16:22:00"],
+    ["2026-12-18T15:25:00", "2026-12-18T16:25:00"],
+    ["2026-12-18T16:15:30", "2026-12-18T17:15:00"],
+    ["2026-12-18T13:49:00", "2026-12-18T14:49:00"],
   ])("at %s it is %s, exactly an hour on the clock", (from, to) => {
     const now = new Date(`${from}+05:30`);
     const choice = timeChoices(now, TZ).find((c) => c.id === "within_hour")!;

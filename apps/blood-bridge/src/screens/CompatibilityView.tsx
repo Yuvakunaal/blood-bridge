@@ -29,7 +29,7 @@ export interface CompatibilityViewProps {
 
 /**
  * Which donor groups this patient can receive, in order of preference, straight from
- * @bb/blood-rules, so judges see the rules at work (docs/design.md, What creates the wow).
+ * @bb/blood-rules, so the coordinator sees the rule that decided.
  */
 export function CompatibilityView({ recipient, preview }: CompatibilityViewProps) {
   return (
