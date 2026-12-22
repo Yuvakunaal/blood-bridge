@@ -7,6 +7,7 @@ import {
 } from "@bb/blood-rules";
 import { Badge, EmptyState, Icon, Panel, cn } from "@bb/ui";
 import { CircleCheck, CircleSlash, CodeXml, Droplets, ShieldCheck } from "lucide-react";
+import { Fragment } from "react";
 
 const ORDINALS = [
   "Own group",
@@ -68,9 +69,15 @@ function Grid({ recipient, preview }: { recipient: BloodGroup; preview: boolean 
     <div className="flex flex-col gap-3">
       <p className="text-base">
         {article} <span className="num font-semibold">{formatGroup(recipient)}</span> patient can
-        receive red cells from{" "}
-        <span className="num font-semibold">{donors.map(formatGroup).join(", ")}</span>, in that
-        order.
+        receive red cells {donors.length === 1 ? "only from " : "from "}
+        {donors.map((donor, i) => (
+          // Only the groups are monospaced: a comma in that font reads as " ,".
+          <Fragment key={donor}>
+            {i === 0 ? null : i === donors.length - 1 ? " and " : ", "}
+            <span className="num font-semibold">{formatGroup(donor)}</span>
+          </Fragment>
+        ))}
+        {donors.length === 1 ? "." : ", in that order."}
         {rhNegative ? " Rh-negative patients get Rh-negative units only." : null}
         {preview ? <span className="text-muted"> Not saved yet.</span> : null}
       </p>

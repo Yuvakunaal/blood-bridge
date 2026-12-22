@@ -68,7 +68,7 @@ def check(browser, prompt, omit=False):
     else:
         assert "Draft saved (version 1)" in reply, reply
         assert page.get_by_label("Patient blood group").input_value() == "A-"
-        assert "A−, O−" in page.locator("body").inner_text()
+        assert "from A− and O−, in that order." in page.locator("body").inner_text()
         assert not page.get_by_text("Not saved yet").count()
     assert not page.locator(".ns-consent").count()
     page.close()
