@@ -54,7 +54,7 @@ export interface BankStoreOptions {
   now?: () => Date;
 }
 
-/** Tells the bank's open pages that holds changed. The hold window posts to it. */
+/** Tells the bank's open pages that holds changed. The hold window and staff decisions post to it. */
 export const BANK_CHANNEL = "blood-bank-holds";
 
 export function createBankStore({ site, api, now = () => new Date() }: BankStoreOptions) {
@@ -69,6 +69,9 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     holdsError: null,
     changed: {},
   }));
+
+  /** This page's own end of the channel while it watches. A channel never hears itself. */
+  let channel: BroadcastChannel | null = null;
 
   const info: BankInfo = {
     id: site.id,
@@ -181,6 +184,7 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     /** Staff approve a pending hold: the server takes its units in one step. */
     async approveHold(reference: string) {
       const approved = await api.approveHold(reference);
+      if (approved.ok) channel?.postMessage("changed");
       if (approved.ok) applyStock(approved.stock);
       await refreshHolds();
       if (!approved.ok) await refreshStock();
@@ -190,6 +194,7 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     /** Staff reject a pending hold with a reason. Its units are free again; stock is unchanged. */
     async rejectHold(reference: string, reason: string) {
       const rejected = await api.rejectHold(reference, reason);
+      if (rejected.ok) channel?.postMessage("changed");
       await refresh();
       return rejected;
     },
@@ -197,7 +202,8 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
     /**
      * Keep the board current while the page is open: every 15 s when the tab is visible,
      * when it becomes visible or gets focus again (two windows side by side are both
-     * visible), and at once when the hold window says a hold changed.
+     * visible), and at once when the hold window or another tab of this bank says a hold
+     * changed. Two tabs in view side by side get no focus or visibility event.
      */
     watch(): () => void {
       void refresh();
@@ -210,14 +216,16 @@ export function createBankStore({ site, api, now = () => new Date() }: BankStore
       };
       document.addEventListener("visibilitychange", onVisible);
       window.addEventListener("focus", onVisible);
-      const channel =
+      const heard =
         typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(BANK_CHANNEL);
-      if (channel) channel.onmessage = () => void refresh();
+      if (heard) heard.onmessage = () => void refresh();
+      channel = heard;
       return () => {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("focus", onVisible);
-        channel?.close();
+        heard?.close();
+        if (channel === heard) channel = null;
       };
     },
   };

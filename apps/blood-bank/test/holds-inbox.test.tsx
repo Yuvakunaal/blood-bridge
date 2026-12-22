@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createBankApi } from "../src/bank/api.js";
 import { bank } from "../src/bank.js";
+import { BANK_CHANNEL } from "../src/bank/store.js";
 import { HoldsInbox } from "../src/screens/HoldsInbox.js";
 import { StockTable } from "../src/screens/StockTable.js";
 import { apiFetch } from "./api-fetch.js";
@@ -138,35 +139,45 @@ it("shows the server's reason when stock no longer covers a hold", async () => {
   expect(bank.store.getState().rows[0]!.units).toBe(1);
 });
 
-it.each(["Approve", "Reject"])(
-  "closes an open %s dialog when another tab decides the hold",
-  async (label) => {
-    const user = userEvent.setup();
-    mount();
-    const stop = bank.watch();
-    await user.click(screen.getByRole("button", { name: `${label} NGH-AAAAAB` }));
-    await screen.findByRole("dialog", { name: `${label} hold NGH-AAAAAB?` });
-    // The other tab approves through its own page: this tab hears nothing until focus.
-    const other = createBankApi({
-      shortName: "Northgate",
-      base: "http://localhost:8081/api/",
-      fetch: api.fetch,
-    });
-    expect((await other.approveHold("NGH-AAAAAB")).ok).toBe(true);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const decisions = () => api.calls.filter((c) => /\/(approve|reject)$/.test(c.path)).length;
-    expect(decisions()).toBe(1);
+// "message" is another tab of the bank saying it decided: a tab in view beside this one
+// gets no focus or visibility event at all.
+it.each([
+  ["Approve", "focus"],
+  ["Approve", "visibilitychange"],
+  ["Approve", "message"],
+  ["Reject", "focus"],
+  ["Reject", "visibilitychange"],
+  ["Reject", "message"],
+])("closes an open %s dialog when another tab decides the hold, on %s", async (label, signal) => {
+  const user = userEvent.setup();
+  mount();
+  const stop = bank.watch();
+  await user.click(screen.getByRole("button", { name: `${label} NGH-AAAAAB` }));
+  await screen.findByRole("dialog", { name: `${label} hold NGH-AAAAAB?` });
+  // The other tab approves through its own page: this tab hears nothing until focus.
+  const other = createBankApi({
+    shortName: "Northgate",
+    base: "http://localhost:8081/api/",
+    fetch: api.fetch,
+  });
+  expect((await other.approveHold("NGH-AAAAAB")).ok).toBe(true);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  const decisions = () => api.calls.filter((c) => /\/(approve|reject)$/.test(c.path)).length;
+  expect(decisions()).toBe(1);
 
-    window.dispatchEvent(new Event("focus"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(
-      (await screen.findAllByText("Hold NGH-AAAAAB is already approved")).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByText("No holds waiting")).toBeInTheDocument();
-    expect(decisions()).toBe(1);
-    stop();
-  },
-);
+  if (signal === "message") {
+    const channel = new BroadcastChannel(BANK_CHANNEL);
+    channel.postMessage("changed");
+    channel.close();
+  } else (signal === "focus" ? window : document).dispatchEvent(new Event(signal));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(
+    (await screen.findAllByText("Hold NGH-AAAAAB is already approved")).length,
+  ).toBeGreaterThan(0);
+  expect(screen.getByText("No holds waiting")).toBeInTheDocument();
+  expect(decisions()).toBe(1);
+  stop();
+});
 
 it("keeps the dialog open while its hold is still pending", async () => {
   const user = userEvent.setup();
@@ -181,3 +192,24 @@ it("keeps the dialog open while its hold is still pending", async () => {
   expect(screen.getByRole("dialog", { name: "Approve hold NGH-AAAAAB?" })).toBeInTheDocument();
   stop();
 });
+
+it.each(["approve", "reject"] as const)(
+  "tells the bank's other tabs once when staff %s a hold, and not when it fails",
+  async (decision) => {
+    const stop = bank.watch();
+    const heard = vi.fn();
+    const other = new BroadcastChannel(BANK_CHANNEL);
+    other.onmessage = heard;
+    const decide = (reference: string) =>
+      decision === "approve"
+        ? bank.approveHold(reference)
+        : bank.rejectHold(reference, "Stock count is being checked.");
+    expect((await decide("NGH-ZZZZZZ")).ok).toBe(false);
+    expect((await decide("NGH-AAAAAB")).ok).toBe(true);
+    await waitFor(() => expect(heard).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(heard).toHaveBeenCalledTimes(1);
+    other.close();
+    stop();
+  },
+);
