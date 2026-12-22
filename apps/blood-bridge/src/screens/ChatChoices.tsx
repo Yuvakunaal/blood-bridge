@@ -1,9 +1,27 @@
 import { chatActivity, continuePlan, postExchange, sendAsVisitor, toHinglish } from "@bb/agent-kit";
+import { holdable } from "@bb/blood-rules";
 import { Button } from "@bb/ui";
 import { useStore } from "zustand";
 import { conversation } from "../desk/conversation.js";
-import { comparison } from "../desk/comparison.js";
+import { comparison, comparisonRank } from "../desk/comparison.js";
 import { desk } from "../desk/store.js";
+import { BANKS } from "../sites.js";
+
+/** When no bank or split covers the request: one step per bank that can hold part of it. */
+function partialHolds() {
+  const board = comparison.board.getState().value;
+  if (
+    !board?.remaining ||
+    board.limited ||
+    Object.values(board.responses).some((r) => r.status === "waiting")
+  )
+    return [];
+  const rank = comparisonRank(board, new Date());
+  if (rank.recommendation) return [];
+  return holdable(rank)
+    .slice(0, 2)
+    .map((l) => `Reserve ${l.units} at ${BANKS.find((b) => b.id === l.bankId)!.shortName}`);
+}
 
 /*
  * Just above the chat input: what is understood so far, the answers to the desk's open
@@ -35,7 +53,7 @@ export function ChatChoices() {
     : unresolved || desk.store.getState().holds.length > 1
       ? ["Check hold status", "Ask banks", "Start a new request"]
       : compared && !desk.store.getState().hold
-        ? ["Ask banks", "Why this bank?", "Start a new request"]
+        ? [...partialHolds(), "Ask banks", "Why this bank?", "Start a new request"].slice(0, 3)
         : conversation.nextSteps();
   // The second request of a two-request message, once the first is signed off.
   const next = !question && queued && deskStatus !== "draft" ? queued : undefined;

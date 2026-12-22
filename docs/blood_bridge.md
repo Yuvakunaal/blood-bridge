@@ -588,7 +588,7 @@ Every page says the data is sample data and the banks are fictional. The submiss
 | Coordinator declines the consent card for a bank | That bank is skipped, the board says "Not contacted", the search continues |
 | A bank has no compatible stock | Shown as "No compatible units" with its update time |
 | Stock split across banks | Code proposes the smallest number of banks that covers the request |
-| No bank has enough | The agent says so plainly, shows the partial options and suggests contacting the bank directly |
+| No bank or split has enough | The agent says so plainly and offers to hold what each bank has. The shortfall stays on screen ("2 pending · 2 still needed"). Pending and approved units are never added together |
 | A bank's site is down or does not answer | The board shows it as unreachable, the others continue. Note: the runtime sets no timeout on a partner's files, so keep every bank site reliably hosted |
 | A bank answers with malformed data | Code rejects it and the board shows an error for that bank |
 | Stock is old (update time far in the past) | Shown with a "Stock may be out of date" warning and ranked below up-to-date stock of the same match level (section 10.3, rule 4) |

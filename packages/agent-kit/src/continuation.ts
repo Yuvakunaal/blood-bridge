@@ -237,11 +237,25 @@ export function holdIntentOf(text: string): HoldIntent | undefined {
   )
     return "status";
   if (
-    /\b(?:reserve|book)\b|\bplace (?:a )?hold\b|\bput\b[^.?!]*\bon hold\b|\bhold (?:the|them|those|these|\d{1,2}|two|three|four)\b(?! on\b)/i.test(
+    /\b(?:reserve|book)\b|\bplace (?:a )?hold\b|\bput\b[^.?!]*\bon hold\b|\bhold (?:the|them|those|these|\d{1,2}|two|three|four)\b(?! on\b)|\bhold (?:what|whatever|all)\b[^.?!]*\b(?:available|left|have|has|got)\b/i.test(
       text,
     )
   )
     return "reserve";
+}
+
+const COUNTS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** "Reserve the 2 available", "2 available reserve": how many units, with no "units" said. */
+export function unitsToHold(text: string): number | undefined {
+  const n = `(\\d{1,3}|${COUNTS.join("|")})`;
+  const said = new RegExp(
+    `\\b(?:reserve|book|hold)\\s+(?:(?:the|those|these|all|only|just)\\s+)*${n}\\b(?!\\s*(?:am|pm|min|hours?|hrs?)\\b|[:.]\\d)|\\b${n}\\s+(?:that (?:is|are)\\s+)?available\\b`,
+    "i",
+  ).exec(text);
+  const word = (said?.[1] ?? said?.[2])?.toLowerCase();
+  if (!word) return;
+  const index = COUNTS.indexOf(word);
+  return index < 0 ? Number(word) : index + 1;
 }
 
 /** "2 units O- … and 1 unit A+ …": how many requests one message holds. */
@@ -445,6 +459,8 @@ export class TurnPlan {
     neededBy: string;
     holdRef: string | null;
     request: string;
+    stillNeeded?: number;
+    onlyHold?: boolean;
   };
   /** The bank's own receipt for its hold action, from its bridge. */
   private holdReceipt: import("./outcomes.js").Receipt | undefined;
@@ -1018,19 +1034,25 @@ export class TurnPlan {
         : `I couldn't read hold ${plan.holdRef}. Ask again in a moment.`;
     }
     const ref = result.reference ?? plan.holdRef ?? "";
+    // Part of the need: this hold alone, never added to units held elsewhere.
+    const short = plan.stillNeeded
+      ? `\n\n**${plan.onlyHold ? `${plan.units} held, ` : ""}${plan.stillNeeded} still needed.**`
+      : "";
     // The desk validated these lines against its allocation. Partner prose is untrusted.
     const details = result as {
       lines?: { reference: string; units: number; group: BloodGroup; status: string }[];
     };
     if (details.lines?.length)
-      return details.lines
-        .map(
-          (l) =>
-            `${l.reference}: ${l.units} ${l.units === 1 ? "unit" : "units"} of ${formatGroup(l.group)} ${reserve ? "pending approval" : l.status}.`,
-        )
-        .join(" ");
+      return (
+        details.lines
+          .map(
+            (l) =>
+              `${l.reference}: ${l.units} ${l.units === 1 ? "unit" : "units"} of ${formatGroup(l.group)} ${reserve ? "pending approval" : l.status}.`,
+          )
+          .join(" ") + (reserve ? short : "")
+      );
     if (reserve)
-      return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.`;
+      return `**Hold ${ref} placed at ${bank}:** ${what} red cells, needed by ${plan.neededBy}. **Waiting for ${bank} staff** to approve it. Nothing leaves ${bank}'s stock until they do.${short}`;
     switch (result.status) {
       case "approved":
         return `**${bank} approved hold ${ref}:** ${what} red cells ${plan.units === 1 ? "is" : "are"} reserved for this request.`;
@@ -1159,11 +1181,12 @@ export class TurnPlan {
           if (named.length > 1) return answer("Choose one bank per confirmation.");
           if (!reserve && !named.length) this.statusQueue = [...(state?.heldBanks ?? [])];
           const bankId = named[0]?.bankId ?? this.statusQueue.shift();
+          const units = this.edits.units ?? unitsToHold(this.text);
           return calls("website_prepare_hold", [
             {
               purpose: this.holdIntent,
               ...(bankId ? { bankId } : {}),
-              ...(reserve && this.edits.units !== undefined ? { units: this.edits.units } : {}),
+              ...(reserve && units !== undefined ? { units } : {}),
               ...(reserve && this.edits.group ? { group: this.edits.group } : {}),
             },
           ]);
@@ -1386,6 +1409,8 @@ export class TurnPlan {
           neededBy?: string;
           holdRef?: string | null;
           request?: string;
+          stillNeeded?: number;
+          onlyHold?: boolean;
         }>(last);
         const current = result<Desk>(results.findLast((m) => m.name === "website_get_desk_state"));
         if (current?.status !== "signed_off" || !current.signedOffAt || !current.request)
@@ -1411,6 +1436,7 @@ export class TurnPlan {
           neededBy: plan.neededBy ?? "",
           holdRef: plan.holdRef ?? null,
           request: plan.request,
+          ...(plan.stillNeeded ? { stillNeeded: plan.stillNeeded, onlyHold: !!plan.onlyHold } : {}),
         };
         this.enquiry = plan.request;
         return calls(plan.tool, [{ request: plan.request }]);

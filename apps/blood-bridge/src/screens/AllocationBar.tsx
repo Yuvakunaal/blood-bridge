@@ -70,7 +70,7 @@ export function AllocationBar() {
           <>
             <span>{approved} approved</span>
             <span className={pending ? "text-low" : "text-muted"}>· {pending} pending</span>
-            <span>· {uncovered} uncovered</span>
+            <span>· {uncovered} still needed</span>
             <span className="ml-auto text-xs text-muted">
               {requested} {requested === 1 ? "unit" : "units"} requested
             </span>

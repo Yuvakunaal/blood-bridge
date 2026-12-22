@@ -251,3 +251,78 @@ describe("partner receipt boundary", () => {
     }
   });
 });
+
+describe("holds when every bank together is short", () => {
+  function short(stock: Record<string, number>) {
+    const { desk } = setup();
+    const { request } = desk.getSnapshot();
+    const rank = (need: number, used: string[] = []) =>
+      rankBanks(
+        { ...request!, units: need },
+        BANKS.filter((b) => stock[b.id] && !used.includes(b.id)).map((b) => ({
+          bankId: b.id,
+          bankName: b.name,
+          travelMinutes: b.travelMinutes,
+          unitsAvailable: stock[b.id]!,
+          group: "O-",
+          earliestExpiry: "2026-12-25",
+          updatedAt: "2026-12-20T10:00:00Z",
+        })),
+        new Date("2026-12-20T10:00:00Z"),
+      );
+    return { desk, rank };
+  }
+  it("holds the 2 available of 4 and leaves 2 still needed, pending kept apart", () => {
+    const { desk, rank } = short({ riverside: 2 });
+    const plan = desk.prepareHold({ purpose: "reserve", units: 2 }, rank(4));
+    expect(plan).toMatchObject({
+      ok: true,
+      bankId: "riverside",
+      units: 2,
+      stillNeeded: 2,
+      onlyHold: true,
+      request: expect.stringContaining("Hold 2 units of O"),
+    });
+    const { reference, request } = desk.getSnapshot();
+    const hold = {
+      ok: true,
+      requestRef: reference,
+      reference: "RVH-123456",
+      status: "pending",
+      group: "O-",
+      units: 2,
+      neededBy: request!.neededBy,
+    };
+    expect(desk.recordHold("riverside", hold).ok).toBe(true);
+    expect(remainingUnits(desk.getSnapshot())).toBe(2);
+    expect(reservationLabel(desk.getSnapshot())).not.toBe("Reserved");
+    desk.updateHold("riverside", { ...hold, status: "approved" });
+    expect(remainingUnits(desk.getSnapshot())).toBe(2);
+    expect(reservationLabel(desk.getSnapshot())).toBe("Partially reserved");
+  });
+  it("never adjusts the number: another amount is refused", () => {
+    const { desk, rank } = short({ riverside: 2 });
+    for (const units of [1, 3, 4])
+      expect(desk.prepareHold({ purpose: "reserve", units }, rank(4)).ok).toBe(false);
+  });
+  it("picks the bank with that many, and asks for one bank when the total spans two", () => {
+    const { desk, rank } = short({ riverside: 2, northgate: 1 });
+    expect(desk.prepareHold({ purpose: "reserve", units: 1 }, rank(4))).toMatchObject({
+      ok: true,
+      bankId: "northgate",
+      stillNeeded: 3,
+    });
+    const total = desk.prepareHold({ purpose: "reserve", units: 3 }, rank(4));
+    expect(total).toMatchObject({
+      ok: false,
+      reason:
+        "Available to hold now: Riverside 2 O−, Northgate 1 O−. Name one bank, and confirm each bank separately.",
+    });
+  });
+  it("says nothing is still needed when the hold covers the request", () => {
+    const { desk, rank } = short({ riverside: 6 });
+    const plan = desk.prepareHold({ purpose: "reserve" }, rank(4));
+    expect(plan).toMatchObject({ ok: true, units: 4 });
+    expect(plan).not.toHaveProperty("stillNeeded");
+  });
+});

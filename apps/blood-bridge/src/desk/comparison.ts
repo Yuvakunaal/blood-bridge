@@ -8,6 +8,7 @@ import {
 import {
   donorsFor,
   formatGroup,
+  holdable,
   rankBanks,
   quantities,
   type Offer,
@@ -88,10 +89,20 @@ export function recommendation(rank: BankRanking, mixed: boolean, state: Compari
   if (!Object.values(state.responses).some((r) => r.status === "answered"))
     return mixed ? "Kisi bank se stock confirm nahi hua." : "No verified stock replies.";
   const pick = rank.recommendation;
-  if (!pick)
+  if (!pick) {
+    // Stock is short everywhere: say what can be held now and what is still missing.
+    const legs = holdable(rank);
+    const n = rank.uncovered;
+    const still = mixed
+      ? `${n} ${n === 1 ? "unit" : "units"} abhi bhi chahiye.`
+      : `${n} ${n === 1 ? "unit" : "units"} still needed.`;
+    if (!legs.length)
+      return `${still} ${mixed ? "Stock dobara check kijiye, ya bank se seedha baat kijiye." : "Check stock again, or contact a bank directly."}`;
+    const have = legs.map((l) => `${short(l.bankId)} ${quantities(l.lines)}`).join(", ");
     return mixed
-      ? `${rank.uncovered} units kam hain. Stock dobara check kijiye.`
-      : `Short by ${rank.uncovered} ${rank.uncovered === 1 ? "unit" : "units"}. Check stock again.`;
+      ? `Poora stock kahin nahi hai. Abhi hold ho sakta hai: ${have}. ${still}`
+      : `Not enough stock for the whole request. Available to hold now: ${have}. ${still}`;
+  }
   const first = pick.legs[0]!;
   if (pick.kind === "split")
     return (

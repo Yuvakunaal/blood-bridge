@@ -1,7 +1,9 @@
 """Two real confirmation windows and independent decisions against disposable banks."""
 
+import json
 import runpy
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 from playwright.sync_api import sync_playwright
 from isolated_bank import isolated_bank
 
@@ -45,7 +47,7 @@ def check(browser, width, lost=False):
             assert area.count() == 1
             text = area.get_by_role("status").inner_text()
             assert f"{approved} approved" in text and f"{pending} pending" in text, text
-            assert f"{9-approved-pending} uncovered" in text and "Covered" not in text
+            assert f"{9-approved-pending} still needed" in text and "Covered" not in text
             assert area.evaluate("el => el.scrollWidth <= el.clientWidth")
             return area
 
@@ -116,9 +118,62 @@ def check(browser, width, lost=False):
         page.close()
 
 
+class ShortChat(SplitChat):
+    requested_units = 4
+
+
+def check_short(browser, width):
+    """Every bank together has 2 of the 4 units: hold those and keep showing the gap."""
+    with ExitStack() as stack:
+        banks = [
+            stack.enter_context(isolated_bank(name.lower())) for name in ask["names"]
+        ]
+        expiry = (datetime.now(timezone.utc) + timedelta(days=9)).date().isoformat()
+        for bank, units in zip(banks, (0, 2, 0)):
+            body = dict(units=units, earliestExpiry=expiry if units else None)
+            saved = bank.request("stock/O-", "PUT", json.dumps(body))["data"]
+            assert saved["ok"], saved
+        chat = ShortChat(browser, width, banks, "multi")
+        page = chat.page
+        page.set_default_timeout(7500)
+        calls, reply = chat.say("Ask banks", consent="always")
+        print(width, calls, reply)
+        assert calls == 3 and "Available to hold now: Riverside 2 O" in reply, reply
+        assert "2 units still needed" in reply, reply
+        assert page.get_by_role("button", name="Reserve 2 at Riverside", exact=True).count() == 2
+        # Another amount is refused, never changed to what the bank has.
+        assert chat.say("Reserve the 4 available")[0] == 0 and not banks[1].created
+
+        before = chat.model.calls
+        box = page.locator("#ns-input")
+        box.fill("Reserve the 2 available")
+        page.locator("#ns-send").click()
+        button = page.locator('.ns-action-window button[data-d="open"]')
+        button.wait_for()
+        with page.expect_popup() as pop:
+            button.click()
+        popup = pop.value
+        assert "2 units of O" in popup.locator("h1").inner_text()
+        popup.get_by_role("button", name="Confirm hold", exact=True).click()
+        count, reply = chat.wait(before, True, "allow")
+        print(count, reply)
+        assert count == 1 and "2 held, 2 still needed." in reply, (count, reply)
+        area = page.get_by_role("region", name="Request coverage").get_by_role("status")
+        text = area.inner_text()
+        assert all(s in text for s in ("0 approved", "2 pending", "2 still needed")), text
+        banks[1].approve(next(iter(banks[1].created)))
+        chat.say("Check hold status")
+        text = area.inner_text()
+        assert all(s in text for s in ("2 approved", "0 pending", "2 still needed")), text
+        assert "Covered" not in text and not chat.errors, chat.errors
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")
     check(browser, 1440, True)
     for width in (1440, 1024, 390):
         check(browser, width)
+        check_short(browser, width)
     browser.close()

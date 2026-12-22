@@ -1,5 +1,5 @@
 import { chatActivity, sendAsVisitor } from "@bb/agent-kit";
-import { formatGroup, STALE_AFTER_MINUTES } from "@bb/blood-rules";
+import { formatGroup, holdable, STALE_AFTER_MINUTES } from "@bb/blood-rules";
 import { Badge, Button, Panel, Tooltip, formatDate, formatDateTime, useNow, cn } from "@bb/ui";
 import { ListOrdered, Clock3, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
@@ -57,6 +57,7 @@ export function BankComparison({ state }: { state: Comparison }) {
   const pending =
     state.limited || Object.values(state.responses).some((r) => r.status === "waiting");
   const pick = rank.recommendation;
+  const legs = holdable(rank);
   const active = useStore(chatActivity, (s) => s.active);
   const demo = useStore(chatActivity, (s) => s.demo);
   const uncertain = useStore(desk.store, (s) => s.uncertain);
@@ -103,9 +104,9 @@ export function BankComparison({ state }: { state: Comparison }) {
             const rows = response.status === "answered" ? response.rows : [];
             const position = order.indexOf(bank.id) + 1;
             const late = display.late.find((l) => l.bankId === bank.id);
-            const selected = pick?.legs.some((l) => l.bankId === bank.id);
+            const selected = legs.some((l) => l.bankId === bank.id);
             const allocation =
-              pick?.legs.find((l) => l.bankId === bank.id) ??
+              legs.find((l) => l.bankId === bank.id) ??
               rank.ranked.find((l) => l.bankId === bank.id && l.units === state.remaining);
             const count = counts.find((r) => r.bank.id === bank.id);
             const hold = holds.find((h) => h.bankId === bank.id);

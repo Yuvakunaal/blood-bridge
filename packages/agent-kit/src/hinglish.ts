@@ -577,6 +577,19 @@ const REPLIES: [RegExp, Reply][] = [
       `**Hold ${ref} ${bank} par lag gaya:** ${g} ke ${n} units, ${fromNow(w)} tak chahiye. **${bank} staff ke approval ka intezaar hai.** Approval tak stock se kuch nahi jaata.`,
   ],
   [
+    /^The quantity or group differs from the allocation\. Review Bank replies\.$/gm,
+    "Units ya group allocation se alag hai. Bank replies dekhiye.",
+  ],
+  [
+    /^Available to hold now: (.+)\. Name one bank, and confirm each bank separately\.$/gm,
+    "Abhi hold ho sakta hai: $1. Ek bank ka naam batayein, aur har bank alag confirm kijiye.",
+  ],
+  [
+    /^\*\*(?:(\d+) held, )?(\d+) still needed\.\*\*$/gm,
+    (_, held: string | undefined, need: string) =>
+      `**${held ? `${held} hold par, ` : ""}${need} abhi bhi chahiye.**`,
+  ],
+  [
     new RegExp(`([A-Z]{2,4}H-[A-Z0-9]{6}): ${UNITS} of ${G} pending approval\\.`, "g"),
     "$1: $3 ke $2 units, approval pending.",
   ],

@@ -79,3 +79,21 @@ it("does not rank a declined bank or invent a stock figure", () => {
   expect(card.queryByRole("button")).toBeNull();
   expect(card.queryByText(/units ·/)).toBeNull();
 });
+
+it("offers to hold what is available when every bank together is short", () => {
+  const state = snapshot();
+  const { riverside } = state.responses;
+  if (riverside?.status !== "answered") throw Error("fixture");
+  riverside.rows[0]!.units = 2;
+  for (const id of ["northgate", "hillview"])
+    state.responses[id] = { status: "error", error: "No reply" };
+  render(
+    <TooltipProvider>
+      <BankComparison state={state} />
+    </TooltipProvider>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Not enough stock for the whole request. Available to hold now: Riverside 2 O−. 2 units still needed.",
+  );
+  expect(screen.getByRole("button", { name: "Reserve 2 at Riverside" })).toBeEnabled();
+});

@@ -5,6 +5,7 @@ import riverside from "../../../sites/riverside.json";
 import hillview from "../../../sites/hillview.json";
 import {
   BLOOD_GROUPS,
+  holdable,
   isBloodGroup,
   isCompatible,
   rankBanks,
@@ -281,4 +282,39 @@ it("is invariant to reply order and never overallocates, reuses a bank or mixes 
       },
     ),
   );
+});
+
+describe("what can be held", () => {
+  it("offers each ranked bank's stock when all banks together are short", () => {
+    const short = rank("O-", 4, [offer("a", "O-", 2, 20), offer("b", "O-", 1, 10)]);
+    expect(short).toMatchObject({ recommendation: null, uncovered: 1 });
+    expect(holdable(short).map((l) => [l.bankId, l.units])).toEqual([
+      ["a", 2],
+      ["b", 1],
+    ]);
+  });
+  it("offers only the recommended legs when the request can be covered", () => {
+    const full = rank("O-", 4, [offer("a", "O-", 4), offer("b", "O-", 1)]);
+    expect(holdable(full).map((l) => l.bankId)).toEqual(["a"]);
+  });
+  it("offers nothing from late or incompatible banks", () => {
+    expect(holdable(rank("O-", 4, [offer("a", "O-", 2, 300), offer("b", "O+", 9)]))).toEqual([]);
+  });
+  it("never offers more than the request needs", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 10 }),
+        fc.array(fc.integer({ min: 1, max: 6 }), { maxLength: 4 }),
+        (units, stock) => {
+          const r = rank(
+            "O-",
+            units,
+            stock.map((n, i) => offer("b" + i, "O-", n)),
+          );
+          const held = holdable(r).reduce((n, l) => n + l.units, 0);
+          expect(held).toBe(units - r.uncovered);
+        },
+      ),
+    );
+  });
 });

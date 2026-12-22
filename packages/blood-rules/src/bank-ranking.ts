@@ -43,6 +43,15 @@ export interface BankRanking {
   uncovered: number;
 }
 
+/**
+ * What each bank can hold for this request: the recommended bank or split, or, when stock
+ * is short everywhere, all that each ranked bank has. A shortfall means the ranked banks
+ * together have less than the need, so these legs never add up to more than it.
+ */
+export function holdable(ranking: BankRanking): BankAllocation[] {
+  return ranking.recommendation?.legs ?? ranking.ranked;
+}
+
 const MINUTE = 60_000;
 const textOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function rowKey(o: Offer) {

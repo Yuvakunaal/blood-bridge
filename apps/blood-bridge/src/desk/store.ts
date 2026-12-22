@@ -8,6 +8,7 @@ import {
   MAX_UNITS,
   donorsFor,
   formatGroup,
+  holdable,
   isCompatible,
   withArticle,
   normalizeBloodGroup,
@@ -115,6 +116,10 @@ export interface HoldPlan {
   neededBy: string;
   requestRef: string;
   holdRef: string | null;
+  /** For a hold covering part of the need: units no hold covers once this one is placed. */
+  stillNeeded?: number;
+  /** Set with stillNeeded when this is the request's only hold. */
+  onlyHold?: boolean;
   /** The exact request for the bank: group, units, needed-by and references only. */
   request: string;
 }
@@ -763,13 +768,25 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           "A confirmation is still unresolved. Check hold status before reserving again.",
         );
       if (ranking) {
-        const id = parsed.data.bankId ?? ranking.recommendation?.legs[0]?.bankId;
+        const legs = holdable(ranking);
+        const named = parsed.data.units;
+        // Stock is short everywhere and no bank is named: "reserve the 2 available" means
+        // the bank with exactly 2. A total across banks needs one confirmation per bank.
+        const match =
+          !ranking.recommendation && !parsed.data.bankId && named !== undefined
+            ? legs.find((l) => l.units === named)
+            : legs[0];
+        if (!match && legs.length)
+          return refuse(
+            `Available to hold now: ${legs.map((l) => `${holdBanks.find((b) => b.bankId === l.bankId)?.shortName ?? l.bankName} ${quantities(l.lines)}`).join(", ")}. Name one bank, and confirm each bank separately.`,
+          );
+        const id = parsed.data.bankId ?? match?.bankId;
         if (state.holds.some((h) => h.bankId === id && holdActive(h)))
           return refuse("This bank already has a hold for this request. Check hold status.");
         const bank = holdBanks.find((b) => b.bankId === id);
         const need = remainingUnits(state);
         const leg =
-          ranking.recommendation?.legs.find((l) => l.bankId === id) ??
+          legs.find((l) => l.bankId === id) ??
           ranking.ranked.find((l) => l.bankId === id && l.units === need);
         if (
           !leg ||
@@ -800,6 +817,7 @@ export function createDeskStore(options: DeskStoreOptions = {}): DeskStore {
           requestRef: state.reference,
           holdRef: null,
           ...(lines.length > 1 ? { lines } : {}),
+          ...(units < need ? { stillNeeded: need - units, onlyHold: need === r.units } : {}),
           request:
             "Hold " +
             what +

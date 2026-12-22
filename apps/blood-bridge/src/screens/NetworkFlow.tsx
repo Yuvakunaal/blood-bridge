@@ -287,7 +287,7 @@ export function NetworkFlow() {
               : settled
                 ? board.remaining
                   ? items.some((item) => item.state === "Verified")
-                    ? "No complete allocation"
+                    ? "Not enough stock for the whole request"
                     : "No verified replies"
                   : "All units allocated"
                 : "Awaiting bank replies"}

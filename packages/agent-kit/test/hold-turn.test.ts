@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { HOLD_TEXT, STATUS_TEXT, TurnPlan, holdIntentOf } from "../src/continuation.js";
+import {
+  HOLD_TEXT,
+  STATUS_TEXT,
+  TurnPlan,
+  holdIntentOf,
+  unitsToHold,
+} from "../src/continuation.js";
 import type { Receipt } from "../src/outcomes.js";
 import { toHinglish } from "../src/hinglish.js";
 
@@ -78,6 +84,8 @@ describe("which messages ask about a hold", () => {
     ["has Northgate approved the hold?", "status"],
     ["any update on the reservation?", "status"],
     ["what's the hold status", "status"],
+    ["hold what's available", "reserve"],
+    ["reserve the 2 available", "reserve"],
     ["hold on a sec", undefined],
     ["Ask Northgate for compatible units", undefined],
     ["Sign it off", undefined],
@@ -486,5 +494,39 @@ describe("6: the hold text reads as people read it and Northgate's code reads it
       neededBy: "2026-12-21T03:30:00.000Z",
       requestRef: "BB-4M8XQ2",
     });
+  });
+});
+
+describe("reserving part of a request", () => {
+  it.each([
+    ["reserve the 2 available", 2],
+    ["Reserve 2 at Riverside", 2],
+    ["hold those two", 2],
+    ["jo 2 available hai reserve kar do", 2],
+    ["hold what's available", undefined],
+    ["reserve at Riverside", undefined],
+    ["reserve by 9:30", undefined],
+  ])("%j", (text, units) => {
+    expect(unitsToHold(text)).toBe(units);
+  });
+
+  it("sends the number to the desk's check and reports the shortfall", () => {
+    const said = "reserve the 2 available";
+    const plan = new TurnPlan(said);
+    expect(callOf(deskTurn(plan, said, SIGNED)).args).toEqual({ purpose: "reserve", units: 2 });
+    const prepared = tool("website_prepare_hold", { ...PLAN, stillNeeded: 2, onlyHold: true });
+    deskTurn(plan, said, SIGNED, prepared);
+    plan.observe([
+      {
+        action: NG + "#request_hold",
+        status: "succeeded",
+        result: { ok: true, reference: "NGH-7K2M9P", status: "pending", summary: "" },
+      } as unknown as Receipt,
+    ]);
+    const reply = textOf(
+      deskTurn(plan, said, SIGNED, prepared, tool("northgate_blood_centre", { text: "ok" })),
+    );
+    expect(reply).toContain("**2 held, 2 still needed.**");
+    expect(toHinglish(reply)).toContain("**2 hold par, 2 abhi bhi chahiye.**");
   });
 });
