@@ -1,14 +1,35 @@
-# Blood Bridge
+<div align="center">
 
-**One blood request, three independent blood bank websites, and a person approving every step that matters.**
+<img src="docs/brand/logo.svg" width="96" height="96" alt="Blood Bridge logo: two blood drops joined by a bridge">
 
-[Live demo](https://blood-bridge-aqu.pages.dev/) · Video <!-- VIDEO_LINK --> · [Take the tour](#take-the-tour-with-a-browser-agent) · [How it works](#how-it-works)
+<h1>Blood Bridge</h1>
 
-[![CI](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<p><strong>One blood request, three independent blood bank websites, and a person approving every step that matters.</strong></p>
+
+<p><sub>Built on the open agentic web · Sample data, not for clinical use</sub></p>
+
+<p>
+  <a href="https://blood-bridge-aqu.pages.dev/"><img src="https://img.shields.io/badge/Live_demo-B42318?style=for-the-badge" alt="Live demo"></a>
+  <!-- VIDEO_LINK: wrap the next image in <a href="YOUR_YOUTUBE_URL">...</a> -->
+  <img src="https://img.shields.io/badge/Watch_the_video-3A4048?style=for-the-badge" alt="Watch the video">
+  <a href="#take-the-tour-with-a-browser-agent"><img src="https://img.shields.io/badge/Take_the_tour-3A4048?style=for-the-badge" alt="Take the tour"></a>
+  <a href="#how-it-works"><img src="https://img.shields.io/badge/How_it_works-3A4048?style=for-the-badge" alt="How it works"></a>
+</p>
+
+<p>
+  <a href="https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml"><img src="https://github.com/Yuvakunaal/blood-bridge/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat" alt="License: MIT"></a>
+  <a href="tsconfig.base.json"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&amp;logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="#built-on-the-open-agentic-web"><img src="https://img.shields.io/badge/Stage_1_conformance-pass-brightgreen?style=flat" alt="Stage 1 conformance: pass"></a>
+</p>
 
 ![The hospital desk: four of four units approved, above three ranked bank cards with Riverside’s hold approved](docs/screenshots/approved.png)
 
-*Four units requested, four approved. The final approval happened on Riverside’s own site.*
+<sub>Four units requested, four approved. The final approval happened on Riverside’s own site.</sub>
+
+</div>
+
+---
 
 > **Sample data. Not for clinical use.** The hospital, blood banks and stock are fictional. Never enter real patient details.
 
