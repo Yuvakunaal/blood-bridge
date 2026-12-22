@@ -15,7 +15,7 @@ import { apiFetch } from "./api-fetch.js";
 vi.mock("../src/activation.js", () => ({ pressedByPerson: () => true }));
 
 /*
- * Northgate staff decide pending holds. Approve takes the units out of stock and the
+ * The bank's staff decide pending holds. Approve takes the units out of stock and the
  * stock table shows it at once; Reject frees them with a reason and leaves stock alone.
  */
 

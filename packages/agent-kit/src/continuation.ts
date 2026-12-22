@@ -57,7 +57,7 @@ interface Row {
   units: number;
   earliestExpiry: string | null;
   updatedAt: string;
-  /** When Northgate staff last edited this group, from its audit log; absent if never. */
+  /** When the bank's staff last edited this group, from its audit log; absent if never. */
   editedAt?: string | null;
 }
 interface Rank {
@@ -597,8 +597,7 @@ export class TurnPlan {
           ((mentionedGroups(text).length > 0 &&
             /\b(?:any|there|have|has|got|left|how many)\b/i.test(text)) ||
             /\b(?:enough|sufficient|cover|how (?:fresh|old|recent|current))\b/i.test(text))) ||
-        // "show stock", "what is available?", "is blood available?": Northgate is the
-        // only bank, so these mean its stock.
+        // A stock question, even with no bank named.
         /\bstock\b/i.test(text) ||
         /^\s*(?:what(?:['’]s| is| are)?|is (?:there )?(?:any )?(?:blood|red cells?)|anything|any blood|blood)\b[^?]*\bavailable\b/i.test(
           text,
@@ -753,7 +752,7 @@ export class TurnPlan {
   }
   private allowed(name: string) {
     // The bank's own read: on its site, and when the desk asks it as a partner. A hold
-    // turn needs only the hold action, so Northgate's agent can't add a stock read.
+    // turn needs only the hold action, so the bank's agent can't add a stock read.
     if (name === "website_get_stock" || name === "stock_checker") return !this.holdIntent;
     if (["website_list_holds", "website_hold_advice", "website_stock_summary"].includes(name))
       return this.bankOnly;
@@ -796,7 +795,7 @@ export class TurnPlan {
     return true;
   }
   /**
-   * Northgate's front agent's one reply call, after code ran its action (the stock agent
+   * The bank's front agent's one reply call, after code ran its action (the stock agent
    * or a hold action) in the model's place. Gemini 3 refuses (HTTP 400) to continue a
    * turn whose function calls lack its thought signature, and code-made calls have
    * none. So the provider is sent the action's result as context, with no function call
@@ -830,7 +829,7 @@ export class TurnPlan {
   }
   scope(input: ModelInput) {
     input = this.replyScope(input);
-    // Northgate's front agent in a hold turn is offered its hold action only.
+    // The bank's front agent in a hold turn is offered its hold action only.
     if (this.holdIntent && input.tools?.some((t) => t.function.name === "stock_checker"))
       return { ...input, tools: input.tools.filter((t) => this.allowed(t.function.name)) };
     if (input.tools?.some((t) => ["website_get_stock", "stock_checker"].includes(t.function.name)))
@@ -962,7 +961,7 @@ export class TurnPlan {
   }
 
   /**
-   * "Stock updated by Northgate staff at 21:04", from the stock a bank's own get_stock
+   * "Stock updated by <bank> staff at 21:04", from the stock a bank's own get_stock
    * returned this turn, or "" when no stock was read. Code adds it to the reply.
    */
   staffLine(now = new Date(), timeZone?: string) {
@@ -971,7 +970,7 @@ export class TurnPlan {
   }
 
   /**
-   * The answer Northgate's front agent gives if its one model call fails, written by code
+   * The answer the bank's front agent gives if its one model call fails, written by code
    * from its own action's result. Taken once.
    */
   private partnerFallback: ReturnType<typeof answer> | undefined;
@@ -1104,7 +1103,7 @@ export class TurnPlan {
     const last = results.at(-1);
     if (!partner && this.search) return this.search.finish(results);
     const has = (name: string) => input.tools?.some((t) => t.function.name === name);
-    // Northgate's front agent, asked by the desk: it hands the request to its own stock
+    // The bank's front agent, asked by the desk: it hands the request to its own stock
     // agent, whose model reads the stock. No model call is needed to pass it on.
     if (!last && partner && has("stock_checker") && !has("website_get_stock")) {
       const asked = messages.findLast((m) => m.role === "user")?.content?.trim();
@@ -1141,7 +1140,7 @@ export class TurnPlan {
         return calls("stock_checker", [{ request: asked.slice(0, 300) }]);
       }
     }
-    // Northgate's stock agent, asked by the desk: code reads the stock through Northgate's
+    // The bank's stock agent, asked by the desk: code reads the stock through the bank's
     // own bridge. No model call, so a model that answers without the tool can't lose it.
     if (!last && partner && has("website_get_stock")) {
       this.stockTries = 1;
@@ -1359,7 +1358,7 @@ export class TurnPlan {
         const stock = result<{ rows: Row[]; bank: { id: string; name?: string } }>(last);
         if (!stock || !Array.isArray(stock.rows)) {
           if (!partner) return;
-          // One automatic retry, such as a cold start, before Northgate gives up.
+          // One automatic retry, such as a cold start, before the bank gives up.
           if (this.stockTries < 2 && has("website_get_stock")) {
             this.stockTries++;
             return calls("website_get_stock", [{}]);
@@ -1385,8 +1384,8 @@ export class TurnPlan {
         if (partner && !this.stock && this.stockProblem)
           return answer(`Not done: ${this.stockProblem}`);
         if (!partner || !this.stock) return;
-        // Northgate's front agent writes its own answer to the desk with one model call.
-        // The desk reads the stock from Northgate's receipt, not from this answer, and
+        // The bank's front agent writes its own answer to the desk with one model call.
+        // The desk reads the stock from the bank's receipt, not from this answer, and
         // the code-written table stands in if the model call fails.
         this.partnerFallback = answer(
           stockReply(this.stock, {
@@ -1444,7 +1443,7 @@ export class TurnPlan {
       case "website_request_hold":
       case "website_get_hold_status": {
         if (!partner) return;
-        // A done hold action: Northgate's front agent answers the desk with one model
+        // A done hold action: the bank's front agent answers the desk with one model
         // call, the code-written summary standing in if it fails. A refusal or failure
         // is relayed in code.
         const done = result<{ summary?: string }>(last);
@@ -1473,7 +1472,7 @@ export class TurnPlan {
             return answer(
               `${this.signed ? "The request was signed off. " : ""}Northgate couldn't be asked: ${stopped} Nothing was recorded, and the request stays signed off.`,
             );
-          // Say why: usually the AI provider refused Northgate's model call.
+          // Say why: usually the AI provider refused the bank's model call.
           const problem = providerProblem(last.content);
           return answer(
             (this.signed ? "The request was signed off. " : "") +

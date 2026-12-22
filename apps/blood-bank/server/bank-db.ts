@@ -16,12 +16,12 @@ import type {
 } from "./types.js";
 
 /*
- * Northgate's stock and holds in D1 (docs/plan-m2.md, "Data model"). Every query is
- * parameterised. Stock never goes below zero: approval takes units in one transaction
- * that first checks the stock still covers the hold. Only approval takes units.
+ * A bank's stock and holds in D1. Every query is parameterised. Stock never goes below
+ * zero: approval takes units in one transaction that first checks the stock still covers
+ * the hold. Only approval takes units.
  *
- * Seed rows keep their relative offsets from sites/northgate.json and are read relative
- * to now until staff change them ("pinned").
+ * Seed rows keep their relative offsets from the bank's file in sites/ and are read
+ * relative to now until staff change them ("pinned").
  */
 
 /** A pending hold expires this long after it was placed. */

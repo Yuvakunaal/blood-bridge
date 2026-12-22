@@ -10,10 +10,11 @@ import type { Env } from "./d1.js";
 z.config({ jitless: true });
 
 /*
- * Northgate's API, served by the Pages Function in functions/api/[[route]].ts on
- * Northgate's own origin (docs/plan-m2.md, "API"). The page, its action bridge and the
- * hold window call it same-origin, so it sends no CORS header and refuses writes from
- * any other origin (403). Business refusals answer HTTP 200 with {ok: false, reason}. It never receives a model key, chat text or patient details.
+ * Each bank's API, served by the Pages Function in functions/api/[[route]].ts on that
+ * bank's own origin. The page, its action bridge and the hold window call it same-origin,
+ * so it sends no CORS header and refuses writes from any other origin (403). Business
+ * refusals answer HTTP 200 with {ok: false, reason}. It never receives a model key, chat
+ * text or patient details.
  */
 
 export interface AppOptions {

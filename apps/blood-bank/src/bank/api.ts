@@ -8,8 +8,8 @@ import type {
 
 /*
  * The bank's own API, called same-origin from its page, its action bridge and its hold
- * window (docs/plan-m2.md, "API"). Every call answers {ok: true, ...} or
- * {ok: false, reason}; nothing here throws, so callers show the reason as it is.
+ * window. Every call answers {ok: true, ...} or {ok: false, reason}; nothing here throws,
+ * so callers show the reason as it is.
  */
 
 export type { ApiHold, ApiHoldCheck, ApiHoldList, ApiRefusal, ApiStock };

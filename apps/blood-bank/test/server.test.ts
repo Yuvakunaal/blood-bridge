@@ -7,7 +7,7 @@ import type { ApiHold, ApiHoldList, ApiStock } from "../server/types.js";
 import { SqliteD1, migratedDb } from "./sqlite-d1.js";
 
 /*
- * Northgate's API on a real SQLite database with the real migrations: stock that never
+ * A bank's API on a real SQLite database with the real migrations: stock that never
  * goes below zero, holds that only staff approval turns into a cut in stock, and refusals
  * that say what to do next.
  */

@@ -3,8 +3,8 @@ import { TurnPlan } from "../src/continuation.js";
 import { withStaffLine } from "../src/turn-guard.js";
 
 /*
- * "Stock updated by Northgate staff at <time>" is added by code to every reply about stock
- * that a bank's own get_stock returned this turn, on Blood Bridge and on Northgate's page.
+ * "Stock updated by <bank> staff at <time>" is added by code to every reply about stock
+ * that a bank's own get_stock returned this turn, on Blood Bridge and on the bank's page.
  */
 
 const ROWS = [

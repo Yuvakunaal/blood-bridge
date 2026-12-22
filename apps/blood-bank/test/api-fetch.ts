@@ -4,7 +4,7 @@ import { createApp } from "../server/app.js";
 import { migratedDb, type SqliteD1 } from "./sqlite-d1.js";
 
 /*
- * A fetch that answers from Northgate's real API and a fresh SQLite database, so page,
+ * A fetch that answers from a bank's real API and a fresh SQLite database, so page,
  * bridge and window code is tested against the server it calls in production. Writes
  * carry the page's own Origin, as a browser sends them.
  */

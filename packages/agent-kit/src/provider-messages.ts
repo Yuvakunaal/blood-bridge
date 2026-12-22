@@ -2,7 +2,7 @@
  * What went wrong with the visitor's AI provider, in plain words, so the chat can say it
  * clearly: a rate limit or used-up quota, an overloaded provider, refused access, a
  * network failure or a timeout. Shared by the turn guard, the retry countdown and the
- * Northgate step, which would otherwise only see that no reply came back.
+ * bank step, which would otherwise only see that no reply came back.
  */
 
 export const RATE_LIMITED =
@@ -27,7 +27,7 @@ export function providerProblem(text: string): string | undefined {
 
 /**
  * A provider problem as the chat shows it: the first sentence bold as a headline, then
- * what to do. With a context ("Northgate couldn't be asked") and what it means after.
+ * what to do. With a context ("<bank> couldn't be asked") and what it means after.
  */
 export function providerAlert(message: string, lead = "", after = "") {
   const [head, ...rest] = message.split(/(?<=\.)\s+/);

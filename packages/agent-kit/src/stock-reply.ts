@@ -56,7 +56,7 @@ export function lastStaffEdit(rows: { editedAt?: string | null }[]): Date | unde
 }
 
 /**
- * "Stock updated by Northgate staff at 21:04" when the bank recorded a staff edit, at
+ * "Stock updated by <bank> staff at 21:04" when the bank recorded a staff edit, at
  * that edit's time. Otherwise "Stock as of 21:04", the time it was read: the sample's
  * untouched rows age by themselves, and no one edited them. The day is added when it
  * isn't today.

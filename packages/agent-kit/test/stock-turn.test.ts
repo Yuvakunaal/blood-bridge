@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TurnPlan } from "../src/continuation.js";
 
 /*
- * Northgate's stock agent, asked by the desk, reads the stock in code through Northgate's
+ * The bank's stock agent, asked by the desk, reads the stock in code through the bank's
  * bridge, with one automatic retry. A model that answers without calling the tool, or a
  * cold first read, no longer loses the stock.
  */

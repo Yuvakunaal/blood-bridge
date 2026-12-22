@@ -1,7 +1,7 @@
 import type { BloodGroup } from "@bb/blood-rules";
 
 /*
- * What Northgate's API returns. The page, the action bridge and the hold window read these
+ * What a bank's API returns. The page, the action bridge and the hold window read these
  * shapes; only the server writes them.
  */
 
@@ -49,7 +49,7 @@ export type HoldStatus = (typeof HOLD_STATUSES)[number];
 export interface ApiHold {
   requestingDesk?: string;
   additional?: ApiHold[];
-  /** Northgate's hold reference, such as NGH-7K2Q9D. */
+  /** The bank's hold reference, such as NGH-7K2Q9D. */
   reference: string;
   /** Blood Bridge's request reference, such as BB-4M8XQ2. */
   requestRef: string;

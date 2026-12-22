@@ -122,7 +122,7 @@ export function localReply(text: string, now = new Date(), timeZone?: string) {
     );
 }
 /**
- * Add "Stock updated by Northgate staff at <time>." to a reply about stock that a bank's
+ * Add "Stock updated by <bank> staff at <time>." to a reply about stock that a bank's
  * own get_stock returned this turn, unless it is already there. Written by code, so it
  * never depends on a model following an instruction. Goes before any widget block.
  */
@@ -506,11 +506,11 @@ export function installTurnGuard(
           } catch (error) {
             if (cancel.aborted) throw cancel.reason;
             if (input.signal?.aborted) throw error;
-            // Northgate's front agent already has its action's result: its code-written
+            // The bank's front agent already has its action's result: its code-written
             // answer stands in, so a failed reply doesn't lose the stock or the hold.
             const fallback = ctx.isTop === false ? turn.takeFallback() : undefined;
             if (fallback) {
-              // The answer is right (it is Northgate's own result), so this is a calm
+              // The answer is right (it is the bank's own result), so this is a calm
               // note, not an error to retry. The trace keeps the failed call's details.
               chatActivity.setState({ notice: turn.fallbackNote() });
               return fallback;
