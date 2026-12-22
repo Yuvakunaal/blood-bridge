@@ -10,8 +10,7 @@
 
 <p>
   <a href="https://blood-bridge-aqu.pages.dev/"><img src="https://img.shields.io/badge/Live_demo-B42318?style=for-the-badge" alt="Live demo"></a>
-  <!-- VIDEO_LINK: wrap the next image in <a href="YOUR_YOUTUBE_URL">...</a> -->
-  <img src="https://img.shields.io/badge/Watch_the_video-3A4048?style=for-the-badge" alt="Watch the video">
+  <a href="https://youtu.be/DdljCToaQcI"><img src="https://img.shields.io/badge/Watch_the_video-3A4048?style=for-the-badge" alt="Watch the video"></a>
   <a href="#take-the-tour-with-a-browser-agent"><img src="https://img.shields.io/badge/Take_the_tour-3A4048?style=for-the-badge" alt="Take the tour"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/How_it_works-3A4048?style=for-the-badge" alt="How it works"></a>
 </p>
@@ -30,6 +29,16 @@
 </div>
 
 ---
+
+## Demo video
+
+<div align="center">
+
+<a href="https://youtu.be/DdljCToaQcI"><img src="docs/screenshots/comparison.png" alt="Watch the Blood Bridge demo on YouTube"></a>
+
+<sub><a href="https://youtu.be/DdljCToaQcI">Watch the 2-minute demo on YouTube</a></sub>
+
+</div>
 
 > **Sample data. Not for clinical use.** The hospital, blood banks and stock are fictional. Never enter real patient details.
 
