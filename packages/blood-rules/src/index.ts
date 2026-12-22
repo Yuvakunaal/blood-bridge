@@ -47,7 +47,14 @@ export type {
   RequestDraft,
   Urgency,
 } from "./request-checks.js";
-export { namesEmergency, namesUrgency, resolveSpokenTime, timeText } from "./spoken-time.js";
+export {
+  namesEmergency,
+  namesUrgency,
+  readable,
+  resolveSpokenTime,
+  timeText,
+} from "./spoken-time.js";
+export { spokenUnits, type SpokenUnits } from "./spoken-units.js";
 export type { SpokenTime } from "./spoken-time.js";
 export { allocation, quantities, type Allocation } from "./reservation.js";
 export { rankBanks, type BankAllocation, type BankRanking } from "./bank-ranking.js";

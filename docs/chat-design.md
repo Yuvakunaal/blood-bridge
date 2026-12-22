@@ -36,9 +36,10 @@ code and saves. A typed answer goes through the model, which passes the check id
 | --- | --- | --- |
 | `missing_group`, `missing_units`, `missing_time`, `missing_urgency` | A field is still unknown (one question per message, in this order) | Sensible picks, e.g. Within 1 hour / Tonight 23:00 / Pick a time |
 | `urgency_time` | Emergency needed more than 6 h away, or Routine needed within 2 h | Keep as Emergency / Change to Urgent / Change the time |
-| `time_soon` | Needed by is in the past or less than 30 min away | Keep this time / Change the time |
+| `time_past` | The time said is in the past, such as "yesterday 5 pm" or "8 am today" after 08:00. Refused before anything else is asked, and not kept | Within 1 hour / Tonight 23:00 / Pick a time |
+| `time_soon` | Needed by is less than 30 min away | Keep this time / Change the time |
 | `time_ambiguous` | "at 9" with no AM or PM, or "tomorrow" between 23:00 and 01:00 | 09:00 / 21:00 (or the two dates) |
-| `units_unusual` | More than 4 units in one request (the hard cap stays 10; 0 is refused) | Keep N units / Change units |
+| `units_unusual` | 0 units or more than 10: refused first, as written, and not kept. More than 4: asked | Amounts from 1 to 10 / Keep N units |
 | `group_changed` | Group differs from the previous request in this chat | Yes, new patient / Keep previous group |
 | `date_far` | Needed more than 7 days ahead | Keep this date / Change the time |
 
@@ -71,6 +72,11 @@ saved, or the model says nothing. An answer or a question of its own is shown as
 
 The version people see is the draft number of this request (1, 2, …); it starts again
 for each request. The store's own `version` still guards sign-off against changes.
+
+The model proposes and code decides (`spoken-units.ts`, `spoken-time.ts`). Units and
+times come from the coordinator's own message, in English, Hinglish or Hindi script: a
+number the model dropped, cut to 10 or carried over from an earlier turn is not used, and
+the model never picks a date. A day with no hour ("tomorrow") asks for the hour.
 
 A time given alone ("change the time to 9", "21:00") keeps the draft's day; the morning
 or evening choice is offered on that day.

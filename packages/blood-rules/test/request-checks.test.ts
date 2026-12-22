@@ -147,7 +147,7 @@ describe("deadlines", () => {
   it("a time in the past asks for a new time, with no keep option", () => {
     const q = ask({ ...full, neededBy: at("2026-12-18T11:00:00") })!;
     expect(q.id).toBe("time_past");
-    expect(q.question).toBe("Fri 18 Dec, 11:00 has already passed. By when are they needed?");
+    expect(q.question).toBe("That time has passed (Fri 18 Dec, 11:00). By when are they needed?");
     expect(q.choices.map((c) => c.label)).not.toContain("Keep this time");
   });
 

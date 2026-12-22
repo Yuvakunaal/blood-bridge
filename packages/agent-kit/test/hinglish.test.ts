@@ -225,3 +225,14 @@ it("keeps exact group, quantity, reference and date across display languages", a
   }
   expect(mixed).not.toContain("1 units");
 });
+
+it.each([
+  [
+    "That time has passed (Thu 17 Dec, 17:00). By when are they needed?",
+    "Woh samay nikal chuka hai (Thu 17 Dec, 17:00). Kab tak chahiye?",
+  ],
+  ["At what time on Sat 19 Dec?", "Sat 19 Dec ko kitne baje tak chahiye?"],
+  ["0 units: how many units are needed?", "0 units: kitne units chahiye?"],
+])("refuses in Hinglish: %s", (english, hinglish) => {
+  expect(toHinglish(english)).toBe(hinglish);
+});

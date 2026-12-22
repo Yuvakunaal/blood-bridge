@@ -13,7 +13,9 @@ import {
   namesUrgency,
   nextQuestion,
   normalizeBloodGroup,
+  readable,
   resolveSpokenTime,
+  spokenUnits,
   timeText,
   type BloodGroup,
   type Choice,
@@ -335,24 +337,38 @@ export function createConversation(options: ConversationOptions = {}) {
     asap?: boolean,
   ): DraftOutcome => {
     const correcting = desk.store.getState().status === "draft";
+    // "Tomorrow at 9", "Sunday": the day the words name, for the question about the hour.
+    const said = neededByText ? resolveSpokenTime(neededByText, now(), timeZone) : undefined;
+    const day = said && "day" in said ? said.day.toISOString() : undefined;
     const question = nextQuestion({
       draft,
       accepted,
       neededByText,
 
       correcting,
-      anchor,
+      anchor: anchor ?? day,
+      day,
       ...(asap ? { asap } : {}),
       now: now(),
       timeZone,
     });
     // What changed since the last save: a question in between doesn't hide it.
-    const changed = changes(shown, draft);
+    // An invalid amount or a passed time isn't kept as "so far", nor shown as a change.
+    const invalid = /^(units_over|units_zero|time_past):/.exec(question?.key ?? "")?.[1];
+    const kept: RequestDraft = {
+      ...draft,
+      ...(invalid?.startsWith("units") ? { units: undefined } : {}),
+      ...(invalid === "time_past" ? { neededBy: undefined } : {}),
+    };
+    const changed = changes(shown, kept);
     if (!question || !correcting) shown = { ...draft };
     if (question) {
-      // A refused amount isn't kept as "so far": the answer sets it again.
-      const kept = question.key.startsWith("units_over:") ? { ...draft, units: undefined } : draft;
-      store.setState({ pending: kept, question, accepted, neededByText });
+      store.setState({
+        pending: kept,
+        question,
+        accepted,
+        neededByText: invalid === "time_past" ? undefined : neededByText,
+      });
       return {
         ok: false,
         saved: false,
@@ -361,7 +377,9 @@ export function createConversation(options: ConversationOptions = {}) {
         message:
           changed.replace(/^Changed: /, "Not saved yet: ") +
           question.question +
-          (question.id === "time_past" && !draft.urgency ? " Urgency comes next." : ""),
+          (question.id === "time_past" && draft.recipient && draft.units && !draft.urgency
+            ? " Urgency comes next."
+            : ""),
         ask: askOf(question),
         sofar: sofar(kept),
       };
@@ -633,32 +651,41 @@ export function createConversation(options: ConversationOptions = {}) {
       // from the current message when starting a request.
       if (said && !saved && !state.pending && !second && !(/\bsame\b/i.test(said) && previous)) {
         args = { ...args };
-        const quantity =
-          /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)\s*(?:units?|u|bags?|packs?|pints?|prbc|red cells?|(?:ab|a|b|o)\b)/i;
-        if (
-          !quantity.test(said) &&
-          !/(?:\b(?:units?|quantity|x)|×)\s*[:=]?\s*\d+|^\s*\d+\s*$/i.test(said)
-        )
-          delete args.units;
         if (
           !/\b(?:ab|[abo])\s*(?:[+−-]|pos|neg|plus|minus)|\b(?:ab|[bo])\b|\b(?:group|type) a\b|\bA\s+\d+\s*units?/i.test(
             said,
           )
         )
           delete args.group;
-        if (
-          !timeText(said) &&
-          !/\b(?:midnight|later|soon|next|baje|hours?|minutes?|hrs?)\b/i.test(said)
-        ) {
-          delete args.neededBy;
-          delete args.neededByText;
+      }
+      // The model proposes, this message decides: an amount or a time it doesn't support is
+      // not taken, and what it says is taken as written, 0 and 500 included. Nothing is
+      // cut to fit, and no earlier turn's number stands in for an invalid one.
+      const heard = readable(said);
+      const like = /\bsame\b/i.test(said) && !!previous;
+      const bareNumber = /^\W*\d{1,2}(?:[:.]\d{2})?\W*$/.test(heard);
+      const answersTime = bareNumber && /^(?:missing_time|time_)/.test(state.question?.id ?? "");
+      if (heard && !second) {
+        args = { ...args };
+        // Digits the model points at as the time ("9" in "make it 9") aren't an amount too.
+        const time = typeof args.neededByText === "string" ? args.neededByText.trim() : "";
+        const count = answersTime
+          ? undefined
+          : spokenUnits(!timeText(heard) && /\d/.test(time) ? heard.replace(time, " ; ") : heard);
+        const proposed = args.units;
+        delete args.units;
+        if (count && "units" in count) args.units = count.units;
+        else if (count && "unclear" in count) {
+          if (count.unclear.includes(proposed as number)) args.units = proposed;
+          else delete draft.units;
+        } else if (count && proposed !== undefined) {
+          if (count.relative || count.numbers.includes(proposed as number)) args.units = proposed;
+          else if (count.numbers.length === 1) args.units = count.numbers[0];
         }
+        if (!count && (repeat || like)) args.units = proposed;
       }
       if (typeof args.units === "number" && Number.isInteger(args.units) && args.units >= 0)
         draft.units = args.units;
-      if (typeof args.neededBy === "string" && !Number.isNaN(Date.parse(args.neededBy))) {
-        draft.neededBy = new Date(args.neededBy).toISOString();
-      }
       // An urgency the coordinator didn't give is not filled from an earlier request: the
       // model may carry one over from the chat, so only a message that names one sets it.
       // Emergency needs the word, or "needed now": "jaldi" or "quickly" alone keeps the value.
@@ -672,51 +699,68 @@ export function createConversation(options: ConversationOptions = {}) {
         draft.urgency = args.urgency as Urgency;
       }
       let neededByText = state.neededByText;
-      if (typeof args.neededByText === "string" && args.neededByText.trim())
-        neededByText = args.neededByText.trim().slice(0, 60);
-      else if (args.neededBy !== undefined) neededByText = undefined;
-      // The time as typed, read by code: "6 AM today" stays today, even when it has passed.
-      const phrase = said && !repeat ? timeText(said) : undefined;
-      const spoken = phrase ? resolveSpokenTime(phrase, now(), timeZone, prior) : undefined;
       let asap = false;
       let rolled = "";
-      if (phrase && spoken && "at" in spoken) {
-        draft.neededBy = spoken.at.toISOString();
-        neededByText = phrase;
-        // "5 PM" after 17:00, with no day: tomorrow, and the reply says so.
-        if (spoken.rolled)
-          rolled = `${clockOf(draft.neededBy).hour.toString().padStart(2, "0")}:${clockOf(draft.neededBy).minute.toString().padStart(2, "0")} today has passed, so I took tomorrow. `;
-      } else if (spoken && "now" in spoken) {
-        // "stat", "ASAP", "now": Emergency, with a short window to choose. Never "already
-        // passed": the model's "now" is not a needed-by time.
-        delete draft.neededBy;
-        draft.urgency = "emergency";
-        neededByText = undefined;
-        asap = true;
-      } else if (phrase && !spoken) neededByText = phrase;
-      // "change the time to 9": a time alone keeps the request's day. The model may have
-      // put the new time on today; code moves it back to the day the request had.
       let anchor: string | undefined;
-      const bare = phrase && /^today\s/i.test(phrase) ? ambiguousHour(phrase) : undefined;
-      if (bare) {
-        anchor = now().toISOString();
-        draft.neededBy = atLocalTime(
-          now(),
-          (bare.hour % 12) + 12,
-          bare.minute,
-          timeZone,
-        ).toISOString();
-      }
-      if (
-        !bare &&
-        !(spoken && "at" in spoken) &&
-        prior &&
-        typeof args.neededByText === "string" &&
-        args.neededByText.trim() &&
-        !namesDay(args.neededByText)
-      ) {
-        anchor = prior;
-        if (draft.neededBy && draft.neededBy !== prior) {
+      const modelText =
+        typeof args.neededByText === "string" ? args.neededByText.trim().slice(0, 60) : "";
+      if (heard && !like && !repeat) {
+        // The time as typed, read by code against the desk's clock: "6 AM today" stays
+        // today and "yesterday 5 pm" stays yesterday, to be refused. The model may point at
+        // the words ("9" in "change the time to 9"), never at a date.
+        let phrase =
+          timeText(heard) ??
+          (answersTime
+            ? heard.replace(/[^\d:.]/g, "")
+            : /\d/.test(modelText) && heard.toLowerCase().includes(modelText.toLowerCase())
+              ? modelText
+              : undefined);
+        // "Tomorrow", then "9 am": the day already given still counts.
+        const open = state.question?.id === "missing_time" ? state.neededByText : undefined;
+        if (phrase && open && !namesDay(phrase)) {
+          const known = resolveSpokenTime(open, now(), timeZone);
+          if (known && "day" in known) phrase = `${open} ${phrase}`;
+        }
+        if (phrase) {
+          const spoken = resolveSpokenTime(phrase, now(), timeZone, prior);
+          const hour = ambiguousHour(phrase);
+          neededByText = phrase;
+          if (spoken && "at" in spoken) {
+            draft.neededBy = spoken.at.toISOString();
+            // "5 PM" after 17:00, with no day: tomorrow, and the reply says so.
+            if (spoken.rolled)
+              rolled = `${clock(draft.neededBy)} today has passed, so I took tomorrow. `;
+          } else if (spoken && "now" in spoken) {
+            // "stat", "ASAP", "now": Emergency, with a short window to choose. Never "already
+            // passed".
+            delete draft.neededBy;
+            draft.urgency = "emergency";
+            neededByText = undefined;
+            asap = true;
+          } else if (hour) {
+            // "at 9": morning or evening is asked, on the day said or the request's own. A
+            // time alone keeps the request's day. Until then, the first of the two to come.
+            const day = spoken ? spoken.day : prior ? new Date(prior) : undefined;
+            anchor = day?.toISOString();
+            const options = [hour.hour % 12, (hour.hour % 12) + 12].map((h) =>
+              atLocalTime(day ?? now(), h, hour.minute, timeZone),
+            );
+            const next = options.find((t) => t.getTime() > now().getTime());
+            draft.neededBy = (
+              next ?? (day ? options[1]! : new Date(options[0]!.getTime() + 24 * 3_600_000))
+            ).toISOString();
+          } else if (spoken && draft.neededBy) {
+            // "Make it Sunday": the day moves, the time of day stays. Shown as a change.
+            const t = clockOf(draft.neededBy);
+            draft.neededBy = atLocalTime(spoken.day, t.hour, t.minute, timeZone).toISOString();
+          } else delete draft.neededBy;
+        }
+      } else if (typeof args.neededBy === "string" && !Number.isNaN(Date.parse(args.neededBy))) {
+        draft.neededBy = new Date(args.neededBy).toISOString();
+        neededByText = modelText || undefined;
+        if (prior && modelText && !namesDay(modelText)) {
+          // A time alone keeps the request's day.
+          anchor = prior;
           const t = clockOf(draft.neededBy);
           draft.neededBy = atLocalTime(new Date(prior), t.hour, t.minute, timeZone).toISOString();
         }
@@ -798,7 +842,7 @@ export function createConversation(options: ConversationOptions = {}) {
         if (!changed) return { ok: false, saved: false, reason, message: reason };
         // A new request is offered only with values one request can have.
         if (draft.units !== undefined && (draft.units < 1 || draft.units > MAX_UNITS)) {
-          const message = `${reason} ${draft.units} units is more than one request can hold (1 to ${MAX_UNITS}), so no new request was started.`;
+          const message = `${reason} ${draft.units} units is ${draft.units < 1 ? "not an amount to request" : "more than one request can hold"} (1 to ${MAX_UNITS}), so no new request was started.`;
           return { ok: false, saved: false, reason: message, message };
         }
         const differentGroup = draft.recipient !== saved.recipient;

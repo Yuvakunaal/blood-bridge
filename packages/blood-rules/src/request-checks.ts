@@ -85,6 +85,8 @@ export interface CheckInput {
    * ("change the time to 9"): the morning or evening choice stays on that day.
    */
   anchor?: string | undefined;
+  /** A day said with no hour ("tomorrow", "Sunday"), as an instant on it. */
+  day?: string | undefined;
   now: Date;
   /** IANA time zone for wording and "tonight", "tomorrow". Defaults to the runtime's. */
   timeZone?: string | undefined;
@@ -235,7 +237,7 @@ export function asapChoices(now: Date): Choice[] {
  * only a time ("9", "21:00", "9 PM"). A time alone keeps the request's day.
  */
 export function namesDay(text: string): boolean {
-  return /\b(?:today|tonight|tomorrow|yesterday|now|asap|day|days|week|weekend|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|hours?|hrs?|mins?|minutes?)\b|\d{1,2}\s*[/-]\s*\d{1,2}|\d{4}-\d{2}-\d{2}|\bin\s+\d/i.test(
+  return /\b(?:today|tonight|tonite|tomorrow|tmrw|tmr|yesterday|kal|aaj|parso|din|ghante|ghanta|now|asap|day|days|week|weekend|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|hours?|hrs?|mins?|minutes?)\b|\d{1,2}\s*[/-]\s*\d{1,2}|\d{4}-\d{2}-\d{2}|\bin\s+\d/i.test(
     text,
   );
 }
@@ -277,6 +279,24 @@ export function nextQuestion(input: CheckInput): Question | null {
   const { draft, now, timeZone } = input;
   const tz = timeZone;
 
+  // Invalid values are said at once, before anything missing, and never kept: 0 is an
+  // answer to refuse, not a field left out.
+  if (draft.units !== undefined && draft.units < 1) {
+    return {
+      id: "units_unusual",
+      key: `units_zero:${draft.units}`,
+      question: `${draft.units} units: how many units are needed?`,
+      choices: [
+        { id: "one_unit", label: "1 unit", patch: { units: 1 } },
+        { id: "two_units", label: "2 units", patch: { units: 2 } },
+        {
+          id: "type_units",
+          label: "Type an amount",
+          type: `How many units? Up to ${MAX_UNITS} in one request.`,
+        },
+      ],
+    };
+  }
   if (draft.units !== undefined && draft.units > MAX_UNITS) {
     // Over the limit: said at once, with answers that are all within it.
     return {
@@ -296,6 +316,14 @@ export function nextQuestion(input: CheckInput): Question | null {
           type: `How many units? Up to ${MAX_UNITS} in one request.`,
         },
       ],
+    };
+  }
+  if (draft.neededBy && Date.parse(draft.neededBy) <= now.getTime()) {
+    return {
+      id: "time_past",
+      key: `time_past:${draft.neededBy}`,
+      question: `That time has passed (${formatWhen(draft.neededBy, now, tz).replace(/ \(.*\)$/, "")}). By when are they needed?`,
+      choices: timeChoices(now, tz),
     };
   }
   if (!draft.recipient) {
@@ -346,6 +374,32 @@ export function nextQuestion(input: CheckInput): Question | null {
       choices: asapChoices(now),
     };
   }
+  if (!draft.neededBy && input.day) {
+    // "Tomorrow", "Sunday": the day is known, the hour is asked and never guessed.
+    const day = new Date(input.day);
+    const p = parts(day, tz);
+    return {
+      id: "missing_time",
+      key: "missing_time",
+      question: `At what time on ${p.weekday} ${p.day} ${p.month}?`,
+      choices: [
+        ...[9, 13, 18, 23]
+          .map((hour) => atLocalTime(day, hour, 0, tz))
+          .filter((t) => t.getTime() > now.getTime() + HOUR)
+          .slice(0, 2)
+          .map((t, i) => ({
+            id: i ? "later_time" : "earlier_time",
+            label: formatWhen(t.toISOString(), now, tz).replace(/ \(.*\)$/, ""),
+            patch: { neededBy: t.toISOString() },
+          })),
+        {
+          id: "pick_time",
+          label: "Pick a time",
+          type: "By when are the units needed? For example: tomorrow 09:00.",
+        },
+      ],
+    };
+  }
   if (!draft.neededBy) {
     return {
       id: "missing_time",
@@ -358,14 +412,6 @@ export function nextQuestion(input: CheckInput): Question | null {
   const when = formatWhen(draft.neededBy, now, tz);
   const minutes = (at.getTime() - now.getTime()) / 60_000;
 
-  if (minutes <= 0) {
-    return {
-      id: "time_past",
-      key: `time_past:${draft.neededBy}`,
-      question: `${when.replace(/ \(.*\)$/, "")} has already passed. By when are they needed?`,
-      choices: timeChoices(now, tz),
-    };
-  }
   const hint = input.neededByText ? ambiguousHour(input.neededByText) : undefined;
   const ambiguousKey = `time_ambiguous:${input.neededByText ?? ""}`;
   if (hint && !asked(input, ambiguousKey)) {
@@ -524,22 +570,6 @@ export function nextQuestion(input: CheckInput): Question | null {
     };
   }
   const unitsKey = `units_unusual:${draft.units}`;
-  if (draft.units === 0) {
-    return {
-      id: "units_unusual",
-      key: unitsKey,
-      question: "0 units: how many units are needed?",
-      choices: [
-        { id: "one_unit", label: "1 unit", patch: { units: 1 } },
-        { id: "two_units", label: "2 units", patch: { units: 2 } },
-        {
-          id: "type_units",
-          label: "Type an amount",
-          type: "How many units? Up to 10 in one request.",
-        },
-      ],
-    };
-  }
   if (draft.units > LIMITS.unusualUnits && !asked(input, unitsKey)) {
     return {
       id: "units_unusual",

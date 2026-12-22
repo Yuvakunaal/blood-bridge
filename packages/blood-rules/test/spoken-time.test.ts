@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { namesEmergency, namesUrgency, resolveSpokenTime, timeText } from "../src/index.js";
+import {
+  namesEmergency,
+  namesUrgency,
+  readable,
+  resolveSpokenTime,
+  timeText,
+} from "../src/index.js";
 
 const TZ = "Asia/Kolkata";
 const NOW = new Date("2026-12-18T15:20:00+05:30"); // Fri 18 Dec, 15:20
@@ -69,11 +75,53 @@ it('"tomorrow at 2:30 PM" keeps its PM', () => {
   expect(resolve("2 units O neg tomorrow at 2:30 PM, urgent")).toBe(at("2026-12-19T14:30:00"));
 });
 
-it("a weekday or date is left to the model, not moved to the next clock time", () => {
-  expect(timeText("Emergency: 3 units O neg needed Sunday 11am")).toBe("Sunday 11am");
-  expect(resolve("Emergency: 3 units O neg needed Sunday 11am")).toBeUndefined();
-  expect(resolve("2 units by 20 Dec 9 pm")).toBeUndefined();
-  expect(resolve("2 units by 20/12 21:00")).toBeUndefined();
+describe("days and dates, read by code and never by the model", () => {
+  // Fri 18 Dec 2026, 15:20.
+  it.each([
+    ["yesterday 5 pm", "2026-12-17T17:00:00"],
+    ["2 units O+ by yesterday 5 pm", "2026-12-17T17:00:00"],
+    ["8 am today", "2026-12-18T08:00:00"],
+    ["this morning at 8 am", "2026-12-18T08:00:00"],
+    ["3 hours ago", "2026-12-18T12:20:00"],
+    ["last night 11 pm", "2026-12-17T23:00:00"],
+    ["beeta kal shaam 5 baje", "2026-12-17T17:00:00"],
+    ["2 ghante pehle", "2026-12-18T13:20:00"],
+    ["Emergency: 3 units O neg needed Sunday 11am", "2026-12-20T11:00:00"],
+    ["2 units by 20 Dec 9 pm", "2026-12-20T21:00:00"],
+    ["2 units by 20/12 21:00", "2026-12-20T21:00:00"],
+    ["by 2 Jan 9 am", "2027-01-02T09:00:00"],
+    ["15 Dec 9 am", "2026-12-15T09:00:00"],
+    ["in 2 hours", "2026-12-18T17:20:00"],
+    ["O+ 2 units urgent, 3 hours", "2026-12-18T18:20:00"],
+    ["in 2 hours 30 minutes", "2026-12-18T17:50:00"],
+    ["in an hour and a half", "2026-12-18T16:50:00"],
+    ["in a couple of hours", "2026-12-18T17:20:00"],
+    ["in 2 days at 5 pm", "2026-12-20T17:00:00"],
+    ["1730 hrs", "2026-12-18T17:30:00"],
+    ["by midnight", "2026-12-19T00:00:00"],
+    ["tonight 12 am", "2026-12-19T00:00:00"],
+    ["aaj raat 12 baje", "2026-12-19T00:00:00"],
+    ["kal subah 9 baje tak", "2026-12-19T09:00:00"],
+    ["two A negative units by eleven tonight, urgent", "2026-12-18T23:00:00"],
+    ["nine in the morning tomorrow", "2026-12-19T09:00:00"],
+    ["by half past five pm", "2026-12-18T17:30:00"],
+    ["at nine at night", "2026-12-18T21:00:00"],
+    ["कल सुबह 9 बजे तक", "2026-12-19T09:00:00"],
+    ["३ घंटे में", "2026-12-18T18:20:00"],
+  ])("%s", (message, when) => {
+    expect(resolve(readable(message))).toBe(at(when));
+  });
+
+  it("a day with no certain hour gives the day, and the hour is asked", () => {
+    for (const said of ["tomorrow", "by tomorrow at 9", "midnight tomorrow"])
+      expect(resolve(said), said).toEqual({ day: new Date(at("2026-12-19T12:00:00")) });
+    expect(resolve("Sunday")).toEqual({ day: new Date(at("2026-12-20T12:00:00")) });
+  });
+
+  it("what is not certain is not guessed", () => {
+    for (const said of ["next Friday 9 am", "31 Feb 9 am", "in 0 hours"])
+      expect(resolve(said), said).toBeUndefined();
+  });
 });
 
 describe("Hinglish needed-by times", () => {

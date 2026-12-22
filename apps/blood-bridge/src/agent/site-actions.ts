@@ -105,7 +105,7 @@ export const ACTIONS: readonly ActionDefinition[] = [
           type: "integer",
           minimum: 0,
           maximum: 1000,
-          description: `Units of red cells the coordinator asked for. The site accepts 1 to ${MAX_UNITS}.`,
+          description: `Units exactly as the coordinator wrote them, even 0 or 500. Never change a number to fit; the site checks 1 to ${MAX_UNITS} and asks.`,
         },
         component: {
           type: "string",
@@ -116,7 +116,8 @@ export const ACTIONS: readonly ActionDefinition[] = [
           type: "string",
           minLength: 1,
           maxLength: 40,
-          description: "ISO 8601 date-time with desk clock offset.",
+          description:
+            "ISO 8601 date-time with desk clock offset. The site reads the coordinator's own words for the time and asks if unsure.",
         },
         urgency: {
           type: "string",

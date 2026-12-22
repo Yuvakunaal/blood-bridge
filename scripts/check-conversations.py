@@ -818,6 +818,43 @@ def hinglish_span_time(browser):
 
 
 @scenario
+def strict_intake(browser):
+    """0 units, 500 units and a passed time are refused as written, though the model drops,
+    clamps or moves them. In a fresh chat and with a partial draft open, both languages."""
+    good = dict(group="O+", units=2, urgency="urgent", neededBy=iso("2026-12-19T17:00:00"))
+    cases = {
+        False: [
+            ("0 units O+ by 6 pm, urgent", dict(group="O+", urgency="urgent"), "0 units: how many units are needed?"),
+            ("500 units O+ by 6 pm, urgent", dict(good, units=10), "500 units is more than Blood Bridge handles in one request (at most 10)"),
+            ("2 units O+ by yesterday 5 pm, urgent", good, "That time has passed (Thu 17 Dec, 17:00). By when are they needed?"),
+            ("2 units O+ by 8 am today, urgent", good, "That time has passed (Fri 18 Dec, 08:00). By when are they needed?"),
+        ],
+        True: [
+            ("O+ 0 unit chahiye, aaj shaam 6 baje tak, urgent", dict(group="O+", units=3), "0 units: kitne units chahiye?"),
+            ("O+ 500 unit chahiye, urgent", dict(good, units=10), "500 nahi"),
+            ("O+ 2 unit beeta kal shaam 5 baje, urgent", good, "Woh samay nikal chuka hai (Thu 17 Dec, 17:00). Kab tak chahiye?"),
+        ],
+    }
+    for hinglish, rows in cases.items():
+        for partial in (False, True):
+            for message, draft, expected in rows:
+                chat = Chat(browser)
+                if hinglish:
+                    chat.page.get_by_role("button", name="Hinglish", exact=True).click()
+                if partial:
+                    chat.say("3 units O+", dict(group="O+", units=3))
+                _, reply = chat.say(message, draft)
+                assert expected in reply, (message, partial, reply)
+                assert "Sign off request" not in chat.page.locator("body").inner_text(), message
+                chat.page.close()
+    chat = Chat(browser)
+    _, reply = chat.say("2 units O+ in 2 hours, urgent", dict(good, neededBy=iso("2026-12-20T09:00:00")))
+    assert "needed by Fri 18 Dec, 14:00 (in 2 h)" in reply, reply
+    chat.page.close()
+    return 0
+
+
+@scenario
 def jaldi_keeps_urgency(browser):
     """"Jaldi" or "quickly" alone keeps the urgency; only "emergency" sets Emergency."""
     chat = Chat(browser)
@@ -1098,7 +1135,7 @@ def replay_stale_state(browser):
     extra, reply = chat.say("1 unit O- by 6 AM today",
                             dict(group="O-", units=1, urgency="routine", neededBy=iso("2026-12-19T06:00:00")))
     calls += extra
-    assert reply == "Fri 18 Dec, 06:00 has already passed. By when are they needed? Urgency comes next.", reply
+    assert reply == "That time has passed (Fri 18 Dec, 06:00). By when are they needed? Urgency comes next.", reply
     assert "No request yet" in chat.desk()
     extra, reply = chat.choose("Within 1 hour")
     assert (extra, reply) == (0, "How urgent is it?"), (extra, reply)

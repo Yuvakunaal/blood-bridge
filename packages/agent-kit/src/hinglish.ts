@@ -395,9 +395,10 @@ const REPLIES: [RegExp, Reply][] = [
     "Abhi chahiye, isliye Emergency mark kiya hai. Theek kitni der mein?",
   ],
   [
-    /(\S.*?) has already passed\. By when are they needed\?/g,
-    "$1 nikal chuka hai. Kab tak chahiye?",
+    /That time has passed \(([^)]+)\)\. By when are they needed\?/g,
+    "Woh samay nikal chuka hai ($1). Kab tak chahiye?",
   ],
+  [/\bAt what time on (\w{3} \d{1,2} \w{3,4})\?/g, "$1 ko kitne baje tak chahiye?"],
   [
     /That's only (\d+) minutes away \(([^)]+)\)\. How urgent is it\?/g,
     "Yeh sirf $1 minute door hai ($2). Kitna urgent hai?",

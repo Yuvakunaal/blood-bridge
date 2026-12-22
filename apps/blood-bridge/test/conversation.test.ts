@@ -643,8 +643,9 @@ describe("exploratory test replays: stale state", () => {
     });
     expect(out).toMatchObject({
       saved: false,
-      message: "Fri 18 Dec, 06:00 has already passed. By when are they needed? Urgency comes next.",
-      sofar: "So far: O−, 1 unit, needed by Fri 18 Dec, 06:00 (6 h ago)",
+      message:
+        "That time has passed (Fri 18 Dec, 06:00). By when are they needed? Urgency comes next.",
+      sofar: "So far: O−, 1 unit, needed by ?",
     });
     expect(out.message).not.toMatch(/Changed|New patient/);
     expect(desk.getSnapshot().status).toBe("empty");
@@ -1243,5 +1244,160 @@ describe("what a correction changed", () => {
     chat.heard("make it 4 PM");
     const out = chat.draft({ neededBy: at("2026-12-18T16:00:00") });
     expect(out.message).toContain("Needed by Fri 18 Dec, 15:00 → Fri 18 Dec, 16:00");
+  });
+});
+
+/*
+ * Strict intake: the model proposes, the message decides. Fri 18 Dec, 12:00. Each case
+ * runs in a fresh chat and with a partial draft open from an earlier turn, with the model
+ * dropping, clamping or moving the value.
+ */
+describe("strict intake: an invalid amount or time is refused, never replaced", () => {
+  const PARTIAL = "partial draft";
+  const open = (state: string) => {
+    const ctx = setup();
+    if (state === PARTIAL) {
+      ctx.chat.heard("3 units O+");
+      ctx.chat.draft({ group: "O+", units: 3 });
+      expect(ctx.chat.store.getState().pending).toMatchObject({ units: 3 });
+    }
+    return ctx;
+  };
+  const states = ["fresh chat", PARTIAL];
+
+  describe.each(states)("%s", (state) => {
+    it.each([
+      ["0 units O+ by 6 pm, urgent", { group: "O+", urgency: "urgent" }],
+      ["0 units O+ by 6 pm, urgent", { group: "O+", units: 3, urgency: "urgent" }],
+      ["O+ ka 0 unit chahiye aaj shaam 6 baje tak, urgent", { group: "O+", units: 1 }],
+      ["zero units of O+", { group: "O+", units: 0 }],
+    ])("%s: 0 is invalid, not missing, and no earlier number stands in", (message, args) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      const out = chat.draft(args);
+      expect(out).toMatchObject({ saved: false, ask: { id: "units_unusual" } });
+      expect(out.message).toMatch(/0 units: how many units are needed\?/);
+      expect(chat.store.getState().pending?.units).toBeUndefined();
+      expect(desk.getSnapshot().status).toBe("empty");
+      // Asked again until it is answered.
+      chat.heard("0");
+      expect(chat.draft({})).toMatchObject({ ask: { id: "units_unusual" } });
+      chat.heard("2");
+      expect(chat.draft({ units: 2 }).message).not.toMatch(/how many units/i);
+      expect(chat.store.getState().pending?.units ?? desk.getSnapshot().request?.units).toBe(2);
+    });
+
+    it.each([
+      ["500 units O+ by 6 pm, urgent", { group: "O+", units: 10, urgency: "urgent" }],
+      ["500 units O+", { group: "O+" }],
+      ["O+ ke 500 unit chahiye", { group: "O+", units: 50 }],
+      ["make it 500", { units: 10 }],
+    ])("%s: not cut to 10; the limit is said and the amount asked", (message, args) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      const out = chat.draft(args);
+      expect(out.message).toContain(
+        "500 units is more than Blood Bridge handles in one request (at most 10).",
+      );
+      expect(out.message).toContain("How many units for this request?");
+      expect(chat.store.getState().pending?.units).toBeUndefined();
+      expect(desk.getSnapshot().status).toBe("empty");
+    });
+
+    it.each([
+      ["2 units O+ by yesterday 5 pm, urgent", "Thu 17 Dec, 17:00"],
+      ["2 units O+ by 8 am today, urgent", "Fri 18 Dec, 08:00"],
+      ["2 units O+ needed 2 hours ago, urgent", "Fri 18 Dec, 10:00"],
+      ["O+ 2 unit beeta kal shaam 5 baje, urgent", "Thu 17 Dec, 17:00"],
+      ["O+ 2 unit aaj subah 8 baje tak, urgent", "Fri 18 Dec, 08:00"],
+    ])("%s: the passed time is refused, wherever the model moved it", (message, shown) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      const out = chat.draft({
+        group: "O+",
+        units: 2,
+        urgency: "urgent",
+        neededBy: at("2026-12-19T17:00:00"),
+        neededByText: "tomorrow",
+      });
+      expect(out).toMatchObject({ saved: false, ask: { id: "time_past" } });
+      expect(out.message).toContain(`That time has passed (${shown}). By when are they needed?`);
+      expect(chat.store.getState().pending?.neededBy).toBeUndefined();
+      expect(desk.getSnapshot().status).toBe("empty");
+    });
+
+    it.each([
+      ["2 units O+ in 2 hours, urgent", "2026-12-18T14:00:00"],
+      ["O+ 2 unit, 2 ghante mein, urgent", "2026-12-18T14:00:00"],
+      ["2 units O+ Sunday 11 am, urgent", "2026-12-20T11:00:00"],
+    ])("%s: code sets the time, whatever date the model sends", (message, when) => {
+      const { desk, chat } = open(state);
+      chat.heard(message);
+      expect(
+        chat.draft({
+          group: "O+",
+          units: 2,
+          urgency: "urgent",
+          neededBy: at("2027-03-01T09:00:00"),
+        }),
+      ).toMatchObject({ saved: true });
+      expect(desk.getSnapshot().request!.neededBy).toBe(at(when));
+    });
+  });
+
+  it("a time or amount the message never gave is not taken from the model", () => {
+    const { chat } = setup();
+    chat.heard("O+ red cells, urgent");
+    expect(
+      chat.draft({ group: "O+", units: 2, urgency: "urgent", neededBy: at("2026-12-18T18:00:00") }),
+    ).toMatchObject({ ask: { id: "missing_units" } });
+    expect(chat.store.getState().pending).toEqual({ recipient: "O+", urgency: "urgent" });
+  });
+
+  it("0 or a passed time on a saved draft leaves the saved draft as it was", () => {
+    const { desk, chat } = setup();
+    chat.draft(SAVED);
+    chat.heard("make it 0 units");
+    expect(chat.draft({ units: 2 })).toMatchObject({ ask: { id: "units_unusual" } });
+    chat.clear();
+    chat.heard("change it to yesterday 5 pm");
+    expect(chat.draft({ neededBy: at("2026-12-19T17:00:00") })).toMatchObject({
+      ask: { id: "time_past" },
+    });
+    expect(desk.getSnapshot()).toMatchObject({ revision: 1, request: { units: 2 } });
+  });
+
+  it('"tomorrow" asks the hour, and "9 am" then keeps tomorrow', () => {
+    const { desk, chat } = setup();
+    chat.heard("2 units O+ tomorrow, urgent");
+    const out = chat.draft({
+      group: "O+",
+      units: 2,
+      urgency: "urgent",
+      neededBy: at("2026-12-19T12:00:00"),
+    });
+    expect(out).toMatchObject({
+      message: "At what time on Sat 19 Dec?",
+      ask: {
+        id: "missing_time",
+        choices: [{ label: "Sat 19 Dec, 09:00" }, { label: "Sat 19 Dec, 13:00" }, {}],
+      },
+    });
+    chat.heard("9 am");
+    expect(chat.draft({})).toMatchObject({ saved: true });
+    expect(desk.getSnapshot().request!.neededBy).toBe(at("2026-12-19T09:00:00"));
+  });
+
+  it("a bare number answers the question that is open", () => {
+    const { desk, chat } = setup();
+    chat.heard("2 units O+, urgent");
+    chat.draft({ group: "O+", units: 2, urgency: "urgent" });
+    chat.heard("9");
+    expect(chat.draft({ units: 9 })).toMatchObject({ ask: { id: "time_ambiguous" } });
+    expect(chat.choose("earlier_time")).toMatchObject({ saved: true });
+    expect(desk.getSnapshot().request).toMatchObject({
+      units: 2,
+      neededBy: at("2026-12-18T21:00:00"),
+    });
   });
 });
