@@ -198,6 +198,13 @@ describe("Signed multi-bank comparisons", () => {
       bankTime: "1.5 s",
       agents: [{ agent: "Stock desk", time: "1.2 s" }],
     });
+    // Always allow: no card opened, so the wait is shown as 0 s rather than left out.
+    const allowed = spans.map((s) =>
+      s.kind.startsWith("remote") ? { ...s, startedAt: s.startedAt - 7970 } : s,
+    );
+    expect(bankFlow(bank, value, allowed).waited).toBe("0 s");
+    // Not asked yet: nothing to show.
+    expect(bankFlow(bank, value, []).waited).toBeUndefined();
     // Declined: the whole step was the visitor's, and the bank did nothing.
     round.peers[0]!.settle({ error: "The user declined to contact Northgate." });
     expect(bankFlow(bank, board.getState().value, [tool])).toMatchObject({

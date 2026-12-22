@@ -177,6 +177,9 @@ def check(browser, width, banks, mode):
         details = flow.get_by_role("region", name="Hillview call details")
         if mode == "healthy":
             assert "Ranked by code: Riverside" in flow.inner_text()
+            # Every bank that was asked says how long it waited, Always allow included.
+            for box in flow.get_by_role("list", name="Banks").get_by_role("listitem").all_inner_texts():
+                assert re.search(r"Waiting for you \d", box), box
             for expected in ("Allowed", "Red cells O−: units, earliest expiry, last update?",
                              "Stock desk", "Stock checker", "Verified stock", "Bank time", " s"):
                 assert expected in details.inner_text(), details.inner_text()

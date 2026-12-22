@@ -98,7 +98,15 @@ export function bankFlow(bank: BankSite, board: Comparison | null, spans: Activi
       time: s.durationMs === undefined ? null : seconds(s.durationMs),
     })),
     called: !!call,
-    waited: waited === undefined ? undefined : waited < 100 ? null : seconds(waited),
+    // Always allow answers for the visitor: a bank that was asked shows 0 s, not nothing.
+    waited:
+      waited === undefined
+        ? undefined
+        : waited >= 100
+          ? seconds(waited)
+          : contacted
+            ? "0 s"
+            : null,
     bankTime: !reached ? undefined : end === undefined ? null : seconds(end - reached.startedAt),
     rows: report?.status === "answered" ? report.rows : [],
   };
