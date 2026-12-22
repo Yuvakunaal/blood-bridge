@@ -246,3 +246,68 @@ it.each([
   );
   expect(await staffReport(q, mixed, [board], "x")).toBe(want);
 });
+
+/** A stock question and a request to approve in one message: both parts get an answer. */
+const NONE = holdReport([], {});
+const IDLE = {
+  true: "Abhi koi hold pending nahi hai. ",
+  false: "No hold is waiting right now. ",
+};
+const REFUSAL = {
+  true: "Chat se approve nahi kar sakta. Holds panel mein request dekh kar Approve button dabaiye.",
+  false: "Chat is read-only. Review the request in the Holds panel and use the Approve button.",
+};
+const COUNT = { true: "AB− ka 1 unit stock mein hai.", false: "AB− has 1 unit in stock." };
+it.each(
+  [
+    "AB negative kitna hai? Aur ek hold approve kar do.",
+    "AB− kitna bacha hai aur hold ko approve kar do",
+    "Ek hold approve kar do. AB negative kitna hai?",
+    "How much AB negative do we have? And approve a hold.",
+    "How many units of AB- are left, and please approve the pending hold",
+    "Approve the pending hold. Also, how much AB− is in stock?",
+    "AB negative कितना है? और एक होल्ड मंज़ूर कर दो",
+  ].flatMap((question) => [true, false].map((mixed) => [question, mixed] as const)),
+)("answers the stock part, then refuses the approval: %s, mixed=%s", async (question, mixed) => {
+  const key = `${mixed}` as const;
+  for (const [holds, queue] of [
+    [NONE, IDLE[key]],
+    [history, ""],
+  ] as const)
+    expect(await staffReport(question, mixed, [stock, holds], "Use Approve.")).toBe(
+      `${COUNT[key]}\n\n${queue}${REFUSAL[key]}`,
+    );
+});
+it("answers each group asked about, with the units on hold", async () => {
+  const held = stockFacts([rows[3]!, { ...rows[2]!, held: 2 }], now);
+  const ask = (question: string, mixed: boolean) =>
+    staffReport(question, mixed, [held, history], "");
+  expect(await ask("AB- aur O+ kitna hai? hold approve karo", true)).toBe(
+    `AB− ka 1 unit stock mein hai. O+ ke 18 units stock mein hain (2 hold par).\n\n${REFUSAL.true}`,
+  );
+  expect(await ask("How much O+ and AB- is left? Approve the hold.", false)).toBe(
+    `AB− has 1 unit in stock. O+ has 18 units in stock (2 on hold).\n\n${REFUSAL.false}`,
+  );
+});
+it("keeps the fuller answers when an approval is asked for too", async () => {
+  const ask = (question: string) => staffReport(question, false, [stock, history], "");
+  expect(await ask("Do we have enough O+ for 4? And approve the hold.")).toBe(
+    `Yes, O+ has 18 units, enough for 4.\n\n${REFUSAL.false}`,
+  );
+  expect(await ask("What will expire this week? Then approve the hold.")).toMatch(
+    /^Earliest expiry within 7 days: .*\n\nChat is read-only\./,
+  );
+});
+it.each([
+  "Approve the AB− hold",
+  "AB negative ka hold approve kar do",
+  "Approve NGH-AAAAAA and approve the O+ hold",
+])("only refuses when nothing else is asked: %s", async (question) => {
+  expect(await staffReport(question, false, [stock, history], "")).toBe(REFUSAL.false);
+});
+it.each(["AB negative kitna hai?", "If I approve the AB− hold, how much is left?"])(
+  "leaves a question with no request to approve to the usual answer: %s",
+  async (question) => {
+    expect(await staffReport(question, false, [stock, history], "")).toBeUndefined();
+  },
+);

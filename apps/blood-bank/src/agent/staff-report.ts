@@ -24,6 +24,94 @@ function expiryLine(stock: Stock, mixed: boolean) {
     : "Earliest expiry within 7 days: " + dates + ".";
 }
 
+/**
+ * A request to approve, not a question about approving ("should I approve…", "approve karne
+ * par kya bachega").
+ */
+function asksToApprove(text: string) {
+  return (
+    /^(?:(?:please|can you|could you|kindly|ok|just)\s+)*(?:approve|accept)\b|\bholds?\s+(?:ko\s+)?approve\s+(?:karo|kar\s*do|kar\s*dijiye|kijiye)|(?:मंज़?ूर|स्वीकृत)\s*(?:कर दो|करें|कर दीजिए)/i.test(
+      text.trim(),
+    ) &&
+    !/\b(?:if|should|would|after|what|which|can i|could i|how|karne|toh|agar|kya|risk)\b|अगर|क्या/i.test(
+      text,
+    )
+  );
+}
+
+/** Chat can't approve: says so, and first says when nothing is waiting. */
+async function refuseApproval(mixed: boolean, results: unknown[]) {
+  const holds = await holdsFor(results);
+  if (!holds)
+    return mixed
+      ? "Queue nahi mili. Holds panel refresh kijiye."
+      : "Couldn’t check the queue. Refresh the Holds panel.";
+  const queue =
+    holds.shift.waiting === 0
+      ? mixed
+        ? "Abhi koi hold pending nahi hai. "
+        : "No hold is waiting right now. "
+      : "";
+  return (
+    queue +
+    (mixed
+      ? "Chat se approve nahi kar sakta. Holds panel mein request dekh kar Approve button dabaiye."
+      : "Chat is read-only. Review the request in the Holds panel and use the Approve button.")
+  );
+}
+
+/** "AB negative kitna hai?": the count of each group a stock question names. */
+async function countAnswer(question: string, mixed: boolean, results: unknown[]) {
+  if (
+    !/\b(?:kitn[aei]|how (?:much|many)|stock|left|bach[aei]|units?|count|available|have|hai|hain)\b|कितन|है/i.test(
+      question,
+    ) ||
+    /\b(?:holds?|if|agar|update\w*|edit\w*|change\w*|set|add|reject\w*)\b|expir/i.test(question)
+  )
+    return undefined;
+  const groups = new Set(
+    [...question.matchAll(new RegExp(GROUP, "gi"))].map((found) => groupOf(found)),
+  );
+  if (!groups.size) return undefined;
+  const stock = await stockFor(results);
+  if (!stock)
+    return mixed
+      ? "Stock nahi mila. Table refresh kijiye."
+      : "Stock unavailable. Refresh the table.";
+  return stock.rows
+    .filter((r) => groups.has(r.group))
+    .map((r) => {
+      const amount = r.units === 1 ? "1 unit" : `${r.units} units`;
+      if (mixed)
+        return `${r.group} ${r.units === 1 ? "ka" : "ke"} ${amount} stock mein ${r.units === 1 ? "hai" : "hain"}${r.held ? ` (${r.held} hold par)` : ""}.`;
+      return `${r.group} has ${amount} in stock${r.held ? ` (${r.held} on hold)` : ""}.`;
+    })
+    .join(" ");
+}
+
+/**
+ * A question and a request to approve in one message: "AB negative kitna hai? Aur ek hold
+ * approve kar do." The question is answered first, then the approval is refused.
+ */
+async function mixedAnswer(
+  question: string,
+  mixed: boolean,
+  results: unknown[],
+  candidate: string,
+) {
+  const parts = question
+    .split(/[?!;,।\n]+|\.(?=\s|$)|(?:^|\s)(?:and|also|then|aur|phir|और)(?=\s)/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const rest = parts.filter((part) => !asksToApprove(part));
+  if (!rest.length || rest.length === parts.length) return undefined;
+  const asked = rest.join(", ");
+  const answer =
+    (await staffReport(asked, mixed, results, candidate)) ??
+    (await countAnswer(asked, mixed, results));
+  return answer && `${answer}\n\n${await refuseApproval(mixed, results)}`;
+}
+
 /** Check report coverage against fresh receipts. A numeric match elsewhere on
  * the board is never evidence for a count of units expiring on a date. */
 export async function staffReport(
@@ -31,7 +119,9 @@ export async function staffReport(
   mixed: boolean,
   results: unknown[],
   candidate: string,
-) {
+): Promise<string | undefined> {
+  const both = await mixedAnswer(question, mixed, results, candidate);
+  if (both) return both;
   const provenance =
     /hospital|requesting desk|अस्पताल|aspataal|hospital se/i.test(question) &&
     /sent|placed|last|latest|requested|bhej|pichhl|भेज|पिछल/i.test(question) &&
@@ -95,32 +185,7 @@ export async function staffReport(
   }
   // A decision request needs the real queue state even when the model
   // supplied only a generic read-only refusal. Leave simulations alone.
-  const approve =
-    /^(?:(?:please|can you|could you|kindly|ok|just)\s+)*(?:approve|accept)\b|\bholds?\s+approve\s+(?:karo|kar\s*do|kijiye)|(?:मंज़?ूर|स्वीकृत)\s*(?:कर दो|करें|कर दीजिए)/i.test(
-      question.trim(),
-    ) &&
-    !/\b(?:if|should|would|after|what|which|can i|could i|how|karne|toh|agar|kya|risk)\b|अगर|क्या/i.test(
-      question,
-    );
-  if (approve) {
-    const holds = await holdsFor(results);
-    if (!holds)
-      return mixed
-        ? "Queue nahi mili. Holds panel refresh kijiye."
-        : "Couldn’t check the queue. Refresh the Holds panel.";
-    const queue =
-      holds.shift.waiting === 0
-        ? mixed
-          ? "Abhi koi hold pending nahi hai. "
-          : "No hold is waiting right now. "
-        : "";
-    return (
-      queue +
-      (mixed
-        ? "Chat se approve nahi kar sakta. Holds panel mein request dekh kar Approve button dabaiye."
-        : "Chat is read-only. Review the request in the Holds panel and use the Approve button.")
-    );
-  }
+  if (asksToApprove(question)) return refuseApproval(mixed, results);
   const expiry = /expir|मियाद|एक्सपायरी/i.test(question);
   const weekly = /week|7\s*(?:days?|din|दिन)|hafte|hafta|हफ्त|सप्ताह|soon\b|hone wal/i.test(question);
   const claimsBatch =
@@ -161,13 +226,17 @@ const WORDS: Record<string, number> = {
 };
 const GROUP = /\b(AB|A|B|O)\s*(?:([+−-])|\s(pos(?:itive)?|neg(?:ative)?)\b|(\+?ve|-ve)\b)/i;
 
+/** The group a match of GROUP names, as the board writes it. */
+function groupOf(g: RegExpExecArray) {
+  const sign = g[2] ?? g[3] ?? g[4] ?? "";
+  return g[1]!.toUpperCase() + (/^(?:[−-]|neg|-ve)/i.test(sign) ? "−" : "+");
+}
+
 /** The blood group and unit count a question names, if it names one of each. */
 function groupAndUnits(question: string) {
   const g = GROUP.exec(question);
   if (!g) return undefined;
-  const sign = g[2] ?? g[3] ?? g[4] ?? "";
-  const negative = /^(?:[−-]|neg|-ve)/i.test(sign);
-  const group = g[1]!.toUpperCase() + (negative ? "−" : "+");
+  const group = groupOf(g);
   const rest = question.slice(0, g.index) + " " + question.slice(g.index + g[0].length);
   const n =
     /\b(\d{1,3})\b/.exec(rest)?.[1] ??
