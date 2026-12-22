@@ -100,7 +100,7 @@ it.each(["holds", "holds/NGH-AAAAAA/approve", "holds/NGH-AAAAAA/reject", "stock/
   },
 );
 
-it("keeps a nine-unit judge split, confirmation retry, decision and lookup far below all limits", async () => {
+it("keeps a nine-unit split, confirmation retry, decision and lookup far below all limits", async () => {
   for (const [bank, units] of [
     [riverside, 8],
     [northgate, 1],

@@ -25,7 +25,7 @@ it("maps the live sites and scheduled sample maintenance to the published bank c
   }
 });
 
-it("takes judges to all live sites and includes the captured walkthrough", () => {
+it("takes visitors to all live sites and includes the captured walkthrough", () => {
   const readme = read("README.md");
   for (const site of [desk, northgate, riverside, hillview])
     expect(readme).toContain("](" + site.origins.prod + "/)");
