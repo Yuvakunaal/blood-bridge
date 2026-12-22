@@ -14,17 +14,17 @@ cp sites/northgate.json sites/westgate.json
 
 In the copy, keep `kind` set to `bank` and `agentName` set to `bank_desk`. Replace the fields below. Substitute your actual planned HTTPS origin for the example before publication.
 
-| Field | Westgate example |
-| --- | --- |
-| id | westgate |
-| name / shortName | Westgate Blood Bank / Westgate |
-| address / travelMinutes | 8 Market Road, Sundarpur / 25 |
-| networkName | westgate_blood_bank |
-| origins.local | http://localhost:8084 |
-| origins.prod | https://westgate-blood-bank.pages.dev |
-| database.name / database.binding | westgate-blood-bank / WESTGATE_DB |
-| unitPrefix / holdPrefix | WGB / WGH |
-| logo / accent | waves / `#0F766E` |
+| Field                            | Westgate example                      |
+| -------------------------------- | ------------------------------------- |
+| id                               | westgate                              |
+| name / shortName                 | Westgate Blood Bank / Westgate        |
+| address / travelMinutes          | 8 Market Road, Sundarpur / 25         |
+| networkName                      | westgate_blood_bank                   |
+| origins.local                    | http://localhost:8084                 |
+| origins.prod                     | https://westgate-blood-bank.pages.dev |
+| database.name / database.binding | westgate-blood-bank / WESTGATE_DB     |
+| unitPrefix / holdPrefix          | WGB / WGH                             |
+| logo / accent                    | waves / `#0F766E`                     |
 
 Use a free local port and bare origins without paths or trailing slashes. The filename must match the ID. A null production origin works during local development only. Choose `gate`, `waves` or `peaks` and a six-digit hex colour. The build generates the header, favicon and touch icon.
 

@@ -19,16 +19,23 @@ try {
     const { path, method, body, headers = {} } = JSON.parse(line);
     // The disposable audit log, so browser checks can verify where each write came from.
     if (path === "__audit") {
-      const rows = api.db.sqlite.prepare("SELECT event, reference, detail FROM audit ORDER BY id").all();
+      const rows = api.db.sqlite
+        .prepare("SELECT event, reference, detail FROM audit ORDER BY id")
+        .all();
       process.stdout.write(JSON.stringify({ status: 200, data: rows }) + "\n");
       continue;
     }
     // Only where the request came from. Never cookies, authorization or other headers.
     const forwarded = Object.fromEntries(
       Object.entries(headers).filter(([name]) =>
-        ["origin", "referer", "user-agent", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"].includes(
-          name.toLowerCase(),
-        ),
+        [
+          "origin",
+          "referer",
+          "user-agent",
+          "sec-fetch-site",
+          "sec-fetch-mode",
+          "sec-fetch-dest",
+        ].includes(name.toLowerCase()),
       ),
     );
     const response = await api.fetch(site.origins.local + "/api/" + path, {
