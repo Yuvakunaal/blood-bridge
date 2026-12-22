@@ -3,7 +3,7 @@
 ## Purpose
 Blood Bridge is an internal tool that hospital and blood bank staff use during long shifts. It must feel calm, practical and trustworthy, like real software that people have used for years, not like an AI-generated website or a startup landing page.
 
-The goal is for judges to say "wow, this looks like a real product". That reaction must come from craft and detail, not from visual effects.
+The goal is that a coordinator understands the result and the next step at a glance. That clarity must come from craft and detail, not from visual effects.
 
 ## Never do
 - Gradients, glassmorphism, glow or neon effects
