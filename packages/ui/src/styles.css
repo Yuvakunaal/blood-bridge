@@ -7,6 +7,19 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/*
+ * One letter: Geist's wide, round capital O, first in the mono stack (tokens.css). Blood
+ * group O must never look like the number 0, wherever a group is shown in mono: grids,
+ * tables, dialogs, chat replies and consent text, on every site.
+ */
+@font-face {
+  font-family: "Round O";
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+4F;
+}
+
 /* Scan the shared packages' components for class names, wherever the app is built
    from: this package, and @bb/agent-kit's assistant panel. An app scans its own src. */
 @source "./";

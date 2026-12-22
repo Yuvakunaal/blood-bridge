@@ -21,7 +21,7 @@ The goal is for judges to say "wow, this looks like a real product". That reacti
 - Keep one clear main action per screen
 - Use colour only to show meaning (urgent, available, low, none), never as decoration
 - Show status with small, clear badges
-- Use a monospaced font for numbers, blood groups, unit counts, IDs and times so they line up
+- Use a monospaced font for numbers, blood groups, unit counts, IDs and times so they line up. Its capital O is Geist's round one (`Round O` in packages/ui), so blood group O never looks like 0
 - Keep headings modest; no oversized titles
 - Use dialogs for confirmations, never full-page takeovers
 - Keep spacing consistent and tight

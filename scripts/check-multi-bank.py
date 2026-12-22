@@ -14,6 +14,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from isolated_bank import isolated_bank
+from round_o import round_o
 
 ask = runpy.run_path("scripts/check-ask-banks.py")
 names = ask["names"]
@@ -59,6 +60,8 @@ def run(browser, width, name, hinglish, units=4):
         window.set_viewport_size({"width": min(width, 700), "height": 900})
         assert window.url.startswith(origin + "/"), window.url
         window.get_by_role("button", name="Confirm hold", exact=True).wait_for()
+        round_o(window, f"{name} window")
+        round_o(page, "desk with replies")
         assert window.evaluate(SCRIPTED, "Confirm hold") == "clicked"
         window.wait_for_timeout(1500)
         assert not bank.created and not window.is_closed(), "a script saved a hold"

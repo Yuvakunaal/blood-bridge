@@ -48,7 +48,9 @@
 
   /* Type: Geist for text, Geist Mono for numbers, groups, units, IDs and times. */
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Geist Mono's capital O is as narrow as its zero, so "O−" reads as "0−". The round O
+     comes from Geist instead (see "Round O" in styles.css). */
+  --font-mono: "Round O", "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* A modest, dense scale: body 14px, headings at most 16px. */
   --text-xs: 0.75rem;

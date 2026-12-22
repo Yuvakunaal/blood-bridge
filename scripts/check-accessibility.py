@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack
 from isolated_bank import isolated_bank
+from round_o import round_o
 import json
 import re
 from playwright.sync_api import sync_playwright
@@ -15,6 +16,7 @@ errors = []
 
 def scan(page, state):
     page.wait_for_timeout(200)
+    round_o(page, state)
     if not page.evaluate("typeof axe !== 'undefined'"):
         page.evaluate("() => {" + AXE + "\n}")
     findings = page.evaluate("""async () => {
@@ -139,6 +141,8 @@ def check(browser, site, width, bank):
         return page.locator("header .site-mark").evaluate("el => getComputedStyle(el).backgroundColor")
 
     check_stock()
+    if not desk:
+        assert round_o(page, state) >= 2, state
     logo = check_header()
     scan(page, state)
     button("Dark theme").press("Enter")
