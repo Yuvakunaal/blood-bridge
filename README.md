@@ -63,6 +63,7 @@ When a patient needs blood, a hospital coordinator can end up phoning bank after
 - **The best match comes with a reason.** Code, not the AI model, checks compatibility and ranks the stock. It can split a request across banks or offer partial cover.
 - **Banks keep the final say.** Staff approve or reject each hold on their own site, and the desk picks up the decision by itself.
 - **A planted order is stopped.** In the **Break it** demo, a bank’s reply tries to reserve ten extra units. The desk blocks and logs it.
+- **The assistants can reply in Hinglish.** Use the English/Hinglish switch beside **Assistant** on the desk or any bank page. Tests: [desk](apps/blood-bridge/test/desk-hinglish.test.ts), [bank](apps/blood-bank/test/staff-hinglish.test.ts).
 
 ## Try it in 2 minutes
 
@@ -223,6 +224,7 @@ agentic-web/      Official runtime (pinned submodule)
 **1,427 tests pass across 80 files.** They cover the blood rules, bank APIs, consent, holds, privacy and screens.
 
 ```sh
+pnpm agent:build
 pnpm test
 pnpm lint
 pnpm typecheck
